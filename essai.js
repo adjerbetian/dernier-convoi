@@ -35,7 +35,7 @@ const errors = [], bad = t => { errors.push(t); console.log('✗ ' + t); };
     await nap(500); await all[2].selectOption('#viewpick', 'plateau');
     for (const p of all) { await p.evaluate(() => { for (const k in ConvoisRoom.MS) ConvoisRoom.MS[k] = 5; }); await p.look('depart'); }
     let last = -1;
-    for (const end = Date.now() + 14000; Date.now() < end;) {
+    for (const end = Date.now() + 45000; Date.now() < end && last < 90;) {   // 90 coups, quelle que soit la vitesse de la machine
       const s = await a.evaluate(() => {
         const e = essai(), any = l => l[Math.floor(Math.random() * l.length)];
         if (e.busy || e.over) return e;
