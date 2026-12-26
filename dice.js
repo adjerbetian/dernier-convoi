@@ -15,6 +15,8 @@ const FACE = {
   direction: v => `<b class="arrow" style="transform:rotate(${v * 60}deg)">➜</b>`,
 };
 const say = ([kind, v]) => (kind === 'direction' ? DIRS[v] : kind === 'tir' ? (v ? sizes(v, ' ') : 'raté') : v);
+const isJackpot = (kind, v) => (kind === 'tir' && v === 'LMP') || (kind === 'mouvement' && v === 6) || (kind === 'cascade' && v === 4) || (kind === 'route' && v === 3);
+const isCrit = kind => kind === 'tir' || kind === 'collision' || kind === 'cascade';
 
 /** Un dé à plat, dans une ligne de texte. */
 function flat(d) { return `<span class="die d-${d[0]}" role="img" aria-label="${say(d)}">${FACE[d[0]](d[1])}</span>`; }
@@ -25,22 +27,37 @@ function throwDice(box, dice, owner, ms) {
   box.className = 'c' + owner; box.hidden = false;
   box.innerHTML = dice.map(([kind, v]) => {
     const same = DICE[kind].map((f, i) => (f === v ? i : -1)).filter(i => i >= 0), up = same[Math.floor(Math.random() * same.length)];
-    return `<div class="fly"><div class="cube d-${kind}" data-up="${up}">${DICE[kind].map((f, i) => `<div class="side" style="transform:rotateX(${SIDE[i][0]}deg) rotateY(${SIDE[i][1]}deg) translateZ(calc(var(--d)/2))">${FACE[kind](f)}</div>`).join('')}</div></div>`;
+    const jp = isJackpot(kind, v), miss = kind === 'tir' && !v;
+    const sparks = jp ? '<span class="die-sparks" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i></span>' : '';
+    return `<div class="fly${isCrit(kind) ? ' crit' : ''}${jp ? ' jackpot' : ''}${miss ? ' miss' : ''}"><div class="cube d-${kind}" data-up="${up}">${DICE[kind].map((f, i) => `<div class="side" style="transform:rotateX(${SIDE[i][0]}deg) rotateY(${SIDE[i][1]}deg) translateZ(calc(var(--d)/2))">${FACE[kind](f)}</div>`).join('')}</div>${sparks}</div>`;
   }).join('');
   [...box.children].forEach((fly, i) => {
     const cube = fly.firstChild, [x, y] = SIDE[+cube.dataset.up], end = `rotateY(${-y}deg) rotateX(${-x}deg)`;
     cube.style.transform = end;
-    if (calm || !fly.animate || ms < 100) return;
-    const time = ms * (0.8 + 0.2 * (i + 1) / dice.length), turn = k => (k + Math.floor(Math.random() * 2)) * 360 * (Math.random() < 0.5 ? -1 : 1);
-    cube.animate([{ transform: `rotateX(${turn(2)}deg) rotateY(${turn(1)}deg) rotateZ(${turn(1) / 2}deg) ${end}` }, { transform: `rotateX(0deg) rotateY(0deg) rotateZ(0deg) ${end}` }], { duration: time, easing: 'cubic-bezier(.2,.6,.35,1)' });
+    if (calm || !fly.animate || ms < 100) {
+      if (fly.classList.contains('jackpot')) fly.classList.add('landed');
+      return;
+    }
+    const crit = fly.classList.contains('crit');
+    const time = ms * (crit ? 0.96 : 0.8 + 0.2 * (i + 1) / dice.length);
+    const turn = k => (k + Math.floor(Math.random() * 2)) * 360 * (Math.random() < 0.5 ? -1 : 1);
+    // Décélération dramatique sur les dés critiques (#15)
+    cube.animate([
+      { transform: `rotateX(${turn(crit ? 3 : 2)}deg) rotateY(${turn(crit ? 2 : 1)}deg) rotateZ(${turn(1) / 2}deg) ${end}` },
+      ...(crit ? [{ transform: `rotateX(14deg) rotateY(-12deg) rotateZ(4deg) ${end}`, offset: 0.84 }] : []),
+      { transform: `rotateX(0deg) rotateY(0deg) rotateZ(0deg) ${end}` },
+    ], { duration: time, easing: crit ? 'cubic-bezier(.12,.86,.18,1)' : 'cubic-bezier(.2,.6,.35,1)' });
     const far = -(140 + Math.random() * 120), side = Math.random() * 60 - 30;
-    fly.animate([
+    const anim = fly.animate([
       { transform: `translate(${far}%,${side - 130}%) scale(1.35)`, easing: 'ease-in' },
       { transform: `translate(${far * 0.5}%,${side * 0.5}%) scale(1)`, offset: 0.35, easing: 'ease-out' },
       { transform: `translate(${far * 0.22}%,-55%) scale(1.12)`, offset: 0.55, easing: 'ease-in' },
       { transform: `translate(${far * 0.07}%,0) scale(1)`, offset: 0.75, easing: 'ease-out' },
       { transform: 'translate(0,-12%) scale(1.03)', offset: 0.87, easing: 'ease-in' },
       { transform: 'none' }], { duration: time });
+    if (fly.classList.contains('jackpot') || fly.classList.contains('miss')) {
+      anim.onfinish = () => fly.classList.add('landed');
+    }
   });
 }
 root.ConvoisDice = { throwDice, flat, pips, say };

@@ -1,11 +1,12 @@
-/* La route en 3D. Même interface que board.js (vue du dessus, gardée en secours sans WebGL) :
+/* La route en 3D — habillage Mad Max / bande dessinée « Poussière et boulons ».
+   Même interface que board.js (vue du dessus, gardée en secours sans WebGL) :
    draw(vue, {cells, live, focus}), burst(événement), center(colonne).
    Repère : +X vers l'avant de la course, +Z vers la droite (ligne F), +Y vers le haut. */
 (function (root) {
 'use strict';
 if (!root.THREE) return;
 root.THREE.ColorManagement.legacyMode = false;   // couleurs fidèles à THEME
-const T = root.THREE, { PLATES, step } = root.Convois, { terrain } = root.ConvoisBoard;
+const T = root.THREE, { PLATES, ARC, step } = root.Convois, { terrain } = root.ConvoisBoard;
 
 const SIDE = 122;   // largeur des cartes de joueur en portrait, comme --side-w dans style.css
 
@@ -16,12 +17,14 @@ const THEME = {
   players: [0xe8412e, 0x2b8fd0, 0xf7c21c, 0x8f55c0], wreck: 0x6d6470,
   metal: 0xa59fb0, dark: 0x37303f, tyre: 0x2a2432, glass: 0x9fe0e6, cream: 0xf6ead0, cactus: 0x3f9160,
   dust: [0xffecc4, 0xfbdca6, 0xf4cd90], smoke: [0x4a4350, 0x5d5563, 0x38323e], fire: [0xffe04a, 0xff9d1f, 0xf0432a, 0xfff3b0],
+  weld: [0xa8f4ff, 0xffffff, 0x56d8ff, 0xffe04a], oil: [0x1c132a, 0x3b285c, 0x5d4591],
   sign: 0xe3151b, pick: 0xffffff, go: 0x1fae3c, plus: 0xffffff, risk: 0xff7a00, aim: 0xffd21f, bad: 0xff2f1f, sun: 0xfff0d2, sky: 0xffd9a0, shade: 0x9a6a8a,
 };
 const W = Math.sqrt(3), H = 1.5, MID = 2.5 * H;
 const px = (r, x) => (x + (r & 1) / 2 + 0.5) * W, pz = r => r * H;
 const hash = (a, b = 0, c = 0) => { const s = Math.sin(a * 127.1 + b * 311.7 + c * 74.7) * 43758.5453; return s - Math.floor(s); };
 const calm = matchMedia('(prefers-reduced-motion: reduce)');
+const lerp = (a, b, t) => a + (b - a) * t;
 
 /* ---------- atelier : des pièces simples fondues en un seul maillage coloré ---------- */
 class Kit {
@@ -115,6 +118,12 @@ const MODELS = {
     const g = THEME.cactus, k = new Kit().rod(0.17, 1.5, g, [0, 0.75, 0], [0, 0, 0], 8, 0.14);
     return k.rod(0.1, 0.4, g, [0.28, 0.7, 0], X).rod(0.1, 0.5, g, [0.45, 0.93, 0]).rod(0.09, 0.32, g, [-0.24, 0.95, 0], X).rod(0.09, 0.4, g, [-0.37, 1.12, 0]);
   },
+  wheel() {
+    return new Kit().rod(0.24, 0.18, THEME.tyre, [0, 0, 0], [Math.PI / 2, 0, 0], 12).rod(0.12, 0.21, THEME.metal, [0, 0, 0], [Math.PI / 2, 0, 0], 8);
+  },
+  scrap() {
+    return new Kit().box(0.46, 0.07, 0.32, THEME.metal, [0, 0, 0], { front: 0.65, rot: [0.2, 0.3, 0.15] }).box(0.26, 0.08, 0.2, THEME.dark, [0.1, 0.04, 0.04], { rot: [0, 0.5, -0.2] });
+  },
 };
 const gradient = (() => { const t = new T.DataTexture(new Uint8Array([150, 215, 255]), 3, 1, T.RedFormat); t.minFilter = t.magFilter = T.NearestFilter; t.needsUpdate = true; return t; })();
 const toon = o => new T.MeshToonMaterial({ gradientMap: gradient, ...o });
@@ -123,18 +132,38 @@ const outline = w => new T.ShaderMaterial({
   vertexShader: 'attribute vec3 push; uniform float w; void main(){ vec4 p = vec4(position + push * w, 1.0);\n#ifdef USE_INSTANCING\np = instanceMatrix * p;\n#endif\ngl_Position = projectionMatrix * modelViewMatrix * p; }',
   fragmentShader: 'uniform vec3 c; void main(){ gl_FragColor = vec4(c, 1.0); }',
 });
-const MAT = { paint: toon({ vertexColors: true }), faded: toon({ vertexColors: true, color: 0x8a7f86 }), dead: toon({ vertexColors: true, color: 0x6b636b }), line: outline(0.045), rockline: outline(0.05) };
+const MAT = {
+  paint: toon({ vertexColors: true }), faded: toon({ vertexColors: true, color: 0x8a7f86 }), dead: toon({ vertexColors: true, color: 0x6b636b }),
+  line: outline(0.045), rockline: outline(0.05),
+  flameOut: new T.MeshBasicMaterial({ color: 0xff8a1f, transparent: true, opacity: 0.92 }),
+  flameIn: new T.MeshBasicMaterial({ color: 0xfff7b8, transparent: true, opacity: 0.95 }),
+  flameTurbo: new T.MeshBasicMaterial({ color: 0x56d8ff, transparent: true, opacity: 0.92 }),
+  beam: new T.MeshBasicMaterial({ color: 0xfff1b8, transparent: true, opacity: 0.22, depthWrite: false, side: T.DoubleSide }),
+  lamp: new T.MeshBasicMaterial({ color: 0xfff8d6 }),
+  laser: new T.MeshBasicMaterial({ color: 0xff2b1f, transparent: true, opacity: 0.55, depthWrite: false }),
+  hoodFire: new T.MeshBasicMaterial({ color: 0xff6b1a, transparent: true, opacity: 0.9 }),
+  vulture: new T.MeshBasicMaterial({ color: THEME.ink, side: T.DoubleSide }),
+  tumble: toon({ color: 0x8d5b32, wireframe: false }),
+};
 const shapes = {}, SCALE = { L: 1.24, M: 1.2, P: 1.08, E: 1.15, drone: 1.15 };
-const shape = (kind, owner) => shapes[kind + owner] || (shapes[kind + owner] = MODELS[kind](THEME.players[owner]).geometry());
-function model(kind, owner) {
-  const g = new T.Group(), geo = shape(kind, owner), body = new T.Mesh(geo, MAT.paint), edge = new T.Mesh(geo, MAT.line);
-  body.castShadow = true; g.add(body, edge); g.scale.setScalar(SCALE[kind]); g.body = body; g.edge = edge;
-  if (kind === 'drone') {
-    g.rotors = [1, 3, 5, 7].map(a => { const m = new T.Mesh(new T.CylinderGeometry(0.27, 0.27, 0.02, 14), new T.MeshBasicMaterial({ color: 0xfff6e2, transparent: true, opacity: 0.62 })); m.position.set(Math.cos(a * Math.PI / 4) * 0.52, 0.14, Math.sin(a * Math.PI / 4) * 0.52); const b = new T.Mesh(new T.BoxGeometry(0.5, 0.03, 0.05), new T.MeshBasicMaterial({ color: THEME.ink })); m.add(b); g.add(m); return m; });
-  }
-  return g;
-}
-const labels = {};
+const shape = (kind, owner = 0) => shapes[kind + owner] || (shapes[kind + owner] = MODELS[kind](THEME.players[owner]).geometry());
+
+/* ---------- géométries partagées pour effets spéciaux ---------- */
+const FXGEO = {
+  flame: new T.ConeGeometry(0.11, 0.58, 6).rotateZ(Math.PI / 2).translate(-0.29, 0, 0),
+  beam: new T.ConeGeometry(0.55, 2.7, 10, 1, true).rotateZ(Math.PI / 2).translate(1.35, 0, 0),
+  lamp: new T.SphereGeometry(0.065, 6, 6),
+  hoodFire: new T.ConeGeometry(0.14, 0.38, 5),
+  laser: new T.CylinderGeometry(0.025, 0.06, 1, 6, 1, true).translate(0, -0.5, 0),
+  track: new T.PlaneGeometry(0.42, 0.14).rotateX(-Math.PI / 2),
+  wing: (() => { const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute([0, 0, 0, -0.35, 0.04, 0.18, -0.22, 0, 0.58, 0.16, 0, 0.24], 3)); g.setIndex([0, 1, 2, 0, 2, 3]); g.computeVertexNormals(); return g; })(),
+  tumble: new T.IcosahedronGeometry(0.32, 0),
+  crater: new T.PlaneGeometry(1.55, 1.55).rotateX(-Math.PI / 2),
+  shrapnel: new T.OctahedronGeometry(0.2, 0),
+};
+
+/* ---------- sprites BD : badges, onomatopées, étoiles, clé à molette, cratère ---------- */
+const labels = {}, comics = {};
 function label(text, bg, fg) {
   const key = text + bg + fg;
   if (!labels[key]) {
@@ -149,6 +178,130 @@ function label(text, bg, fg) {
   }
   const s = new T.Sprite(labels[key].mat); s.scale.set(0.62 * labels[key].k, 0.62, 1); s.renderOrder = 10; return s;
 }
+
+/** Bulle onomatopée façon BD franco-belge / Mad Max (étoile pointue + contour encre + ombre portée). */
+function comicTex(text, bg, fg) {
+  const key = text + '|' + bg + '|' + fg;
+  if (!comics[key]) {
+    const c = document.createElement('canvas'); c.width = 360; c.height = 200;
+    const g = c.getContext('2d'), cx = 180, cy = 100;
+    const star = (ox, oy, fill, stroke) => {
+      g.beginPath();
+      const pts = 16;
+      for (let i = 0; i < pts; i++) {
+        const a = (i / pts) * Math.PI * 2 - 0.12;
+        const rx = i % 2 ? 114 : 166, ry = i % 2 ? 54 : 86;
+        const x = cx + ox + Math.cos(a) * rx, y = cy + oy + Math.sin(a) * ry;
+        i ? g.lineTo(x, y) : g.moveTo(x, y);
+      }
+      g.closePath();
+      if (fill) { g.fillStyle = fill; g.fill(); }
+      if (stroke) { g.lineWidth = 10; g.lineJoin = 'round'; g.strokeStyle = stroke; g.stroke(); }
+    };
+    star(7, 8, '#17121f', null);
+    star(0, 0, bg, '#17121f');
+    g.save(); g.translate(cx, cy + 4); g.rotate(-0.07);
+    g.font = '400 ' + (text.length > 7 ? 42 : text.length > 5 ? 50 : 58) + 'px "Bowlby One",Impact,"Arial Black",sans-serif';
+    g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.lineWidth = 12; g.lineJoin = 'round'; g.strokeStyle = '#17121f'; g.strokeText(text, 0, 0);
+    g.fillStyle = fg; g.fillText(text, 0, 0);
+    g.restore();
+    const t = new T.CanvasTexture(c); t.encoding = T.sRGBEncoding;
+    comics[key] = t;
+  }
+  return comics[key];
+}
+
+function iconTex(kind) {
+  const key = 'ico:' + kind;
+  if (!comics[key]) {
+    const c = document.createElement('canvas'); c.width = 128; c.height = 128;
+    const g = c.getContext('2d');
+    if (kind === 'star') {
+      g.beginPath();
+      for (let i = 0; i < 10; i++) {
+        const a = -Math.PI / 2 + i * Math.PI / 5, r = i % 2 ? 22 : 52;
+        i ? g.lineTo(64 + Math.cos(a) * r, 64 + Math.sin(a) * r) : g.moveTo(64 + Math.cos(a) * r, 64 + Math.sin(a) * r);
+      }
+      g.closePath(); g.fillStyle = '#ffe04a'; g.fill(); g.lineWidth = 8; g.strokeStyle = '#17121f'; g.stroke();
+    } else if (kind === 'wrench') {
+      g.save(); g.translate(64, 64); g.rotate(-Math.PI / 4);
+      g.fillStyle = '#a8f4ff'; g.strokeStyle = '#17121f'; g.lineWidth = 8; g.lineJoin = 'round';
+      g.beginPath(); g.roundRect(-14, -44, 28, 88, 10); g.fill(); g.stroke();
+      g.beginPath(); g.arc(0, -40, 26, 0.35 * Math.PI, 2.65 * Math.PI); g.fill(); g.stroke();
+      g.fillStyle = '#17121f'; g.fillRect(-9, -62, 18, 22);
+      g.restore();
+    } else if (kind === 'crater') {
+      const grad = g.createRadialGradient(64, 64, 8, 64, 64, 58);
+      grad.addColorStop(0, 'rgba(23,18,31,0.92)');
+      grad.addColorStop(0.55, 'rgba(42,26,34,0.72)');
+      grad.addColorStop(0.78, 'rgba(92,48,32,0.35)');
+      grad.addColorStop(1, 'rgba(23,18,31,0)');
+      g.fillStyle = grad; g.fillRect(0, 0, 128, 128);
+      g.strokeStyle = 'rgba(23,18,31,0.8)'; g.lineWidth = 3;
+      for (let i = 0; i < 12; i++) {
+        const a = (i / 12) * Math.PI * 2 + 0.15;
+        g.beginPath(); g.moveTo(64 + Math.cos(a) * 18, 64 + Math.sin(a) * 18);
+        g.lineTo(64 + Math.cos(a) * (44 + (i % 3) * 6), 64 + Math.sin(a) * (44 + (i % 3) * 6)); g.stroke();
+      }
+    }
+    const t = new T.CanvasTexture(c); t.encoding = T.sRGBEncoding;
+    comics[key] = t;
+  }
+  return comics[key];
+}
+
+function model(kind, owner) {
+  const g = new T.Group(), geo = shape(kind, owner), body = new T.Mesh(geo, MAT.paint), edge = new T.Mesh(geo, MAT.line);
+  body.castShadow = true; g.add(body, edge); g.scale.setScalar(SCALE[kind]); g.body = body; g.edge = edge;
+  if (kind === 'L' || kind === 'M' || kind === 'P') {
+    // Flammes d'échappement (#6, #8 Turbo)
+    const pipes = kind === 'L' ? [[-0.68, 0.68, -0.12], [-0.68, 0.68, 0.12]] : kind === 'M' ? [[-0.14, 0.88, -0.31], [-0.14, 0.88, 0.31]] : [[0.14, 1.28, -0.36], [0.14, 1.28, 0.36]];
+    const fl = new T.Group(); fl.visible = false;
+    for (const [x, y, z] of pipes) {
+      const f = new T.Group(); f.position.set(x, y, z);
+      const out = new T.Mesh(FXGEO.flame, MAT.flameOut), inn = new T.Mesh(FXGEO.flame, MAT.flameIn);
+      inn.scale.set(0.65, 0.55, 0.55); f.add(out, inn); f.out = out;
+      if (kind !== 'L') f.rotation.z = -Math.PI / 2.2; else f.rotation.z = -0.3;
+      fl.add(f);
+    }
+    g.add(fl); g.flames = fl;
+    // Phares avant (#6, #19 coucher de soleil)
+    const frontX = kind === 'L' ? 0.68 : kind === 'M' ? 0.72 : 0.86, lampY = kind === 'P' ? 0.45 : 0.3, lampZ = kind === 'L' ? 0.2 : 0.28;
+    const lg = new T.Group(); lg.visible = false;
+    for (const s of [-1, 1]) {
+      const lm = new T.Mesh(FXGEO.lamp, MAT.lamp); lm.position.set(frontX, lampY, s * lampZ);
+      const bm = new T.Mesh(FXGEO.beam, MAT.beam); bm.position.set(frontX, lampY - 0.05, s * lampZ); bm.rotation.z = -0.06; bm.renderOrder = 4;
+      lg.add(lm, bm);
+    }
+    g.add(lg); g.lights = lg;
+    // Petites flammes de capot sur véhicule hors service (#14)
+    const hf = new T.Mesh(FXGEO.hoodFire, MAT.hoodFire);
+    hf.position.set(kind === 'L' ? 0.3 : 0.42, kind === 'P' ? 0.72 : 0.58, 0); hf.visible = false;
+    g.add(hf); g.hoodFire = hf;
+    // Étoiles qui tournent sur « Sonné » (#13)
+    const st = new T.Group(); st.visible = false; st.position.y = kind === 'P' ? 1.55 : 1.15;
+    const smat = new T.SpriteMaterial({ map: iconTex('star'), depthTest: false, transparent: true });
+    for (let i = 0; i < 3; i++) {
+      const sp = new T.Sprite(smat); sp.scale.setScalar(0.32); sp.renderOrder = 12;
+      const a = (i / 3) * Math.PI * 2; sp.position.set(Math.cos(a) * 0.45, 0, Math.sin(a) * 0.45);
+      st.add(sp);
+    }
+    g.add(st); g.stars = st;
+    // Clé à molette BD sur « Réparation » (#8)
+    const wr = new T.Sprite(new T.SpriteMaterial({ map: iconTex('wrench'), depthTest: false, transparent: true }));
+    wr.scale.setScalar(0.55); wr.position.set(0, kind === 'P' ? 1.55 : 1.2, 0); wr.renderOrder = 12; wr.visible = false;
+    g.add(wr); g.wrench = wr;
+  }
+  if (kind === 'drone') {
+    g.rotors = [1, 3, 5, 7].map(a => { const m = new T.Mesh(new T.CylinderGeometry(0.27, 0.27, 0.02, 14), new T.MeshBasicMaterial({ color: 0xfff6e2, transparent: true, opacity: 0.62 })); m.position.set(Math.cos(a * Math.PI / 4) * 0.52, 0.14, Math.sin(a * Math.PI / 4) * 0.52); const b = new T.Mesh(new T.BoxGeometry(0.5, 0.03, 0.05), new T.MeshBasicMaterial({ color: THEME.ink })); m.add(b); g.add(m); return m; });
+    // Gyrophare / LED + laser de visée (#6)
+    const beacon = new T.Mesh(FXGEO.lamp, new T.MeshBasicMaterial({ color: 0xff2b1f })); beacon.position.set(0.18, -0.14, 0); g.add(beacon); g.beacon = beacon;
+    const laser = new T.Mesh(FXGEO.laser, MAT.laser); laser.position.set(0.24, -0.14, 0); laser.visible = false; laser.renderOrder = 5; g.add(laser); g.laser = laser;
+  }
+  return g;
+}
+
 const hexShape = r => { const s = new T.Shape(); for (let i = 0; i < 6; i++) { const a = Math.PI / 6 + i * Math.PI / 3; s[i ? 'lineTo' : 'moveTo'](r * Math.cos(a), r * Math.sin(a)); } s.closePath(); return s; };
 const flat = g => g.rotateX(-Math.PI / 2);
 const ringShape = (() => { const s = hexShape(0.93); s.holes.push(hexShape(0.76)); return s; })();
@@ -156,23 +309,39 @@ const GEO = { fill: flat(new T.ShapeGeometry(hexShape(0.93))), ring: flat(new T.
 const HALO = { focus: new T.MeshBasicMaterial({ color: 0xffffff, transparent: true, depthWrite: false }), live: new T.MeshBasicMaterial({ color: THEME.aim, transparent: true, depthWrite: false }) };
 const height = { '=': 0, '.': 0.1, '~': -0.07, '#': 0.1 };
 
-const MAX = 420;   // bouffées de poussière, fumée, feu et débris simultanées
+const MAX = 760;        // bouffées de poussière, fumée, feu, étincelles et confettis
+const MAX_TRACKS = 360; // traces de pneus persistantes
+
 class Board3D {
   constructor(el, onPick) {
-    this.el = el; this.onPick = onPick; this.items = new Map(); this.picks = []; this.sig = ''; this.pan = 0; this.look = null; this.shake = 0; this.time = 0;
+    this.el = el; this.onPick = onPick; this.items = new Map(); this.picks = []; this.sig = ''; this.pan = 0; this.look = null;
+    this.shake = 0; this.time = 0; this.hitstop = 0; this.slowmo = null; this.actionCam = null; this.prevBase = null; this.sunset = 0;
     const gl = this.gl = new T.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
     gl.outputEncoding = T.sRGBEncoding; gl.shadowMap.enabled = true; gl.shadowMap.type = T.PCFShadowMap;
     this.canvas = gl.domElement; this.canvas.tabIndex = 0; this.canvas.setAttribute('role', 'application'); this.canvas.setAttribute('aria-label', 'Route en 3D. Flèches pour choisir une case, Entrée pour valider.');
     el.replaceChildren(this.canvas); el.classList.add('three');
     const sc = this.scene = new T.Scene(); sc.background = new T.Color(THEME.ground);
     this.cam = new T.PerspectiveCamera(34, 1, 1, 260);
-    sc.add(new T.HemisphereLight(THEME.sky, THEME.shade, 0.66));
+    this.hemi = new T.HemisphereLight(THEME.sky, THEME.shade, 0.66); sc.add(this.hemi);
     const sun = this.sun = new T.DirectionalLight(THEME.sun, 0.8); sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); sun.shadow.bias = -0.0008; sun.shadow.normalBias = 0.03; sc.add(sun, sun.target);
-    this.flash = new T.PointLight(0xffa030, 0, 9, 1.6); sc.add(this.flash);
-    this.ground = new T.Mesh(flat(new T.PlaneGeometry(400, 160)), toon({ color: THEME.ground })); this.ground.position.y = -0.36; this.ground.receiveShadow = true; sc.add(this.ground);
-    this.world = new T.Group(); this.marks = new T.Group(); this.cars = new T.Group(); this.fx = new T.Group(); sc.add(this.world, this.marks, this.cars, this.fx);
+    this.flash = new T.PointLight(0xffa030, 0, 12, 1.4); sc.add(this.flash);
+    this.groundMat = toon({ color: THEME.ground });
+    this.ground = new T.Mesh(flat(new T.PlaneGeometry(400, 160)), this.groundMat); this.ground.position.y = -0.36; this.ground.receiveShadow = true; sc.add(this.ground);
+    // Mirage de chaleur lointain (#11)
+    this.mirage = new T.Mesh(new T.PlaneGeometry(240, 2.2), new T.MeshBasicMaterial({ color: 0xffe4b0, transparent: true, opacity: 0.16, depthWrite: false, side: T.DoubleSide }));
+    this.mirage.position.set(0, 0.9, -18); sc.add(this.mirage);
+
+    this.world = new T.Group(); this.marks = new T.Group(); this.cars = new T.Group(); this.fx = new T.Group(); this.ambient = new T.Group();
+    sc.add(this.world, this.marks, this.cars, this.fx, this.ambient);
     this.puffs = new T.InstancedMesh(GEO.puff, toon({}), MAX); this.puffs.frustumCulled = false; this.puffs.setColorAt(0, new T.Color(1, 1, 1)); sc.add(this.puffs);
-    this.bits = []; this.wall = 0;
+    // Traces de pneus persistantes (#5)
+    this.trackMesh = new T.InstancedMesh(FXGEO.track, new T.MeshBasicMaterial({ transparent: true, opacity: 0.58, depthWrite: false }), MAX_TRACKS);
+    this.trackMesh.frustumCulled = false; this.trackMesh.count = 0; this.trackMesh.renderOrder = 1; this.trackMesh.setColorAt(0, new T.Color(0x221b28)); sc.add(this.trackMesh);
+    this.tracks = [];
+
+    this.bits = []; this.pops = []; this.debris = []; this.shrapnel = []; this.craters = []; this.falling = []; this.fireworks = [];
+    this.wall = 0; this.stormSurge = 0; this.finishX = null;
+    this.initAmbient();
     this.input();
     new ResizeObserver(() => this.resize()).observe(el);
     let last = 0;
@@ -184,6 +353,24 @@ class Board3D {
     };
     requestAnimationFrame(loop);
   }
+  initAmbient() {
+    // Vautours (#11)
+    this.vultures = [];
+    for (let i = 0; i < 6; i++) {
+      const g = new T.Group(), lw = new T.Mesh(FXGEO.wing, MAT.vulture), rw = new T.Mesh(FXGEO.wing, MAT.vulture);
+      rw.scale.z = -1; g.add(lw, rw); g.visible = false; this.ambient.add(g);
+      this.vultures.push({ g, lw, rw, angle: i * 1.1, phase: i * 1.7 });
+    }
+    // Buissons secs / tumbleweeds (#11)
+    this.tumbleweeds = [];
+    for (let i = 0; i < 4; i++) {
+      const m = new T.Mesh(FXGEO.tumble, MAT.tumble); m.castShadow = true;
+      const e = new T.Mesh(FXGEO.tumble, outline(0.03)); m.add(e);
+      m.visible = false; this.ambient.add(m);
+      this.tumbleweeds.push({ m, x: 0, z: i % 2 ? 10.5 + i : -4.5 - i * 1.2, vx: 1.4 + i * 0.35, vz: (i % 2 ? -1 : 1) * 0.25, phase: i * 2.1, active: false });
+    }
+  }
+  cue(detail) { this.el.dispatchEvent(new CustomEvent('convois:fx', { detail })); }
   resize() {
     const w = this.el.clientWidth, h = this.el.clientHeight;
     if (!w || !h) return;
@@ -236,7 +423,13 @@ class Board3D {
     this.world.add(dm);
     // séparations entre plateaux, puis arrivée
     for (const pl of v.plates.slice(1)) for (let r = 0; r < 6; r++) { const m = new T.Mesh(new T.BoxGeometry(0.07, 0.03, 0.62), toon({ color: THEME.ink })); m.position.set(px(r, pl.base) - W / 2, 0.11, pz(r)); m.userData.own = 1; this.world.add(m); }
-    if (v.last) this.finish(px(0, v.base + 30) - W / 2 + 0.5);
+    this.finishX = v.last ? px(0, v.base + 30) - W / 2 + 0.5 : null;
+    if (v.last) this.finish(this.finishX);
+    // nettoyer traces et cratères sortis de la route
+    const minX = v.base * W - 2;
+    this.tracks = this.tracks.filter(tr => tr.x >= minX);
+    this.rebuildTracks();
+    this.craters = this.craters.filter(cr2 => { if (cr2.x < minX) { this.fx.remove(cr2.m); cr2.m.material.dispose(); return false; } return true; });
   }
   finish(x) {
     const n = 14, w = 5 * H + 2.4, cell = new T.InstancedMesh(new T.BoxGeometry(0.5, 0.06, w / n), toon({}), n * 3), m = new T.Matrix4();
@@ -250,7 +443,6 @@ class Board3D {
   }
   token(kind, x, y, z) {
     if (kind === '?') {
-      // panneau de danger : triangle rouge à fond blanc, dressé face à la caméra
       if (!shapes.sign) {
         const up = [-Math.PI / 2, 0, 0], tri = (r, h) => new T.CylinderGeometry(r, r, h, 3);
         shapes.sign = new Kit().add(tri(0.72, 0.1), THEME.sign, [0, 0, 0], up).add(tri(0.44, 0.04), 0xffffff, [0, 0, 0.045], up).geometry();
@@ -266,12 +458,139 @@ class Board3D {
     }
   }
 
+  /* ---------- effondrement du plateau arrière (#10) ---------- */
+  spawnCollapse(oldBase) {
+    if (calm.matches) return;
+    const mesh = new T.InstancedMesh(GEO.tile, toon({}), 60);
+    mesh.frustumCulled = false;
+    const tiles = [], col = new T.Color();
+    for (let c = oldBase; c < oldBase + 10; c++) for (let r = 0; r < 6; r++) {
+      const h = hash(r, c), idx = tiles.length;
+      const color = (r === 0 || r === 5) ? THEME.side[Math.floor(h * 3)] : THEME.road[Math.floor(h * 3)];
+      mesh.setColorAt(idx, col.set(color));
+      tiles.push({ x: px(r, c), y: 0, z: pz(r), vy: 0, rx: 0, rz: 0, vrx: (h - 0.5) * 4, vrz: 1.5 + h * 2.5, delay: (c - oldBase) * 0.055 + hash(r, c, 9) * 0.08 });
+    }
+    mesh.instanceColor.needsUpdate = true;
+    this.fx.add(mesh);
+    this.falling.push({ mesh, tiles, t: 0 });
+    this.stormSurge = 1.4;
+    this.shake = Math.max(this.shake, 0.18);
+    // Vague de sable tourbillonnante
+    for (let r = 0; r < 6; r++) this.puff(px(r, oldBase + 9), 0.4, pz(r), 7, [0xf4a950, 0xd98a45, 0xffecc4], 0.55, 3.8, 1.4, -0.6);
+  }
+
+  /* ---------- traces de pneus (#5) & cratères (#14) ---------- */
+  addTrack(x, z, yaw, color, width = 1) {
+    const off = 0.34 * width;
+    for (const s of [-1, 1]) {
+      this.tracks.push({ x: x - Math.sin(yaw) * s * off, z: z + Math.cos(yaw) * s * off, yaw, color, scale: width });
+    }
+    while (this.tracks.length > MAX_TRACKS) this.tracks.shift();
+    this.rebuildTracks();
+  }
+  rebuildTracks() {
+    const m = new T.Matrix4(), q = new T.Quaternion(), e = new T.Euler(), c = new T.Color();
+    for (let i = 0; i < this.tracks.length; i++) {
+      const tr = this.tracks[i];
+      q.setFromEuler(e.set(0, tr.yaw, 0));
+      m.compose(new T.Vector3(tr.x, 0.018, tr.z), q, new T.Vector3(tr.scale, 1, tr.scale));
+      this.trackMesh.setMatrixAt(i, m);
+      this.trackMesh.setColorAt(i, c.set(tr.color));
+    }
+    this.trackMesh.count = this.tracks.length;
+    this.trackMesh.instanceMatrix.needsUpdate = true;
+    if (this.tracks.length) this.trackMesh.instanceColor.needsUpdate = true;
+  }
+  addCrater(x, z) {
+    const mat = new T.MeshBasicMaterial({ map: iconTex('crater'), transparent: true, opacity: 0.9, depthWrite: false });
+    const m = new T.Mesh(FXGEO.crater, mat);
+    m.position.set(x, 0.025, z); m.rotation.y = Math.random() * 6.283; m.renderOrder = 2;
+    this.fx.add(m);
+    this.craters.push({ m, x, z, age: 0 });
+    while (this.craters.length > 18) { const old = this.craters.shift(); this.fx.remove(old.m); old.m.material.dispose(); }
+  }
+
+  /* ---------- onomatopées BD (#1) & débris 3D (#7) & éclats (#12) ---------- */
+  popComic(text, x, y, z, bg = '#ffe04a', fg = '#17121f', scale = 1.6, dur = 1.15) {
+    if (calm.matches) return;
+    const mat = new T.SpriteMaterial({ map: comicTex(text, bg, fg), depthTest: false, transparent: true });
+    const s = new T.Sprite(mat);
+    s.position.set(x, y, z); s.renderOrder = 20; s.scale.set(0.01, 0.01, 1);
+    this.fx.add(s);
+    this.pops.push({ s, mat, x, y, z, vy: 1.35, t: 0, dur, scale });
+  }
+  spawnDebris(x, z, count = 3) {
+    if (calm.matches) return;
+    for (let i = 0; i < count; i++) {
+      const isWheel = i === 0 || Math.random() < 0.45;
+      const geo = shape(isWheel ? 'wheel' : 'scrap', 0);
+      const g = new T.Group();
+      g.add(new T.Mesh(geo, MAT.paint), new T.Mesh(geo, MAT.line));
+      g.position.set(x, 0.55, z);
+      const a = Math.random() * Math.PI * 2, spd = 2.6 + Math.random() * 3.8;
+      this.fx.add(g);
+      this.debris.push({
+        g, vx: Math.cos(a) * spd, vy: 3.8 + Math.random() * 3.2, vz: Math.sin(a) * spd,
+        rx: (Math.random() - 0.5) * 12, ry: (Math.random() - 0.5) * 8, rz: (Math.random() - 0.5) * 12,
+        r: isWheel ? 0.24 : 0.14, t: 0, life: 3.1 + Math.random() * 0.9,
+      });
+    }
+    while (this.debris.length > 26) { const old = this.debris.shift(); this.fx.remove(old.g); }
+  }
+  spawnShrapnel(ax, az, bx, bz) {
+    const m = new T.Mesh(FXGEO.shrapnel, new T.MeshBasicMaterial({ color: 0xffa21f }));
+    const e = new T.Mesh(FXGEO.shrapnel, outline(0.05)); m.add(e);
+    m.position.set(ax, 0.8, az); this.fx.add(m);
+    this.shrapnel.push({ m, ax, az, bx, bz, t: 0, dur: 0.46 });
+  }
+  spawnFireworks(x, z, winnerColor) {
+    const palette = [winnerColor, 0xffe04a, 0xffffff, 0xff5a2e, 0x56d8ff];
+    for (let b = 0; b < 5; b++) {
+      this.fireworks.push({
+        x: x + (Math.random() - 0.5) * 4,
+        y: 2.8 + Math.random() * 2.2,
+        z: z + (Math.random() - 0.5) * 6,
+        delay: b * 0.32,
+        colors: palette,
+        done: false,
+      });
+    }
+    // Fumigènes sur l'arche d'arrivée
+    if (this.finishX != null) {
+      for (const pz2 of [-1.7, 5 * H + 1.7]) {
+        this.puff(this.finishX + 0.5, 3.3, pz2, 24, [winnerColor, 0xfff3b0, 0xffffff], 0.36, 2.8, 2.1, -1.2);
+      }
+    }
+  }
+  focusAction(x, z, dur = 1.15, strength = 0.32) {
+    if (calm.matches || !document.body.classList.contains('tv')) return;
+    this.actionCam = { x, z, t: 0, dur, strength };
+  }
+
   /* ---------- état de la partie ---------- */
+  resetFx() {
+    this.tracks = []; this.rebuildTracks();
+    for (const cr of this.craters) { this.fx.remove(cr.m); cr.m.material.dispose(); } this.craters = [];
+    for (const p of this.pops) { this.fx.remove(p.s); p.mat.dispose(); } this.pops = [];
+    for (const d of this.debris) this.fx.remove(d.g); this.debris = [];
+    for (const sh of this.shrapnel) { this.fx.remove(sh.m); sh.m.material.dispose(); } this.shrapnel = [];
+    for (const f of this.falling) { this.fx.remove(f.mesh); f.mesh.dispose(); } this.falling = [];
+    this.fireworks = []; this.bits = []; this.actionCam = null; this.slowmo = null; this.hitstop = 0; this.stormSurge = 0;
+  }
   draw(v, { cells = [], live = [], focus = null } = {}) {
-    const first = !this.v; this.v = v; this.focus = focus;
+    const first = !this.v;
+    const reset = !first && ((v.round === 0 && (this.prevRound || 0) > 0) || (this.prevBase != null && v.base < this.prevBase));
+    if (reset) this.resetFx();
+    else if (!first && this.prevBase != null && v.base === this.prevBase + 10) this.spawnCollapse(this.prevBase);
+    this.prevBase = v.base; this.prevRound = v.round;
+    this.v = v; this.focus = focus;
     const sig = JSON.stringify([v.plates, v.tokens, v.last, this.behind(), document.body.className]);
     if (sig !== this.sig) { this.sig = sig; this.build(v); }
-    if (first) this.wall = v.base * W;
+    if (first || reset) this.wall = v.base * W;
+    // Progression vers le coucher de soleil Mad Max (#19)
+    this.targetSunset = Math.min(1, Math.max(0, ((v.round || 1) - 1) / 6) + (v.last ? 0.42 : 0));
+    if (first || reset) this.sunset = this.targetSunset;
+
     const msig = JSON.stringify([cells, live]);
     if (msig !== this.msig) {
       this.msig = msig; this.marks.clear(); this.picks = []; this.cursor = -1;
@@ -288,8 +607,18 @@ class Board3D {
     const seen = new Set();
     const put = (key, make, r, x) => {
       seen.add(key); let it = this.items.get(key); const tx = px(r, x), tz = pz(r);
-      if (!it) { it = make(); it.g.position.set(tx, 0, tz); it.x = tx; it.z = tz; it.yaw = 0; it.lift = 0; this.cars.add(it.g); this.items.set(key, it); }
-      if (it.x !== tx || it.z !== tz) { const d = Math.hypot(tx - it.g.position.x, tz - it.g.position.z); it.from = [it.g.position.x, it.g.position.z]; it.x = tx; it.z = tz; it.t = 0; it.dur = d > 2.4 ? 0.75 : 0.3; it.arc = d > 2.4 ? 1.1 + d * 0.22 : 0; it.dist = d; }
+      if (!it) {
+        it = make(); it.g.position.set(tx, 0, tz); it.x = tx; it.z = tz; it.r = r; it.cx = x; it.yaw = 0; it.lift = 0;
+        it.turboT = 0; it.driftT = 0; it.repairT = 0; it.oilT = 0; it.dizzyT = 0; it.droneDropT = it.drone ? 0.55 : 0; it.trackAcc = 0;
+        this.cars.add(it.g); this.items.set(key, it);
+      }
+      if (it.x !== tx || it.z !== tz) {
+        const d = Math.hypot(tx - it.g.position.x, tz - it.g.position.z);
+        it.from = [it.g.position.x, it.g.position.z]; it.x = tx; it.z = tz; it.r = r; it.cx = x; it.t = 0;
+        it.dur = d > 2.4 ? 0.75 : 0.3; it.arc = d > 2.4 ? 1.1 + d * 0.22 : 0; it.dist = d; it.trackAcc = 0;
+        // Éclaboussures de boue en entrant/sortant d'une case boue (#5)
+        if (!it.drone && terrain(v, r, x) === '~') this.puff(tx, 0.12, tz, 10, THEME.mud, 0.2, 2.4, 0.65, 6);
+      }
       return it;
     };
     for (const p of v.pieces) {
@@ -299,33 +628,173 @@ class Board3D {
       it.g.body.material = it.dead ? MAT.dead : it.out ? MAT.faded : MAT.paint; it.halo.visible = live.includes(p.id) || focus === p.id; it.halo.material = live.includes(p.id) ? HALO.live : HALO.focus;
       if (it.n !== p.dmg.length) { it.n = p.dmg.length; it.pips.clear(); if (it.n) { const s = label('*'.repeat(it.n), '#ff4a2e', '#fff'); s.scale.multiplyScalar(0.72); s.position.set(-0.1, p.size === 'P' ? 1.75 : 1.35, 0); it.pips.add(s); } }
     }
-    for (const pl of v.players) if (pl.drone) put('d' + pl.id, () => {
-      const g = new T.Group(), d = model('drone', pl.id); g.add(d);
-      const ring = new T.Mesh(GEO.ring, new T.MeshBasicMaterial({ color: THEME.players[pl.id], transparent: true, opacity: 0.9, depthWrite: false })); ring.position.y = 0.13; g.add(ring); return { g, drone: d };
-    }, pl.drone.r, pl.drone.x);
+    for (const pl of v.players) if (pl.drone) {
+      const it = put('d' + pl.id, () => {
+        const g = new T.Group(), d = model('drone', pl.id); g.add(d);
+        const ring = new T.Mesh(GEO.ring, new T.MeshBasicMaterial({ color: THEME.players[pl.id], transparent: true, opacity: 0.9, depthWrite: false })); ring.position.y = 0.13; g.add(ring); return { g, drone: d, ring, owner: pl.id };
+      }, pl.drone.r, pl.drone.x);
+      // Vérifie si le drone verrouille un adversaire (#6)
+      it.target = null;
+      for (const d of ARC) {
+        const [tr, tx2] = step(pl.drone.r, pl.drone.x, d);
+        const foe = v.pieces.find(q => !q.waiting && q.owner !== pl.id && q.owner >= 0 && q.r === tr && q.x === tx2);
+        if (foe) { it.target = [px(tr, tx2), pz(tr)]; break; }
+      }
+    }
     for (const [k, it] of this.items) if (!seen.has(k)) { this.cars.remove(it.g); this.items.delete(k); }
   }
+
   burst(e) {
+    const it = e.piece != null ? this.items.get('p' + e.piece) : null;
     if (e.kind === 'shot') {
       const a = new T.Vector3(px(...e.from), 0.75, pz(e.from[0])), b = new T.Vector3(px(...e.cell), 0.5, pz(e.cell[0]));
       if (!e.hit) b.add(new T.Vector3(0.6, 0.5, 0.7));
-      for (let i = 0; i < 5; i++) { const m = new T.Mesh(new T.BoxGeometry(0.42, 0.07, 0.07), new T.MeshBasicMaterial({ color: i % 2 ? 0xfff3b0 : 0xffa21f })); m.lookAt(b.clone().sub(a)); m.rotateY(Math.PI / 2); m.userData = { a, b, t: -0.1 * i }; m.visible = false; this.fx.add(m); }
-      this.puff(a.x + 0.7, 0.75, a.z, 5, THEME.fire, 0.16, 1.2, 0.3);
+      for (let i = 0; i < 6; i++) { const m = new T.Mesh(new T.BoxGeometry(0.46, 0.08, 0.08), new T.MeshBasicMaterial({ color: i % 2 ? 0xfff3b0 : 0xffa21f })); m.lookAt(b.clone().sub(a)); m.rotateY(Math.PI / 2); m.userData = { a, b, t: -0.09 * i }; m.visible = false; this.fx.add(m); }
+      this.puff(a.x + 0.7, 0.75, a.z, 7, THEME.fire, 0.18, 1.5, 0.3);
+      if (e.hit) {
+        this.popComic('CLANG!', b.x, 1.85, b.z, '#ffd21f', '#17121f', 1.65);
+        this.puff(b.x, 0.65, b.z, 14, [0xfff3b0, 0xffd21f, 0xffffff], 0.12, 4.2, 0.45, 7);
+        if (!calm.matches) this.hitstop = 0.065;
+        this.focusAction(b.x, b.z, 1.1, 0.28);
+        this.cue({ kind: 'flash', tone: 'hit' });
+      } else {
+        this.popComic('ZING!', b.x, 1.5, b.z, '#fff4dc', '#17121f', 1.2, 0.9);
+      }
+      return;
+    }
+    if (e.kind === 'order') {
+      const txt = e.text || '';
+      if (txt.startsWith('Turbo') && it) {
+        it.turboT = 1.6;
+        this.popComic('TURBO!', it.x, 1.9, it.z, '#ff8a00', '#fff', 1.75);
+        this.puff(it.x - 0.7, 0.55, it.z, 18, [0x56d8ff, 0xffe04a, 0xff8a00], 0.22, 3.8, 0.55);
+        this.cue({ kind: 'speed', tone: 'turbo' });
+      } else if (txt.startsWith('Dérapage') || txt.includes('dérape')) {
+        if (it) {
+          it.driftT = 1.4;
+          this.popComic('SKRRR!', it.x, 1.8, it.z, '#ffd21f', '#17121f', 1.65);
+          this.puff(it.x - 0.3, 0.2, it.z, 20, [0xfff6e2, 0xeae2d2, 0xd8cec0], 0.3, 2.2, 1.0, -0.4);
+          this.addTrack(it.x, it.z, 0.65, 0x1e1824, 1.45);
+        }
+        this.cue({ kind: 'speed', tone: 'drift' });
+      } else if (txt.startsWith('Réparation') && it) {
+        it.repairT = 1.4;
+        this.popComic('CLAC!', it.x, 2.0, it.z, '#a8f4ff', '#17121f', 1.55);
+        this.puff(it.x, 0.85, it.z, 24, THEME.weld, 0.11, 4.4, 0.75, 8);
+      } else if (txt.startsWith('Frappe') && e.cell) {
+        const x = px(...e.cell), z = pz(e.cell[0]);
+        this.popComic('LOCK!', x, 2.1, z, '#e3151b', '#fff', 1.55);
+        this.puff(x, 0.15, z, 14, THEME.dust, 0.28, 3.2, 0.7, 0, true);
+        this.focusAction(x, z, 0.9, 0.24);
+      }
+      return;
+    }
+    if (e.kind === 'bonus' && it) {
+      it.turboT = Math.max(it.turboT, 1.1);
+      this.popComic('VROUM!', it.x, 1.85, it.z, '#1fae3c', '#fff', 1.55);
+      this.cue({ kind: 'speed', tone: 'bonus' });
+      return;
+    }
+    if (e.kind === 'dice') {
+      const txt = e.text || '';
+      // Éclats : projectile métallique en arc de cercle (#12)
+      if (txt.startsWith('Éclats') && it && e.cell) {
+        const bx = px(...e.cell), bz = pz(e.cell[0]);
+        this.spawnShrapnel(it.x, it.z, bx, bz);
+        this.popComic('VRAC!', it.x, 1.9, it.z, '#ff8a00', '#17121f', 1.5);
+        this.focusAction((it.x + bx) / 2, (it.z + bz) / 2, 1.1, 0.25);
+      } else if (txt.includes('glisse') && it) {
+        it.oilT = 1.4;
+        this.popComic('SLIP!', it.x, 1.75, it.z, '#8f55c0', '#fff', 1.45);
+        this.puff(it.x, 0.15, it.z, 14, THEME.oil, 0.16, 2.8, 0.7, 7);
+      } else if (txt.includes('zigzag') && it) {
+        it.dizzyT = 3.2;
+      }
+      return;
+    }
+    if (e.kind === 'win') {
+      const winner = e.view && e.view.over ? e.view.over.winner : 0;
+      const wcol = THEME.players[winner] || THEME.aim;
+      const winCar = e.view && e.view.pieces.find(p => p.owner === winner && !p.waiting);
+      const fx = this.finishX != null ? this.finishX : winCar ? px(winCar.r, winCar.x) : this.wall + 16;
+      const fz = winCar ? pz(winCar.r) : MID;
+      this.spawnFireworks(fx, fz, wcol);
+      this.popComic('VICTOIRE!', fx, 2.7, fz, '#ffd21f', '#17121f', 2.3, 2.6);
+      if (!calm.matches) this.slowmo = { t: 0, dur: 1.1, rate: 0.3 };
+      this.focusAction(fx, fz, 2.0, 0.32);
+      return;
+    }
+    if (e.kind === 'out') {
+      if (!calm.matches) { this.hitstop = 0.08; this.slowmo = { t: 0, dur: 0.75, rate: 0.35 }; }
+      this.cue({ kind: 'flash', tone: 'ko' });
       return;
     }
     if (!e.cell) return;
     const x = px(...e.cell), z = pz(e.cell[0]);
-    if (e.kind === 'token' && e.token !== 'route') this.puff(x, 0.2, z, 8, e.token === 'mine' ? THEME.fire : THEME.dust, 0.22, 1.6, 0.6);
-    if (e.kind === 'crash') { this.puff(x, 0.5, z, 16, [0xfff3b0, 0xffd21f, 0xffffff], 0.13, 4.5, 0.5, 5); this.puff(x, 0.3, z, 8, THEME.dust, 0.3, 1.8, 0.8); this.shake = 0.16; }
-    if (e.kind === 'damage' || e.kind === 'kill') this.boom(x, z, e.kind === 'kill' ? 1.45 : 0.85);
+    if (e.kind === 'token') {
+      if (e.token === 'route') {
+        this.popComic('OUF!', x, 1.75, z, '#1fae3c', '#fff', 1.45);
+        this.puff(x, 0.4, z, 12, [0x4be36d, 0xfff3b0, 0xffffff], 0.16, 2.4, 0.7, 2);
+      } else if (e.token === 'mine') {
+        this.popComic('MINE!', x, 1.9, z, '#e3151b', '#ffe04a', 1.7);
+        this.puff(x, 0.25, z, 14, THEME.fire, 0.25, 2.4, 0.65);
+      } else if (e.token === 'boue') {
+        this.popComic('SPLASH!', x, 1.65, z, '#7a4d33', '#fff4dc', 1.45);
+        this.puff(x, 0.15, z, 16, THEME.mud, 0.22, 2.8, 0.75, 7);
+      } else if (e.token === 'huile') {
+        this.popComic('GLISS!', x, 1.65, z, '#2a1d3d', '#ffd21f', 1.45);
+        this.puff(x, 0.15, z, 14, THEME.oil, 0.18, 2.6, 0.7, 6);
+      } else if (e.token === 'epave') {
+        this.popComic('ÉPAVE!', x, 1.85, z, '#6d6470', '#fff', 1.55);
+        this.puff(x, 0.2, z, 12, THEME.dust, 0.24, 2.0, 0.7);
+      }
+      return;
+    }
+    if (e.kind === 'crash') {
+      this.puff(x, 0.5, z, 20, [0xfff3b0, 0xffd21f, 0xffffff], 0.14, 4.8, 0.55, 6);
+      this.puff(x, 0.3, z, 10, THEME.dust, 0.32, 2.0, 0.85);
+      this.spawnDebris(x, z, 2);
+      this.popComic('CRASH!', x, 1.95, z, '#ff7a00', '#fff', 1.85);
+      this.shake = Math.max(this.shake, 0.22);
+      if (!calm.matches) this.hitstop = 0.07;
+      this.focusAction(x, z, 1.15, 0.32);
+      this.cue({ kind: 'flash', tone: 'crash' });
+      return;
+    }
+    if (e.kind === 'damage') {
+      const tp = e.card && e.card.type;
+      this.boom(x, z, tp === 'explosion' ? 1.35 : 0.9);
+      const word = { explosion: 'KABOOM!', sonne: 'BING!', embardee: 'WHAM!', eclats: 'CRAC!', bosse: 'PAF!' }[tp] || 'BAM!';
+      this.popComic(word, x, 2.0, z, tp === 'explosion' ? '#e3151b' : '#ffe04a', tp === 'explosion' ? '#ffe04a' : '#17121f', tp === 'explosion' ? 2.05 : 1.6);
+      if (tp === 'sonne' && it) it.dizzyT = 3.8;
+      if (tp === 'explosion') {
+        this.spawnDebris(x, z, 4);
+        if (!calm.matches) this.hitstop = 0.08;
+        this.focusAction(x, z, 1.25, 0.34);
+        this.cue({ kind: 'flash', tone: 'boom' });
+      }
+      return;
+    }
+    if (e.kind === 'kill') {
+      this.boom(x, z, 1.55);
+      this.spawnDebris(x, z, 5);
+      this.addCrater(x, z);
+      this.popComic('K.O.!', x, 2.25, z, '#e3151b', '#ffe04a', 2.2, 1.45);
+      if (!calm.matches) { this.hitstop = 0.085; this.slowmo = { t: 0, dur: 0.72, rate: 0.32 }; }
+      this.focusAction(x, z, 1.35, 0.36);
+      this.cue({ kind: 'flash', tone: 'ko' });
+    }
   }
   boom(x, z, k) {
-    this.puff(x, 0.5, z, 30 * k, THEME.fire, 0.3 * k, 5.2 * k, 0.75); this.puff(x, 0.5, z, 6, [0xfff3b0], 0.42 * k, 1.6, 0.35); this.puff(x, 0.9, z, 14 * k, THEME.smoke, 0.34 * k, 2.4 * k, 1.5, -0.9, false, 0.32);
-    this.puff(x, 0.6, z, 14 * k, [THEME.ink, THEME.metal, THEME.dark], 0.1, 5.5 * k, 1, 9); this.puff(x, 0.1, z, 12 * k, THEME.dust, 0.32 * k, 3.4 * k, 0.9, 0, true);
-    this.flash.position.set(x, 1.6, z); this.flash.intensity = 1.8 * k; this.shake = Math.max(this.shake, 0.24 * k);
+    this.puff(x, 0.5, z, 34 * k, THEME.fire, 0.32 * k, 5.4 * k, 0.78);
+    this.puff(x, 0.5, z, 8, [0xfff3b0], 0.44 * k, 1.7, 0.36);
+    this.puff(x, 0.9, z, 16 * k, THEME.smoke, 0.36 * k, 2.5 * k, 1.55, -0.9, false, 0.3);
+    this.puff(x, 0.6, z, 16 * k, [THEME.ink, THEME.metal, THEME.dark], 0.11, 5.6 * k, 1, 9);
+    this.puff(x, 0.1, z, 14 * k, THEME.dust, 0.34 * k, 3.6 * k, 0.92, 0, true);
+    this.flash.position.set(x, 1.6, z); this.flash.intensity = 2.2 * k; this.shake = Math.max(this.shake, 0.28 * k);
   }
   puff(x, y, z, n, colors, size, speed, life, fall = 0, low = false, wait = 0) {
-    for (let i = 0; i < n && this.bits.length < MAX; i++) {
+    for (let i = 0; i < n && this.bits.length < MAX - 40; i++) {
       const a = Math.random() * 6.283, u = low ? 0.08 : Math.random() * 0.9 + 0.1, s = speed * (0.4 + Math.random() * 0.6), c = Math.sqrt(1 - u * u);
       this.bits.push({ x, y, z, vx: Math.cos(a) * c * s, vy: u * s, vz: Math.sin(a) * c * s, s: size * (0.6 + Math.random() * 0.8), t: -wait * (0.6 + Math.random() * 0.8), life: life * (0.6 + Math.random() * 0.6), fall, c: new T.Color(colors[Math.floor(Math.random() * colors.length)]) });
     }
@@ -342,13 +811,22 @@ class Board3D {
     const x = Math.max(b, Math.min(b + 30 * W, ((this.at == null ? this.v.base + 1 : this.at) + 0.2) * W + this.pan)); this.goal = x;
     const dir = tall ? [-0.3, 1, 0] : tv ? [0, 0.82, 0.62] : back ? [-0.8, 0.92, 0] : [-0.42, 0.72, 0.62], d = new T.Vector3(...dir).normalize();
     const lo = -1, hi = 5 * H + 1, pts = tv ? [[b, lo], [b + 31 * W, lo], [b, hi], [b + 31 * W, hi]] : back ? [[x - 1.5, lo + 0.5], [x - 1.5, hi - 0.5], [x + 7, lo], [x + 7, hi]] : [[x - 5, lo], [x + 12, lo], [x - 4, hi], [x + 9, hi]];
-    const mid = new T.Vector3(tv ? b + 15.5 * W : back ? x + 3.6 : x + 3.2, 0, tv ? MID : MID);
+    const mid = new T.Vector3(tv ? b + 15.5 * W : back ? x + 3.6 : x + 3.2, 0, MID);
     const c = this.probe || (this.probe = new T.PerspectiveCamera()); c.fov = tv ? 24 : back ? 40 : 30; c.aspect = this.cam.aspect; c.updateProjectionMatrix(); c.up.set(0, 1, 0);
-    const wide = tall ? 1 - 2 * SIDE / this.el.clientWidth : 0.985;   // les cartes des joueurs couvrent les bords
+    const wide = tall ? 1 - 2 * SIDE / this.el.clientWidth : 0.985;
     let near = 4, far = 170; const p = new T.Vector3();
     for (let i = 0; i < 14; i++) {
       const m = (near + far) / 2; c.position.copy(mid).addScaledVector(d, m); c.lookAt(mid); c.updateMatrixWorld();
       if (pts.every(([a, z]) => { p.set(a, 0, z).project(c); return Math.abs(p.x) < wide && Math.abs(p.y) < (tv ? 0.9 : 1.02) && p.z < 1; })) far = m; else near = m;
+    }
+    // Action Cam temporaire en vue Télé (#9)
+    if (tv && this.actionCam && !calm.matches) {
+      const ac = this.actionCam, u = ac.t / ac.dur;
+      const w = u < 0.2 ? u / 0.2 : u > 0.65 ? (1 - u) / 0.35 : 1;
+      const ease = w * w * (3 - 2 * w);
+      mid.x = lerp(mid.x, ac.x, ease * 0.55);
+      mid.z = lerp(mid.z, ac.z, ease * 0.45);
+      far *= 1 - ac.strength * ease;
     }
     const pos = mid.clone().addScaledVector(d, far);
     if (!this.look || this.lookKey !== key || k === 1) { this.look = { pos, mid }; this.lookKey = key; } else { this.look.pos.lerp(pos, k); this.look.mid.lerp(mid, k); }
@@ -356,45 +834,316 @@ class Board3D {
     const r = tv ? 30 : 13, s = this.sun.shadow.camera;
     if (s.right !== r) { s.left = -r; s.right = r; s.top = tv ? 14 : r; s.bottom = tv ? -14 : -r; s.near = 1; s.far = 80; s.updateProjectionMatrix(); }
   }
-  frame(dt) {
+
+  /* ---------- cycle lumineux Midi → Coucher de soleil Mad Max (#19) ---------- */
+  updateLighting(dt, mid) {
+    const target = this.targetSunset || 0;
+    this.sunset += (target - this.sunset) * Math.min(1, dt * 1.4);
+    const s = this.sunset;
+    const noonBg = new T.Color(THEME.ground), duskBg = new T.Color(0xc95e3a);
+    const noonSun = new T.Color(THEME.sun), duskSun = new T.Color(0xff7236);
+    const noonSky = new T.Color(THEME.sky), duskSky = new T.Color(0xff8c4a);
+    const noonShade = new T.Color(THEME.shade), duskShade = new T.Color(0x5b2b5c);
+    this.scene.background.copy(noonBg).lerp(duskBg, s * 0.85);
+    this.groundMat.color.copy(noonBg).lerp(duskBg, s * 0.55);
+    this.sun.color.copy(noonSun).lerp(duskSun, s);
+    this.sun.intensity = lerp(0.8, 1.05, s);
+    this.hemi.color.copy(noonSky).lerp(duskSky, s);
+    this.hemi.groundColor.copy(noonShade).lerp(duskShade, s);
+    this.sun.target.position.copy(mid);
+    this.sun.position.set(mid.x - lerp(13, 21, s), lerp(22, 8.5, s), mid.z - lerp(11, 15, s));
+    this.ground.position.x = mid.x;
+    this.mirage.position.x = mid.x;
+    this.mirage.material.opacity = calm.matches ? 0 : (0.11 + s * 0.12) * (0.75 + 0.25 * Math.sin(this.time * 3.1));
+  }
+
+  frame(rawDt) {
+    // Hitstop (#2)
+    if (this.hitstop > 0) {
+      this.hitstop = Math.max(0, this.hitstop - rawDt);
+      const { pos, mid } = this.look || { pos: this.cam.position, mid: new T.Vector3() };
+      const sh = calm.matches ? 0 : this.shake;
+      this.cam.position.copy(pos).add(new T.Vector3((Math.random() - 0.5) * sh, (Math.random() - 0.5) * sh, (Math.random() - 0.5) * sh));
+      this.cam.lookAt(mid);
+      this.gl.render(this.scene, this.cam);
+      return;
+    }
+    // Slow-motion (#3)
+    let dt = rawDt;
+    if (this.slowmo) {
+      this.slowmo.t += rawDt;
+      const u = this.slowmo.t / this.slowmo.dur;
+      if (u >= 1) this.slowmo = null;
+      else dt = rawDt * (u < 0.7 ? this.slowmo.rate : lerp(this.slowmo.rate, 1, (u - 0.7) / 0.3));
+    }
+    if (this.actionCam) { this.actionCam.t += rawDt; if (this.actionCam.t >= this.actionCam.dur) this.actionCam = null; }
+
     this.time += dt; const t = this.time;
-    this.aim(1 - Math.exp(-dt * 5));
-    const { pos, mid } = this.look, sh = calm.matches ? 0 : this.shake; this.shake = Math.max(0, this.shake - dt * 0.7);
+    this.aim(1 - Math.exp(-rawDt * 5.5));
+    const { pos, mid } = this.look, sh = calm.matches ? 0 : this.shake; this.shake = Math.max(0, this.shake - rawDt * 0.75);
     this.cam.position.copy(pos).add(new T.Vector3((Math.random() - 0.5) * sh, (Math.random() - 0.5) * sh, (Math.random() - 0.5) * sh)); this.cam.lookAt(mid);
-    this.sun.target.position.copy(mid); this.sun.position.set(mid.x - 13, 22, mid.z - 11); this.ground.position.x = mid.x;
-    this.flash.intensity = Math.max(0, this.flash.intensity - dt * 5);
+    this.updateLighting(rawDt, mid);
+    this.flash.intensity = Math.max(0, this.flash.intensity - dt * 5.2);
+    const lightsOn = this.sunset > 0.42;
+
+    const wreckTargets = [];
     for (const it of this.items.values()) {
       const g = it.g;
+      let moving = false;
       if (it.t != null) {
+        moving = true;
         it.t = Math.min(1, it.t + dt / it.dur); const u = it.arc ? it.t : it.t * it.t * (3 - 2 * it.t), dx = it.x - it.from[0], dz = it.z - it.from[1];
         g.position.set(it.from[0] + dx * u, it.arc * 4 * u * (1 - u), it.from[1] + dz * u);
-        it.yaw = Math.abs(dx) > 0.1 && dx > 0 ? -Math.atan2(dz, dx) * 0.8 * Math.sin(Math.PI * Math.min(1, it.t * 1.05)) : 0; g.rotation.z = it.arc ? -u * Math.PI * 2 : 0;
-        if (!it.drone && Math.random() < dt * 40) this.puff(g.position.x - 0.6, 0.12, g.position.z + (Math.random() - 0.5) * 0.6, 1, THEME.dust, 0.24, 0.7, 0.8);
-        if (it.t === 1) { if (it.arc) { this.puff(it.x, 0.1, it.z, 14, THEME.dust, 0.3, 2.6, 0.8, 0, true); this.shake = Math.max(this.shake, 0.12); } it.t = null; g.rotation.z = 0; it.yaw = 0; }
+        it.yaw = Math.abs(dx) > 0.1 && dx > 0 ? -Math.atan2(dz, dx) * 0.8 * Math.sin(Math.PI * Math.min(1, it.t * 1.05)) : 0;
+        g.rotation.z = it.arc ? -u * Math.PI * 2 : 0;
+        if (!it.drone) {
+          // Traces de pneus persistantes (#5)
+          it.trackAcc += dt;
+          if (!it.arc && it.trackAcc > 0.045) {
+            it.trackAcc = 0;
+            const terr = terrain(this.v, it.r, it.cx);
+            const trCol = it.oilT > 0 ? 0x1b112c : terr === '~' ? 0x5b3520 : 0x221b28;
+            const trYaw = Math.atan2(-(dz), dx) + (it.driftT > 0 ? 0.5 : 0);
+            this.addTrack(g.position.x - 0.25, g.position.z, trYaw, trCol, it.driftT > 0 ? 1.35 : 1);
+          }
+          if (Math.random() < dt * 45) this.puff(g.position.x - 0.6, 0.12, g.position.z + (Math.random() - 0.5) * 0.6, 1, it.driftT > 0 ? [0xfff6e2, 0xeae2d2] : THEME.dust, it.driftT > 0 ? 0.3 : 0.24, 0.75, 0.85);
+        }
+        if (it.t === 1) {
+          if (it.arc) { this.puff(it.x, 0.1, it.z, 18, THEME.dust, 0.32, 2.8, 0.85, 0, true); this.shake = Math.max(this.shake, 0.15); }
+          it.t = null; g.rotation.z = 0; it.yaw = 0;
+        }
       }
-      if (it.drone) { it.drone.position.y = 1.15 + Math.sin(t * 2.2 + it.x) * 0.08; it.drone.rotors.forEach((m, i) => { m.rotation.y = t * 23 * (i % 2 ? 1 : -1); }); continue; }
+      if (it.drone) {
+        it.droneDropT = Math.max(0, (it.droneDropT || 0) - dt);
+        const drop = it.droneDropT > 0 ? Math.pow(it.droneDropT / 0.55, 2) * 5.2 : 0;
+        it.drone.position.y = 1.15 + drop + Math.sin(t * 2.2 + it.x) * 0.08;
+        it.drone.rotors.forEach((m, i) => { m.rotation.y = t * 23 * (i % 2 ? 1 : -1); });
+        // Gyrophare & laser de visée (#6)
+        if (it.drone.beacon) it.drone.beacon.visible = Math.sin(t * 9) > 0;
+        if (it.drone.laser) {
+          if (it.target && !calm.matches) {
+            const dx = it.target[0] - it.x, dz = it.target[1] - it.z, dy = it.drone.position.y - 0.35;
+            const len = Math.hypot(dx, dy, dz);
+            it.drone.laser.visible = true;
+            it.drone.laser.scale.set(1, len, 1);
+            it.drone.laser.quaternion.setFromUnitVectors(new T.Vector3(0, -1, 0), new T.Vector3(dx, -dy, dz).normalize());
+          } else {
+            it.drone.laser.visible = false;
+          }
+        }
+        continue;
+      }
+
+      // Décrément des animations d'ordres et gags (#8, #13)
+      it.turboT = Math.max(0, (it.turboT || 0) - dt);
+      it.driftT = Math.max(0, (it.driftT || 0) - dt);
+      it.repairT = Math.max(0, (it.repairT || 0) - dt);
+      it.oilT = Math.max(0, (it.oilT || 0) - dt);
+      it.dizzyT = Math.max(0, (it.dizzyT || 0) - dt);
+
       const turn = it.out ? Math.PI : 0; it.spin = it.spin == null ? turn : it.spin + (turn - it.spin) * Math.min(1, dt * 6);
-      g.rotation.y = it.yaw + it.spin;
-      const idle = !it.out && it.owner >= 0 && !calm.matches ? Math.sin(t * 31 + it.z) * 0.008 : 0; if (it.t == null) g.position.y = idle; it.halo.scale.setScalar((calm.matches ? 1 : 1 + Math.sin(t * 5) * 0.05) / SCALE[it.size]);
-      if ((it.out || it.owner < 0) && Math.random() < dt * 5) this.puff(g.position.x, 0.7, g.position.z, 1, THEME.smoke, 0.2, 0.5, 1.5, -1.2);
-      else if (it.hurt === 1 && Math.random() < dt * 1.6) this.puff(g.position.x - 0.2, 0.7, g.position.z, 1, THEME.smoke, 0.12, 0.35, 1.1, -0.9);
+      const driftYaw = it.driftT > 0 && !calm.matches ? 0.78 * Math.sin(Math.min(1, it.driftT) * Math.PI * 0.5) : 0;
+      const oilYaw = it.oilT > 0 && !calm.matches ? Math.sin(t * 16) * 0.65 * Math.min(1, it.oilT) : 0;
+      g.rotation.y = it.yaw + it.spin + driftYaw + oilYaw;
+
+      // Usure physique progressive (#14) + cabrage Turbo (#8) + tangage Sonné/Huile (#13)
+      const tiltX = it.out ? 0.14 : it.hurt === 1 ? 0.08 : 0;
+      const wobbleX = (it.dizzyT > 0 || it.oilT > 0) && !calm.matches ? Math.sin(t * 14) * 0.16 : 0;
+      g.rotation.x = tiltX + wobbleX;
+      if (!it.arc) {
+        const wheelie = it.turboT > 0 && !calm.matches ? 0.24 * Math.min(1, it.turboT * 1.4) : 0;
+        const hurtPitch = it.hurt === 1 ? -0.04 : it.out ? -0.07 : 0;
+        g.rotation.z = wheelie + hurtPitch;
+      }
+
+      // Flammes d'échappement (#6)
+      if (g.flames) {
+        const showFlames = !it.out && !it.dead && (it.turboT > 0 || moving) && !calm.matches;
+        g.flames.visible = showFlames;
+        if (showFlames) {
+          const boost = it.turboT > 0 ? 1.55 : 0.75;
+          const flick = boost * (0.75 + 0.45 * Math.sin(t * 48 + it.z * 3));
+          g.flames.children.forEach(f => {
+            f.scale.set(flick, 0.8 + 0.3 * Math.cos(t * 36), 0.8 + 0.3 * Math.cos(t * 36));
+            f.out.material = it.turboT > 0 ? MAT.flameTurbo : MAT.flameOut;
+          });
+        }
+      }
+      // Phares au coucher de soleil (#19)
+      if (g.lights) g.lights.visible = lightsOn && !it.out && !it.dead && it.owner >= 0;
+      // Flammes de capot hors-service (#14)
+      if (g.hoodFire) {
+        g.hoodFire.visible = it.out && !it.dead && !calm.matches;
+        if (g.hoodFire.visible) g.hoodFire.scale.set(0.85 + 0.25 * Math.sin(t * 22 + it.x), 0.8 + 0.45 * Math.cos(t * 28 + it.z), 0.85 + 0.25 * Math.sin(t * 22));
+      }
+      // Étoiles « Sonné » (#13)
+      if (g.stars) {
+        g.stars.visible = it.dizzyT > 0 && !calm.matches;
+        if (g.stars.visible) g.stars.rotation.y = t * 5.5;
+      }
+      // Clé à molette « Réparation » (#8)
+      if (g.wrench) {
+        g.wrench.visible = it.repairT > 0 && !calm.matches;
+        if (g.wrench.visible) {
+          g.wrench.position.y = (it.size === 'P' ? 1.55 : 1.2) + Math.sin(t * 14) * 0.14;
+          g.wrench.material.rotation = Math.sin(t * 12) * 0.55;
+        }
+      }
+
+      const idle = !it.out && it.owner >= 0 && !calm.matches ? Math.sin(t * 31 + it.z) * 0.008 : 0;
+      if (it.t == null) g.position.y = idle + (it.turboT > 0 && !calm.matches ? 0.06 : 0);
+      it.halo.scale.setScalar((calm.matches ? 1 : 1 + Math.sin(t * 5) * 0.05) / SCALE[it.size]);
+
+      if (it.out || it.owner < 0) {
+        wreckTargets.push([g.position.x, g.position.z]);
+        if (Math.random() < dt * 6) this.puff(g.position.x, 0.72, g.position.z, 1, THEME.smoke, 0.22, 0.55, 1.55, -1.2);
+      } else if (it.hurt === 1) {
+        if (Math.random() < dt * 1.8) this.puff(g.position.x - 0.2, 0.7, g.position.z, 1, THEME.smoke, 0.13, 0.35, 1.1, -0.9);
+        if (!calm.matches && Math.random() < dt * 0.9) this.puff(g.position.x + 0.2, 0.65, g.position.z, 3, [0xffe04a, 0xffffff], 0.07, 2.2, 0.35, 8);
+      }
     }
-    for (const m of [...this.fx.children]) { const u = m.userData; u.t += dt / 0.22; m.visible = u.t > 0; m.position.lerpVectors(u.a, u.b, Math.max(0, u.t)); if (u.t >= 1) { this.fx.remove(m); m.geometry.dispose(); m.material.dispose(); } }
-    // nuage de poussière qui avale l'arrière de la route
+
+    // Vautours au-dessus des épaves / véhicules hors-service (#11)
+    this.vultures.forEach((vu, i) => {
+      const tgt = wreckTargets.length ? wreckTargets[i % wreckTargets.length] : null;
+      if (!tgt || calm.matches || i >= wreckTargets.length * 2) { vu.g.visible = false; return; }
+      vu.g.visible = true;
+      vu.angle += dt * (0.9 + (i % 3) * 0.18);
+      const rad = 1.3 + (i % 2) * 0.65;
+      vu.g.position.set(tgt[0] + Math.cos(vu.angle) * rad, 3.4 + (i % 3) * 0.45 + Math.sin(t * 2 + vu.phase) * 0.18, tgt[1] + Math.sin(vu.angle) * rad);
+      vu.g.rotation.y = -vu.angle;
+      const flap = Math.sin(t * 6.5 + vu.phase) * 0.42;
+      vu.lw.rotation.x = flap; vu.rw.rotation.x = -flap;
+    });
+
+    // Buissons secs (tumbleweeds) dans le désert (#11)
+    if (!calm.matches && this.v) {
+      const minX = this.v.base * W - 6, maxX = (this.v.base + 34) * W;
+      for (const tw of this.tumbleweeds) {
+        if (!tw.active) { tw.x = minX + Math.random() * (maxX - minX); tw.active = true; tw.m.visible = true; }
+        tw.x += tw.vx * dt; tw.z += Math.sin(t * 0.8 + tw.phase) * 0.15 * dt;
+        if (tw.x > maxX) tw.x = minX;
+        const hop = Math.abs(Math.sin(t * 4.2 + tw.phase)) * 0.35;
+        tw.m.position.set(tw.x, -0.05 + hop, tw.z);
+        tw.m.rotation.z -= dt * 5.2; tw.m.rotation.x += dt * 1.4;
+      }
+    }
+
+    // Traceurs de tir
+    for (const m of [...this.fx.children]) {
+      const u = m.userData;
+      if (!u || u.a == null) continue;
+      u.t += dt / 0.22; m.visible = u.t > 0; m.position.lerpVectors(u.a, u.b, Math.max(0, u.t));
+      if (u.t >= 1) { this.fx.remove(m); m.geometry.dispose(); m.material.dispose(); }
+    }
+
+    // Éclats en arc de cercle (#12)
+    this.shrapnel = this.shrapnel.filter(sh2 => {
+      sh2.t += dt;
+      const u = Math.min(1, sh2.t / sh2.dur);
+      sh2.m.position.set(lerp(sh2.ax, sh2.bx, u), 0.75 + Math.sin(u * Math.PI) * 2.6, lerp(sh2.az, sh2.bz, u));
+      sh2.m.rotation.x += dt * 15; sh2.m.rotation.z += dt * 11;
+      if (Math.random() < dt * 55) this.puff(sh2.m.position.x, sh2.m.position.y, sh2.m.position.z, 1, THEME.fire, 0.14, 0.8, 0.35);
+      if (u >= 1) {
+        this.puff(sh2.bx, 0.65, sh2.bz, 16, [0xfff3b0, 0xff8a00, 0xffffff], 0.14, 4.2, 0.5, 7);
+        this.fx.remove(sh2.m); sh2.m.material.dispose(); return false;
+      }
+      return true;
+    });
+
+    // Débris 3D qui roulent et rebondissent (#7)
+    this.debris = this.debris.filter(d => {
+      d.t += dt;
+      d.vy -= 14 * dt;
+      d.g.position.x += d.vx * dt; d.g.position.y += d.vy * dt; d.g.position.z += d.vz * dt;
+      if (d.g.position.y < d.r) {
+        d.g.position.y = d.r;
+        if (Math.abs(d.vy) > 1.2) this.puff(d.g.position.x, 0.08, d.g.position.z, 3, THEME.dust, 0.18, 1.2, 0.45);
+        d.vy *= -0.52; d.vx *= 0.82; d.vz *= 0.82;
+      }
+      d.g.rotation.x += d.rx * dt; d.g.rotation.y += d.ry * dt; d.g.rotation.z += d.rz * dt;
+      const fade = d.t > d.life - 0.5 ? Math.max(0.01, (d.life - d.t) / 0.5) : 1;
+      d.g.scale.setScalar(fade);
+      if (d.t >= d.life) { this.fx.remove(d.g); return false; }
+      return true;
+    });
+
+    // Onomatopées BD flottantes (#1)
+    this.pops = this.pops.filter(p => {
+      p.t += rawDt;
+      const u = p.t / p.dur;
+      if (u >= 1) { this.fx.remove(p.s); p.mat.dispose(); return false; }
+      const pop = u < 0.18 ? lerp(0.15, 1.22, u / 0.18) : u < 0.3 ? lerp(1.22, 1.0, (u - 0.18) / 0.12) : 1.0;
+      p.s.scale.set(p.scale * pop * 1.45, p.scale * pop * 0.8, 1);
+      p.s.position.y = p.y + u * p.vy;
+      p.mat.opacity = u > 0.72 ? (1 - u) / 0.28 : 1;
+      return true;
+    });
+
+    // Effondrement des plateaux arrière (#10)
+    const fm = new T.Matrix4(), fq = new T.Quaternion(), fe = new T.Euler();
+    this.falling = this.falling.filter(f => {
+      f.t += dt;
+      for (let i = 0; i < f.tiles.length; i++) {
+        const tl = f.tiles[i];
+        if (f.t > tl.delay) {
+          tl.vy -= 13 * dt; tl.y += tl.vy * dt; tl.rx += tl.vrx * dt; tl.rz += tl.vrz * dt;
+        }
+        fq.setFromEuler(fe.set(tl.rx, 0, tl.rz));
+        fm.compose(new T.Vector3(tl.x, tl.y, tl.z), fq, new T.Vector3(1, 1, 1));
+        f.mesh.setMatrixAt(i, fm);
+      }
+      f.mesh.instanceMatrix.needsUpdate = true;
+      if (f.t > 1.75) { this.fx.remove(f.mesh); f.mesh.dispose(); return false; }
+      return true;
+    });
+
+    // Feux d'artifice de victoire (#17)
+    this.fireworks = this.fireworks.filter(fw => {
+      fw.delay -= rawDt;
+      if (fw.delay <= 0) {
+        this.puff(fw.x, fw.y, fw.z, 28, fw.colors, 0.22, 5.2, 1.25, 3.8);
+        this.flash.position.set(fw.x, fw.y, fw.z); this.flash.intensity = 1.4;
+        return false;
+      }
+      return true;
+    });
+
+    // Nuage de poussière + tempête arrière (#10) + mini-tornades (#11)
+    this.stormSurge = Math.max(0, this.stormSurge - dt);
     const wall = this.v.base * W; this.wall += (wall - this.wall) * Math.min(1, dt * 2.5);
     const M = new T.Matrix4(), q = new T.Quaternion(); let n = 0;
     const dust = this.dustColors || (this.dustColors = THEME.dust.map(c => new T.Color(c)));
-    for (let i = 0; i < 26; i++) { const s = 1.1 + hash(i, 1) * 1 + (calm.matches ? 0 : Math.sin(t * 1.3 + i * 2) * 0.13); M.compose(new T.Vector3(this.wall - 1.9 - hash(i, 2) * 2.6 , hash(i, 3) * 0.7 - 0.2, -3.2 + i * 0.56), q, new T.Vector3(s, s * 0.9, s)); this.puffs.setMatrixAt(n, M); this.puffs.setColorAt(n++, dust[i % 3]); }
+    const surge = 1 + this.stormSurge * 0.45;
+    for (let i = 0; i < 28; i++) {
+      const s = (1.1 + hash(i, 1) * 1 + (calm.matches ? 0 : Math.sin(t * (1.3 + this.stormSurge * 2) + i * 2) * 0.16)) * surge;
+      M.compose(new T.Vector3(this.wall - 1.9 - hash(i, 2) * 2.6 + this.stormSurge * 0.9, hash(i, 3) * 0.9 - 0.15, -3.2 + i * 0.54), q, new T.Vector3(s, s * 0.92, s));
+      this.puffs.setMatrixAt(n, M); this.puffs.setColorAt(n++, dust[i % 3]);
+    }
+    // 2 mini-tornades de sable en arrière-plan (#11)
+    if (!calm.matches) {
+      for (let d2 = 0; d2 < 2; d2++) {
+        const bx = this.v.base * W + ((t * 1.4 + d2 * 22) % 44), bz = d2 ? 12.2 : -6.2;
+        for (let k2 = 0; k2 < 5 && n < MAX; k2++) {
+          const ang = t * 6 + k2 * 1.3, rad = 0.25 + k2 * 0.14;
+          M.compose(new T.Vector3(bx + Math.cos(ang) * rad, 0.15 + k2 * 0.42, bz + Math.sin(ang) * rad), q, new T.Vector3(0.24 + k2 * 0.08, 0.22, 0.24 + k2 * 0.08));
+          this.puffs.setMatrixAt(n, M); this.puffs.setColorAt(n++, dust[k2 % 3]);
+        }
+      }
+    }
     this.bits = this.bits.filter(b => (b.t += dt) < b.life);
     for (const b of this.bits) {
       if (n >= MAX) break;
       if (b.t < 0) continue;
       b.vy -= b.fall * dt; const drag = b.fall > 0 ? 1 : Math.exp(-dt * 2.4); b.vx *= drag; b.vz *= drag; if (!b.fall) b.vy *= drag;
       b.x += b.vx * dt; b.y = Math.max(0.03, b.y + b.vy * dt); b.z += b.vz * dt;
-      const u = b.t / b.life, s = b.s * (b.fall > 0 ? 1 - u * 0.6 : Math.min(1, 0.45 + u * 4) * (u > 0.55 ? 1 - (u - 0.55) / 0.45 : 1)); M.compose(new T.Vector3(b.x, b.y, b.z), q, new T.Vector3(s, s, s)); this.puffs.setMatrixAt(n, M); this.puffs.setColorAt(n++, b.c);
+      const u = b.t / b.life, s = b.s * (b.fall > 0 ? 1 - u * 0.6 : Math.min(1, 0.45 + u * 4) * (u > 0.55 ? 1 - (u - 0.55) / 0.45 : 1));
+      M.compose(new T.Vector3(b.x, b.y, b.z), q, new T.Vector3(s, s, s));
+      this.puffs.setMatrixAt(n, M); this.puffs.setColorAt(n++, b.c);
     }
     this.puffs.count = n; this.puffs.instanceMatrix.needsUpdate = true; this.puffs.instanceColor.needsUpdate = true;
-    const pulse = calm.matches ? 1 : 0.8 + Math.sin(t * 5) * 0.2; if (this.tones) for (const k in this.tones) if (!k.endsWith('f')) this.tones[k][0].opacity = (k === 'go' || k === 'plus' || k === 'risk' ? 0.62 : 0.34) * pulse;
+    const pulse = calm.matches ? 1 : 0.8 + Math.sin(t * 5) * 0.2;
+    if (this.tones) for (const k in this.tones) if (!k.endsWith('f')) this.tones[k][0].opacity = (k === 'go' || k === 'plus' || k === 'risk' ? 0.62 : 0.34) * pulse;
     this.gl.render(this.scene, this.cam);
   }
 

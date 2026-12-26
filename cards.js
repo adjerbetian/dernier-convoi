@@ -21,6 +21,7 @@ const WHAT = {
   bosse: 'De la tôle froissée, rien de plus.', eclats: 'Ils volent vers un autre véhicule.', sonne: 'Le véhicule part en zigzag.', explosion: 'Le véhicule est projeté au loin.',
 };
 const danger = kind => kind === 'danger';
+const mood = type => type === 'route' ? 'fx-relief' : (type === 'mine' || type === 'explosion') ? 'fx-danger' : (type === 'sonne' || type === 'huile') ? 'fx-dizzy' : '';
 /** La face cachée. kind : danger ou degat. */
 const back = kind => `<span class="cardback b-${kind}">${danger(kind) ? '<svg viewBox="0 0 100 90"><path d="M50 8L94 82H6z" fill="#fff" stroke="#e3151b" stroke-width="11" stroke-linejoin="round"/><path d="M50 34v24M50 69v1" stroke="#17121f" stroke-width="9" stroke-linecap="round"/></svg>' : '<svg viewBox="0 0 100 90"><path d="M58 6L26 50h20l-6 34 34-46H54z" fill="#ffd21f" stroke="#17121f" stroke-width="5" stroke-linejoin="round"/></svg>'}<b>${danger(kind) ? 'Danger' : 'Dégât'}</b></span>`;
 /** La face visible. card : { kind, type, dir }. */
@@ -31,10 +32,18 @@ function front({ kind, type, dir }) {
 /** Retourne la carte dans la boîte. ms : durée du retournement. */
 function flip(box, card, ms) {
   const calm = matchMedia('(prefers-reduced-motion:reduce)').matches;
+  const cls = mood(card.type);
+  const confetti = card.type === 'route' ? '<span class="card-confetti" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span>' : '';
   box.className = 'cards3d'; box.hidden = false;
-  box.innerHTML = `<div class="flip"><div class="half">${back(card.kind)}</div><div class="half up">${front(card)}</div></div>`;
-  if (!calm && box.animate && ms >= 100) box.firstChild.animate([
-    { transform: 'translateY(60%) scale(.5) rotateY(180deg)' }, { transform: 'scale(1.08) rotateY(180deg)', offset: 0.4 }, { transform: 'scale(1.16) rotateY(90deg)', offset: 0.7 }, { transform: 'none' }], { duration: ms, easing: 'ease-in-out' });
+  box.innerHTML = `<div class="flip ${cls}"><div class="half">${back(card.kind)}</div><div class="half up">${front(card)}</div>${confetti}</div>`;
+  const el = box.firstChild;
+  if (!calm && el.animate && ms >= 100) {
+    const anim = el.animate([
+      { transform: 'translateY(60%) scale(.5) rotateY(180deg)' }, { transform: 'scale(1.08) rotateY(180deg)', offset: 0.4 }, { transform: 'scale(1.16) rotateY(90deg)', offset: 0.7 }, { transform: 'none' }], { duration: ms, easing: 'ease-in-out' });
+    anim.onfinish = () => el.classList.add('revealed');
+  } else {
+    el.classList.add('revealed');
+  }
 }
 root.ConvoisCards = { back, front, flip };
 })(window);

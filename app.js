@@ -62,7 +62,7 @@ const post = (u, b) => fetch(u, { method: 'POST', headers: { 'content-type': 'ap
 
 function home(error = '') {
   if (link) link.close();
-  link = null; epoch++; $('dice').hidden = $('alert').hidden = true; if (lock) { lock.release().catch(() => {}); lock = null; }
+  link = null; epoch++; $('dice').hidden = $('alert').hidden = true; if ($('fx-layer')) $('fx-layer').innerHTML = ''; if (lock) { lock.release().catch(() => {}); lock = null; }
   $('home').hidden = false; $('game').hidden = true; $('home-error').textContent = error;
   const at = location.hash.slice(1);
   $('setup').hidden = at !== '/creer'; $('join').hidden = at !== '/rejoindre'; $('pick').hidden = !$('setup').hidden || !$('join').hidden;
@@ -78,7 +78,7 @@ addEventListener('pagehide', remember);
 document.addEventListener('visibilitychange', () => { if (document.hidden) remember(); });
 function open(l) {
   if (link) link.close();
-  link = l; epoch++; $('dice').hidden = $('alert').hidden = true; msg = shown = note = centered = common = trip = ran = back2 = null; queue = []; busy = false; sel = {};
+  link = l; epoch++; $('dice').hidden = $('alert').hidden = true; if ($('fx-layer')) $('fx-layer').innerHTML = ''; msg = shown = note = centered = common = trip = ran = back2 = null; queue = []; busy = false; sel = {};
   viewMode = store.get('view') || 'auto';
   again = store.get('page'); store.set('page', null); if (again && again.code !== (l.code || '')) again = null;
   $('home').hidden = true; $('game').hidden = false; $('peers').textContent = ''; awake(); $('invite').hidden = !l.code; $('log').innerHTML = '';
@@ -194,7 +194,7 @@ async function run() {
       } else $('dice').hidden = true;
       if (e.text) { const l = { ...e, player: e.view.active, round: e.view.round }; full.push(l); $('log').insertAdjacentHTML('afterbegin', line(l)); note = e; }
       if (e.kind === 'round') common = null; else if (e.dice && special(e.dice)) common = e.dice;
-      shown = e.view; paint(null, e); board.burst(e);
+      shown = e.view; paint(null, e); board.burst(e); fxStamp(e);
       if (warn && e.kind === 'crash') alertBox(e, warn, ms);
       if (warn && e.kind === 'shot') { $('dice').hidden = true; alertBox(e, { hurt: warn.hurt, title: e.hit ? 'Touché !' : 'Raté !', sub: '' }, ms, e.hit ? 'hit' : 'miss'); }
       await new Promise(r => setTimeout(r, ms));
@@ -274,6 +274,53 @@ $('viewpick').onchange = e => { viewMode = e.target.value; store.set('view', vie
 
 let board;
 try { if (!Board3D) throw 0; board = new Board3D($('board'), pick); $('game').classList.add('three-on'); } catch { board = new Board($('board'), pick); }   // sans WebGL : vue du dessus
+/* ---------- effets visuels BD (lignes de vitesse, flash, tampon, podium) ---------- */
+const calmFx = matchMedia('(prefers-reduced-motion: reduce)');
+function fxOverlay(cls, html, ms) {
+  const host = $('fx-layer'); if (!host || calmFx.matches) return;
+  const el = document.createElement('div'); el.className = cls + ' go'; if (html) el.innerHTML = html;
+  host.append(el); setTimeout(() => el.remove(), ms);
+}
+$('board').addEventListener('convois:fx', ev => {
+  const { kind, tone } = ev.detail || {};
+  if (kind === 'speed') fxOverlay('fx-speed ' + (tone || ''), '', 760);
+  if (kind === 'flash') fxOverlay('fx-flash ' + (tone || ''), '', 200);
+});
+function fxStamp(e) {
+  if (e.kind === 'round') fxOverlay('fx-stamp c' + e.view.active, 'Manche ' + e.view.round + '<small>' + esc(e.view.players[e.view.active].name) + ' ouvre la route</small>', 1100);
+  else if (e.kind === 'scroll' && e.view.last && /dernier/i.test(e.text || '')) fxOverlay('fx-stamp c0', 'Dernier plateau !<small>Ligne d’arrivée en vue</small>', 1150);
+  else if (e.kind === 'out') fxOverlay('fx-stamp c0', 'Convoi éliminé !<small>' + esc(e.text) + '</small>', 1150);
+  else if (e.kind === 'win') fxOverlay('fx-stamp c' + (e.view.over ? e.view.over.winner : 0), 'Victoire !<small>' + esc(e.text) + '</small>', 1500);
+}
+function podiumHtml(v) {
+  const n = v.players.length, cnt = () => Array(n).fill(0);
+  const shots = cnt(), mines = cnt(), crash = cnt(), boom = cnt(), slip = cnt(), nitro = cnt();
+  for (const l of full) {
+    const p = l.player; if (p == null || p < 0 || p >= n) continue;
+    const t = l.text || '';
+    if (l.kind === 'shot' && t.startsWith('Touché')) shots[p]++;
+    if (l.kind === 'token' && t.startsWith('Mine')) mines[p]++;
+    if (l.kind === 'crash') crash[p]++;
+    if ((l.kind === 'damage' && t.includes('Explosion')) || t.includes('projeté')) boom[p]++;
+    if ((l.kind === 'token' && (t.startsWith('Huile') || t.startsWith('Boue'))) || t.includes('glisse')) slip[p]++;
+    if ((l.kind === 'order' && (t.startsWith('Turbo') || t.startsWith('Dérapage'))) || l.kind === 'bonus') nitro[p]++;
+  }
+  const best = (arr, title, unit) => {
+    const max = Math.max(...arr); if (!max) return null;
+    const i = arr.indexOf(max);
+    return { i, title, desc: v.players[i].name + ' — ' + max + ' ' + unit };
+  };
+  const list = [
+    best(shots, 'Gâchette d’or', 'tir(s) au but'),
+    best(crash, 'Bélier fou', 'collision(s)'),
+    best(mines, 'Aimant à mines', 'mine(s)'),
+    best(boom, 'Cascadeur fou', 'vol(s) plané(s)'),
+    best(slip, 'Roi de la glisse', 'dérapage(s) boue/huile'),
+    best(nitro, 'Accro au nitro', 'boost(s)'),
+  ].filter(Boolean).slice(0, 4);
+  if (!list.length) return '';
+  return `<div class="podium"><div class="podium-title">Palmarès du désert</div><div class="awards">${list.map(a => `<div class="award c${a.i}"><b>${a.title}</b><span>${esc(a.desc)}</span></div>`).join('')}</div></div>`;
+}
 const picture = (size, owner) => board.gl ? `<img alt="" src="${portrait(board.gl, size, owner)}">` : `<svg viewBox="-32 -20 64 40" class="c${owner}" aria-hidden="true">${CAR[size]}</svg>`;
 const cap = s => s[0].toUpperCase() + s.slice(1);
 const nameOf = p => p.size === 'E' ? 'épave' : KIND[p.size] + ' ' + of(shown.players[p.owner].name);
@@ -296,16 +343,28 @@ function paint(q, e) {
   news(q, e, me);
   $('panel').hidden = tv; $('panel').className = tv ? '' : 'c' + me;
   if (!tv) panel(can ? q : null, me, q);
+  const host = $('fx-layer'), tvPod = host && host.querySelector('.tv-podium');
+  if (tv && v.over && !busy) {
+    const ph = podiumHtml(v);
+    if (host && ph && !tvPod) { const d = document.createElement('div'); d.className = 'tv-podium'; d.innerHTML = ph; host.append(d); }
+  } else if (tvPod) tvPod.remove();
   $('crews').innerHTML = tv ? v.players.map(p => crew(p, q)).join('') + middle() : v.players.filter(p => p.id !== me).map(p => crew(p, q)).join('');
   document.body.classList.toggle('many', v.players.length > 2);
   if (tv) centered = null; else follow(q, e, me);
 }
+let lastNews = '';
 function news(q, e, me) {
   const n = $('news'), who = e ? shown.active : q ? q.player : shown.over ? shown.over.winner : shown.active;
+  let html;
+  if (e || !q) { const s = e && !e.text ? note : e || note; html = (s && s.dice ? s.dice.map(flat).join('') : '') + '<span>' + esc(shown.over && !e ? shown.over.text : s ? s.text : '') + '</span>'; }
+  else {
+    const wait = { assign: 'choisit un dé et un véhicule', order: 'peut donner un ordre', move: 'se déplace', bonus: 'peut prendre le bonus de route', shoot: 'peut tirer', reroll: 'peut exiger une relance', reveal: q.what === 'danger' ? 'retourne la carte danger' : 'retourne la carte dégât', roll: q.dice && q.dice.length > 1 ? 'lance les dés' : 'lance un dé' }[q.type];
+    html = '<span>' + esc(shown.players[q.player].name + ' ' + wait + '.') + '</span>';
+  }
+  const changed = html !== lastNews; lastNews = html;
   n.className = 'c' + who;
-  if (e || !q) { const s = e && !e.text ? note : e || note; n.innerHTML = (s && s.dice ? s.dice.map(flat).join('') : '') + '<span>' + esc(shown.over && !e ? shown.over.text : s ? s.text : '') + '</span>'; return; }
-  const wait = { assign: 'choisit un dé et un véhicule', order: 'peut donner un ordre', move: 'se déplace', bonus: 'peut prendre le bonus de route', shoot: 'peut tirer', reroll: 'peut exiger une relance', reveal: q.what === 'danger' ? 'retourne la carte danger' : 'retourne la carte dégât', roll: q.dice && q.dice.length > 1 ? 'lance les dés' : 'lance un dé' }[q.type];
-  n.textContent = shown.players[q.player].name + ' ' + wait + '.';
+  n.innerHTML = html;
+  if (changed && !calmFx.matches) { void n.offsetWidth; n.classList.add('pop'); }
 }
 /** Vue plateau : ce qui est commun à tous, entre les joueurs. */
 function middle() {
@@ -394,7 +453,8 @@ function panel(q, me, any) {
     ${p ? p.dmg.map((t, j) => fix ? `<button class="dmg" data-act="fix:${p.id},${j}">Retirer ${DAMAGE_NAME[t.type]}</button>` : `<span class="dmg">${DAMAGE_NAME[t.type]}</span>`).join('') : ''}</${tag}>`;
   }).join('');
   const old = document.activeElement && document.activeElement.dataset ? document.activeElement.dataset.act : null;
-  $('panel').innerHTML = `<div class="ask">${esc(ask)}</div>${legend ? `<div class="legend">${legend}</div>` : ''}${act ? `<div class="line">${act}</div>` : ''}
+  const endPod = !q && v.over ? podiumHtml(v) : '';
+  $('panel').innerHTML = `<div class="ask">${esc(ask)}</div>${legend ? `<div class="legend">${legend}</div>` : ''}${act ? `<div class="line">${act}</div>` : ''}${endPod}
   <div class="line" aria-label="Dés">${pl.dice.map((d, i) => d.used ? `<span class="spent"><span class="face" role="img" aria-label="Dé ${d.v}">${pips(d.v)}</span>${ORDER[d.used] || KIND[d.used] || d.used}</span>` : `<button class="face ${sel.die === i ? 'on' : ''}" data-act="die:${i}" aria-label="Dé ${d.v}" ${dice.includes(i) ? '' : 'disabled'}>${pips(d.v)}</button>`).join('')}</div>
   <div class="cards">${cards}</div>`;
   if (old) { const b = $('panel').querySelector(`[data-act="${CSS.escape(old)}"]`); if (b) b.focus({ preventScroll: true }); }

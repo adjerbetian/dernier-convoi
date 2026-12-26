@@ -143,3 +143,79 @@ svg.none{display:block;width:min(100%,64px);height:min(100%,64px);margin:auto;fi
 .tv #game.three-on .middle{gap:4px}.tv #game.three-on .middle h4{margin-bottom:2px;font-size:11px}.tv #game.three-on .middle .die{width:36px;height:36px;font-size:16px;border-width:2px}.tv #game.three-on .middle .die em{font-size:8px}.tv #game.three-on .middle .die.d-tir{font-size:11px}
 .tv.many #game.three-on #crews{grid-template-columns:repeat(2,minmax(0,1fr)) auto repeat(2,minmax(0,1fr));gap:6px}.tv.many #game.three-on .crew:not(.middle){grid-row:1}
 .tv.many #game.three-on .crew:nth-child(1){grid-column:1}.tv.many #game.three-on .crew:nth-child(3){grid-column:2}.tv.many #game.three-on .crew:nth-child(2){grid-column:4}.tv.many #game.three-on .crew:nth-child(4):not(.middle){grid-column:5}.tv.many #game.three-on .middle{grid-area:1/3}}
+
+/* ---------- Effets visuels BD / Mad Max ---------- */
+/* Couche d'effets par-dessus la route : lignes de vitesse (#4), flash comics (#2), tampon manche (#18) */
+#fx-layer{position:fixed;inset:0;z-index:6;pointer-events:none;overflow:hidden;display:grid;place-items:center}
+.fx-speed{position:absolute;inset:-15%;background:repeating-conic-gradient(from 0deg,rgba(255,244,220,.38) 0 2.2deg,transparent 2.2deg 9deg);-webkit-mask-image:radial-gradient(circle,transparent 38%,rgba(0,0,0,.95) 78%);mask-image:radial-gradient(circle,transparent 38%,rgba(0,0,0,.95) 78%);opacity:0}
+.fx-speed.drift{background:repeating-conic-gradient(from 4deg,rgba(255,210,31,.42) 0 2.5deg,transparent 2.5deg 10deg)}
+.fx-speed.bonus{background:repeating-conic-gradient(from 2deg,rgba(47,191,74,.36) 0 2.2deg,transparent 2.2deg 9deg)}
+.fx-flash{position:absolute;inset:0;background:#fff4dc;opacity:0}
+.fx-flash.ko,.fx-flash.boom{background:#ff9d1f}
+.fx-flash.crash{background:#ffe04a}
+.fx-stamp{position:relative;z-index:2;padding:10px 26px;border:5px solid var(--ink);border-radius:14px;background:var(--c,#ffd21f);color:var(--t,var(--ink));font:400 clamp(26px,5.5vw,66px)/1.05 var(--title);letter-spacing:.04em;text-transform:uppercase;text-align:center;box-shadow:8px 8px 0 var(--ink);transform:rotate(-3deg);max-width:min(90vw,780px)}
+.fx-stamp small{display:block;font:700 clamp(14px,2.2vw,24px)/1.2 "Barlow Semi Condensed","Arial Narrow",sans-serif;letter-spacing:.02em;margin-top:4px;text-transform:none}
+/* Bandeau #news façon flash radio pirate (#18) */
+#news.pop>span{display:inline-block}
+/* Dés critiques & jackpot (#15) */
+.fly{position:relative}
+.fly.jackpot.landed{filter:drop-shadow(0 0 14px #ffd21f) drop-shadow(0 calc(var(--d)*.12) calc(var(--d)*.08) #17121f80)}
+.die-sparks{position:absolute;inset:0;pointer-events:none}
+.die-sparks i{position:absolute;left:50%;top:50%;width:12px;height:12px;margin:-6px;border-radius:3px;background:#ffd21f;border:2px solid var(--ink);opacity:0}
+/* Cartes : reflet foil + réactions (#16) */
+.cardback,.cardface{position:relative;overflow:hidden}
+.cardface::after,.cardback::after{content:"";position:absolute;inset:-40%;background:linear-gradient(115deg,transparent 36%,rgba(255,255,255,.65) 48%,rgba(255,235,160,.4) 52%,transparent 62%);transform:translateX(-120%);pointer-events:none}
+.flip.fx-danger.revealed .cardface{box-shadow:0 0 0 5px #e3151b,0 0 24px rgba(227,21,27,.75)}
+.flip.fx-relief.revealed .cardface{box-shadow:0 0 0 5px #1fae3c,0 0 22px rgba(31,174,60,.65)}
+.card-confetti{position:absolute;inset:0;pointer-events:none}
+.card-confetti i{position:absolute;left:50%;top:50%;width:12px;height:12px;margin:-6px;border-radius:3px;border:2px solid var(--ink);background:#1fae3c;opacity:0}
+.card-confetti i:nth-child(even){background:#ffd21f;border-radius:50%}
+.card-confetti i:nth-child(3n){background:#fff4dc}
+/* Podium & récompenses BD en fin de partie (#17) */
+.podium{display:grid;gap:8px;margin-top:4px;padding:10px;background:var(--soft);border:var(--bd);border-radius:10px;box-shadow:4px 4px 0 var(--ink)}
+.podium-title{font:400 18px/1.1 var(--title);text-transform:uppercase;letter-spacing:.03em}
+.awards{display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:8px}
+.award{background:#fff;border:var(--bd);border-radius:8px;padding:6px 8px;display:grid;gap:2px;border-left:8px solid var(--c,var(--ink))}
+.award b{font:400 15px/1.1 var(--title);color:var(--ink)}
+.award span{font-size:14px;line-height:1.15;color:var(--dim)}
+.tv-podium{position:fixed;left:50%;bottom:clamp(12px,3vh,36px);transform:translateX(-50%);z-index:7;width:min(92vw,860px);pointer-events:auto}
+.tv-podium .podium{background:var(--paper);box-shadow:8px 8px 0 var(--ink)}
+.tv-podium .podium-title{font-size:clamp(20px,2.2vw,34px)}
+@media (prefers-reduced-motion: no-preference){
+  .fx-speed.go{animation:fxSpeed .72s ease-out forwards}
+  .fx-flash.go{animation:fxFlash .16s ease-out forwards}
+  .fx-stamp.go{animation:fxStamp 1.05s cubic-bezier(.18,.9,.24,1) forwards}
+  #news.pop>span{animation:newsPop .28s cubic-bezier(.2,.9,.3,1)}
+  .fly.jackpot.landed .cube{animation:diePop .45s cubic-bezier(.2,1.3,.3,1)}
+  .fly.jackpot.landed .die-sparks i{animation:sparkOut .65s ease-out forwards}
+  .fly.jackpot.landed .die-sparks i:nth-child(1){--tx:-68px;--ty:-48px}
+  .fly.jackpot.landed .die-sparks i:nth-child(2){--tx:68px;--ty:-46px}
+  .fly.jackpot.landed .die-sparks i:nth-child(3){--tx:-76px;--ty:12px}
+  .fly.jackpot.landed .die-sparks i:nth-child(4){--tx:76px;--ty:14px}
+  .fly.jackpot.landed .die-sparks i:nth-child(5){--tx:-36px;--ty:62px}
+  .fly.jackpot.landed .die-sparks i:nth-child(6){--tx:38px;--ty:60px}
+  .flip.revealed .cardface::after{animation:foilSweep .75s ease-out forwards}
+  .flip.fx-danger.revealed{animation:cardShake .42s ease-in-out}
+  .flip.fx-relief.revealed{animation:cardBounce .46s cubic-bezier(.2,1.35,.3,1)}
+  .flip.fx-dizzy.revealed{animation:cardDizzy .55s ease-in-out}
+  .flip.fx-relief.revealed .card-confetti i{animation:sparkOut .78s ease-out forwards}
+  .flip.fx-relief.revealed .card-confetti i:nth-child(1){--tx:-95px;--ty:-75px}
+  .flip.fx-relief.revealed .card-confetti i:nth-child(2){--tx:95px;--ty:-70px}
+  .flip.fx-relief.revealed .card-confetti i:nth-child(3){--tx:-110px;--ty:5px}
+  .flip.fx-relief.revealed .card-confetti i:nth-child(4){--tx:110px;--ty:10px}
+  .flip.fx-relief.revealed .card-confetti i:nth-child(5){--tx:-75px;--ty:82px}
+  .flip.fx-relief.revealed .card-confetti i:nth-child(6){--tx:78px;--ty:84px}
+  .flip.fx-relief.revealed .card-confetti i:nth-child(7){--tx:-22px;--ty:-102px}
+  .flip.fx-relief.revealed .card-confetti i:nth-child(8){--tx:28px;--ty:-98px}
+}
+@keyframes fxSpeed{0%{opacity:0;transform:scale(1.18)}18%{opacity:.92;transform:scale(1)}100%{opacity:0;transform:scale(.94)}}
+@keyframes fxFlash{0%{opacity:.55}100%{opacity:0}}
+@keyframes fxStamp{0%{opacity:0;transform:scale(2.1) rotate(-8deg)}18%{opacity:1;transform:scale(.94) rotate(-3deg)}28%{transform:scale(1.02) rotate(-3deg)}76%{opacity:1;transform:scale(1) rotate(-3deg)}100%{opacity:0;transform:scale(.88) rotate(-1deg)}}
+@keyframes newsPop{0%{opacity:.35;transform:translateX(-12px) scale(.97)}100%{opacity:1;transform:none}}
+@keyframes diePop{0%{scale:1}45%{scale:1.18}100%{scale:1}}
+@keyframes sparkOut{0%{opacity:1;transform:translate(0,0) scale(.6) rotate(0deg)}100%{opacity:0;transform:translate(var(--tx),var(--ty)) scale(1.15) rotate(160deg)}}
+@keyframes foilSweep{0%{transform:translateX(-120%)}100%{transform:translateX(130%)}}
+@keyframes cardShake{0%,100%{transform:none}20%{transform:translateX(-10px) rotate(-3deg)}45%{transform:translateX(10px) rotate(3deg)}70%{transform:translateX(-6px) rotate(-1.5deg)}}
+@keyframes cardBounce{0%{transform:scale(.94)}50%{transform:scale(1.1) translateY(-10px)}100%{transform:none}}
+@keyframes cardDizzy{0%,100%{transform:none}25%{transform:rotate(-8deg)}60%{transform:rotate(7deg)}85%{transform:rotate(-3deg)}}
+
