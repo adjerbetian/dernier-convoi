@@ -2,26 +2,27 @@
    Ne regarde que la vue publique : un jeton caché reste une surprise. */
 (function (root) {
 'use strict';
-const { step, ARC } = root.Convois;
+const { step, ARC, COST } = root.Convois;
 
 /** v : la vue, q : une demande « move » ou « bonus », terrain(v, r, x) : le sol d'une case.
     Renvoie [{ r, x, tone, end, path }] : tone vaut go (sûr), plus (sûr, avec le bonus de route), risk (danger ou choc en route) ou bad (le drone t'y détruit),
     end est faux si le véhicule doit encore avancer après cette case, path liste des étapes { r, x, pts } et 'bonus'. */
 function reach(v, q, terrain) {
   const me = v.pieces.find(p => p.id === q.piece), mv = v.mv, limit = v.base + 30, bonus = q.type === 'bonus';
-  const best = new Map(), seen = new Set(), todo = [{ r: me.r, x: me.x, waiting: me.waiting, pts: bonus ? v.road : mv.pts, road: mv.road, skid: mv.skid, used: bonus || !!mv.bonus, extra: bonus, risk: false, path: bonus ? ['bonus'] : [] }];
+  const best = new Map(), seen = new Set(), todo = [{ r: me.r, x: me.x, waiting: me.waiting, pts: bonus ? v.road : mv.pts, road: mv.road && !me.dmg.some(t => t.type === 'pneu'), skid: mv.skid, used: bonus || !!mv.bonus, extra: bonus, risk: false, path: bonus ? ['bonus'] : [] }];
   const rank = s => (s.dead ? 3 : s.risk ? 2 : s.extra ? 1 : 0);
   for (let s; (s = todo.shift());) {
     const cells = s.waiting ? [0, 1, 2, 3, 4, 5].map(r => [r, v.base]) : ARC.map(d => step(s.r, s.x, d)).filter(c => c[0] >= 0 && c[0] <= 5);
     for (const [r, x] of cells) {
       const n = { ...s, r, x, waiting: false }, out = x >= limit, t = out ? null : terrain(v, r, x), token = v.tokens[r + ',' + x];
       if (t === '#') continue;
-      n.pts = mv.wheel ? 0 : Math.max(0, s.pts - (t === '~' ? 2 : 1));
+      n.pts = mv.wheel ? 0 : Math.max(0, s.pts - (COST[t] || 1));
       n.path = [...s.path, { r, x, pts: n.pts }];
       let stop = out;
       if (out && !v.last) n.risk = true;           // le plateau suivant n'est pas encore connu
       if (!out && t !== '=') n.road = false;
-      if (token === '?') n.risk = true;
+      if (token === '?' || t === '*' || t === 'x') n.risk = true;
+      if (t === '>') { n.risk = true; stop = true; }   // saut ou tonneau : la suite dépend du dé
       if (token === 'huile') { n.risk = true; stop = true; }
       if (v.pieces.some(p => p !== me && !p.waiting && p.r === r && p.x === x)) {
         if (n.skid && n.pts > 0) n.skid = false; else { n.risk = true; stop = true; }

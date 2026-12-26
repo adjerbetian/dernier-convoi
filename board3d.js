@@ -18,6 +18,7 @@ const THEME = {
   metal: 0xa59fb0, dark: 0x37303f, tyre: 0x2a2432, glass: 0x9fe0e6, cream: 0xf6ead0, cactus: 0x3f9160,
   dust: [0xffecc4, 0xfbdca6, 0xf4cd90], smoke: [0x4a4350, 0x5d5563, 0x38323e], fire: [0xffe04a, 0xff9d1f, 0xf0432a, 0xfff3b0],
   weld: [0xa8f4ff, 0xffffff, 0x56d8ff, 0xffe04a], oil: [0x1c132a, 0x3b285c, 0x5d4591],
+  blaze: [0x5a2f2a, 0x6a3328, 0x4c2a2c], acid: [0x8fae1f, 0x7f9f1a, 0x9dbd2a], ramp: [0xd8a25a, 0xcf9850, 0xdfab66],
   sign: 0xe3151b, pick: 0xffffff, go: 0x1fae3c, plus: 0xffffff, risk: 0xff7a00, aim: 0xffd21f, bad: 0xff2f1f, sun: 0xfff0d2, sky: 0xffd9a0, shade: 0x9a6a8a,
 };
 const W = Math.sqrt(3), H = 1.5, MID = 2.5 * H;
@@ -133,6 +134,7 @@ const outline = w => new T.ShaderMaterial({
   fragmentShader: 'uniform vec3 c; void main(){ gl_FragColor = vec4(c, 1.0); }',
 });
 const MAT = {
+  done: toon({ vertexColors: true, color: 0xaaa3aa }),
   paint: toon({ vertexColors: true }), faded: toon({ vertexColors: true, color: 0x8a7f86 }), dead: toon({ vertexColors: true, color: 0x6b636b }),
   line: outline(0.045), rockline: outline(0.05),
   flameOut: new T.MeshBasicMaterial({ color: 0xff8a1f, transparent: true, opacity: 0.92 }),
@@ -212,6 +214,20 @@ function comicTex(text, bg, fg) {
   return comics[key];
 }
 
+/** Le dé affecté à un véhicule, posé à côté de lui jusqu'à la fin de la manche. */
+function dieTex(n, owner, done) {
+  const key = 'die:' + n + owner + done;
+  if (!comics[key]) {
+    const c = document.createElement('canvas'); c.width = c.height = 128;
+    const g = c.getContext('2d'), hex = v => '#' + v.toString(16).padStart(6, '0');
+    g.globalAlpha = done ? 0.85 : 1; g.lineWidth = 10; g.strokeStyle = '#17121f'; g.fillStyle = done ? '#cfc8cf' : hex(THEME.players[owner]);
+    g.beginPath(); g.roundRect(10, 10, 108, 108, 22); g.fill(); g.stroke();
+    g.fillStyle = done || owner === 2 ? '#17121f' : '#fff';
+    for (const k of { 1: [4], 2: [0, 8], 3: [0, 4, 8], 4: [0, 2, 6, 8], 5: [0, 2, 4, 6, 8], 6: [0, 2, 3, 5, 6, 8] }[n]) { g.beginPath(); g.arc(36 + (k % 3) * 28, 36 + Math.floor(k / 3) * 28, 10.5, 0, 7); g.fill(); }
+    comics[key] = new T.CanvasTexture(c); comics[key].encoding = T.sRGBEncoding;
+  }
+  return comics[key];
+}
 function iconTex(kind) {
   const key = 'ico:' + kind;
   if (!comics[key]) {
@@ -224,6 +240,10 @@ function iconTex(kind) {
         i ? g.lineTo(64 + Math.cos(a) * r, 64 + Math.sin(a) * r) : g.moveTo(64 + Math.cos(a) * r, 64 + Math.sin(a) * r);
       }
       g.closePath(); g.fillStyle = '#ffe04a'; g.fill(); g.lineWidth = 8; g.strokeStyle = '#17121f'; g.stroke();
+    } else if (kind === 'fire' || kind === 'acid') {
+      const p = new Path2D(kind === 'fire' ? 'M64 8c6 26 40 36 40 70a40 40 0 0 1-80 0c0-20 13-27 16-44 10 6 14 14 14 22 9-13 13-30 10-48z' : 'M64 8c22 34 38 52 38 76a38 38 0 0 1-76 0c0-24 16-42 38-76z');
+      g.lineWidth = 10; g.lineJoin = 'round'; g.strokeStyle = '#17121f'; g.stroke(p); g.fillStyle = kind === 'fire' ? '#ff6a14' : '#b6e02c'; g.fill(p);
+      g.fillStyle = kind === 'fire' ? '#ffe04a' : '#ffffffb0'; g.beginPath(); g.ellipse(kind === 'fire' ? 64 : 50, 88, kind === 'fire' ? 17 : 8, kind === 'fire' ? 20 : 14, 0, 0, 7); g.fill();
     } else if (kind === 'wrench') {
       g.save(); g.translate(64, 64); g.rotate(-Math.PI / 4);
       g.fillStyle = '#a8f4ff'; g.strokeStyle = '#17121f'; g.lineWidth = 8; g.lineJoin = 'round';
@@ -307,7 +327,7 @@ const flat = g => g.rotateX(-Math.PI / 2);
 const ringShape = (() => { const s = hexShape(0.93); s.holes.push(hexShape(0.76)); return s; })();
 const GEO = { fill: flat(new T.ShapeGeometry(hexShape(0.93))), ring: flat(new T.ShapeGeometry(ringShape)), puff: new T.IcosahedronGeometry(1, 1), tile: new T.CylinderGeometry(0.975, 0.985, 0.4, 6).translate(0, -0.2, 0) };
 const HALO = { focus: new T.MeshBasicMaterial({ color: 0xffffff, transparent: true, depthWrite: false }), live: new T.MeshBasicMaterial({ color: THEME.aim, transparent: true, depthWrite: false }) };
-const height = { '=': 0, '.': 0.1, '~': -0.07, '#': 0.1 };
+const height = { '*': 0, x: -0.05, '>': 0, '=': 0, '.': 0.1, '~': -0.07, '#': 0.1 };
 
 const MAX = 760;        // bouffées de poussière, fumée, feu, étincelles et confettis
 const MAX_TRACKS = 360; // traces de pneus persistantes
@@ -380,18 +400,20 @@ class Board3D {
 
   /* ---------- décor ---------- */
   build(v) {
+    this.blazes = [];
     this.world.traverse(o => { if (o.isInstancedMesh) o.dispose(); if (o.userData.own) { o.geometry.dispose(); } }); this.world.clear();
     const at = new T.Matrix4(), q = new T.Quaternion(), e = new T.Euler(), col = new T.Color(), up = [], put = (m, i, x, y, z, ry, s) => { q.setFromEuler(e.set(0, ry, 0)); at.compose(new T.Vector3(x, y, z), q, Array.isArray(s) ? new T.Vector3(...s) : new T.Vector3(s, s, s)); m.setMatrixAt(i, at); };
     const tiles = new T.InstancedMesh(GEO.tile, toon({}), 180); tiles.receiveShadow = true;
     const rocks = [], ruts = [], cracks = [];
     let i = 0;
     for (let c = v.base; c < v.base + 30; c++) for (let r = 0; r < 6; r++) {
-      const t = terrain(v, r, c), p = t === '=' ? THEME.road : t === '.' ? THEME.side : t === '~' ? THEME.mud : THEME.rock, x = px(r, c), z = pz(r), h = hash(r, c);
+      const t = terrain(v, r, c), p = t === '=' ? THEME.road : t === '.' ? THEME.side : t === '~' ? THEME.mud : t === '*' ? THEME.blaze : t === 'x' ? THEME.acid : t === '>' ? THEME.ramp : THEME.rock, x = px(r, c), z = pz(r), h = hash(r, c);
       put(tiles, i, x, height[t], z, 0, 1); tiles.setColorAt(i++, col.set(p[Math.floor(h * p.length)]));
       if (t === '#') rocks.push([x, 0, z, h * 6, 0.95 + h * 0.3, h]);
       if (t === '~') ruts.push([x, z, h]);
       if (t === '=' && h > 0.72) cracks.push([x, z, h]);
       if (t === '.' && h > 0.8) up.push([x + 0.35, z - 0.3, h]);
+      if ('*x>'.includes(t)) this.hazard(t, x, height[t], z, h);
       const k = v.tokens[r + ',' + c];
       if (k) this.token(k, x, height[t], z);
     }
@@ -440,6 +462,23 @@ class Board3D {
     const g = k.geometry(), a = new T.Mesh(g, MAT.paint), l = new T.Mesh(g, MAT.line); a.userData.own = 1; a.castShadow = true; this.world.add(a, l);
     const c = document.createElement('canvas'); c.width = 1024; c.height = 120; const d = c.getContext('2d'); d.fillStyle = '#fff6e2'; d.font = '110px "Bowlby One",Impact,sans-serif'; d.textAlign = 'center'; d.textBaseline = 'middle'; d.fillText('ARRIVÉE', 512, 66);
     const t = new T.CanvasTexture(c); t.encoding = T.sRGBEncoding; const s = new T.Mesh(new T.PlaneGeometry(6.8, 0.8), new T.MeshBasicMaterial({ map: t, transparent: true })); s.rotation.y = -Math.PI / 2; s.position.set(x + 0.4, 2.7, MID); s.userData.own = 1; this.world.add(s);
+  }
+  /** Terrains de Routes infernales : brasier, boue toxique, tremplin. */
+  hazard(t, x, y, z, h) {
+    const add = (geo, mat, at, s = 1, rot) => { const m = new T.Mesh(geo, mat); m.position.set(x + at[0], y + at[1], z + at[2]); if (Array.isArray(s)) m.scale.set(...s); else m.scale.setScalar(s); if (rot) m.rotation.set(...rot); this.world.add(m); return m; };
+    if (!shapes.fireCone) {
+      shapes.fireCone = new T.ConeGeometry(0.26, 0.8, 6).translate(0, 0.4, 0); shapes.bubble = new T.SphereGeometry(0.16, 10, 6);
+      shapes.outer = new T.MeshBasicMaterial({ color: 0xff6a14 }); shapes.inner = new T.MeshBasicMaterial({ color: 0xffe04a }); shapes.slime = toon({ color: 0xc8ee3c });
+      const k = new Kit(), wedge = new T.BufferGeometry(), a = [-0.62, 0, -0.5], b = [-0.62, 0, 0.5], c = [0.62, 0, -0.5], d = [0.62, 0, 0.5], e = [0.62, 0.42, -0.5], f = [0.62, 0.42, 0.5];
+      wedge.setAttribute('position', new T.Float32BufferAttribute([a, b, f, a, f, e, c, e, f, c, f, d, a, e, c, b, d, f].flat(), 3)); shapes.wedge = k.add(wedge, 0xb98046);
+      for (const s of [-0.3, 0.1]) k.box(0.1, 0.03, 0.72, 0xffe04a, [s, (s + 0.62) / 1.24 * 0.42 + 0.03, 0], { rot: [0, 0, Math.atan2(0.42, 1.24)] });
+      shapes.wedge = k.geometry();
+    }
+    if (t === '*') for (const [a, b, s] of [[-0.25, -0.2, 0.9], [0.28, -0.1, 0.75], [0, 0.32, 1]]) {
+      const o = add(shapes.fireCone, shapes.outer, [a, 0, b], s * (0.85 + h * 0.3)), i = add(shapes.fireCone, shapes.inner, [a + 0.02, 0, b + 0.05], s * 0.55); o.renderOrder = i.renderOrder = 1; this.blazes.push([o, o.scale.y, h * 9 + a * 7], [i, i.scale.y, h * 5 + b * 7]);
+    }
+    if (t === 'x') for (const [a, b, s] of [[-0.3, 0.2, 1.1], [0.32, -0.18, 1.4], [0.1, 0.42, 0.7], [-0.1, -0.4, 0.8]]) add(shapes.bubble, shapes.slime, [a, 0.01, b], [s, s * 0.55, s]);
+    if (t === '>') { const m = add(shapes.wedge, MAT.paint, [0, 0, 0]); m.castShadow = true; add(shapes.wedge, MAT.line, [0, 0, 0]); }
   }
   token(kind, x, y, z) {
     if (kind === '?') {
@@ -584,7 +623,7 @@ class Board3D {
     else if (!first && this.prevBase != null && v.base === this.prevBase + 10) this.spawnCollapse(this.prevBase);
     this.prevBase = v.base; this.prevRound = v.round;
     this.v = v; this.focus = focus;
-    const sig = JSON.stringify([v.plates, v.tokens, v.last, this.behind(), document.body.className]);
+    const sig = JSON.stringify([v.plates, v.tokens, v.acid, v.last, this.behind(), document.body.className]);
     if (sig !== this.sig) { this.sig = sig; this.build(v); }
     if (first || reset) this.wall = v.base * W;
     // Progression vers le coucher de soleil Mad Max (#19)
@@ -624,9 +663,16 @@ class Board3D {
     for (const p of v.pieces) {
       if (p.waiting) continue;
       const it = put('p' + p.id, () => { const g = model(p.size, p.owner); const pips = new T.Group(), halo = new T.Mesh(GEO.ring, HALO.focus); halo.position.y = 0.13; halo.renderOrder = 3; g.add(pips, halo); return { g, pips, halo, size: p.size }; }, p.r, p.x);
-      it.owner = p.owner; it.out = p.dmg.length > 1; it.hurt = p.dmg.length; it.dead = p.owner >= 0 && !v.players[p.owner].alive;
+      it.owner = p.owner; it.out = p.dmg.length > 1; it.hurt = p.dmg.length; it.fire = !!p.fire; it.dead = p.owner >= 0 && !v.players[p.owner].alive;
       it.g.body.material = it.dead ? MAT.dead : it.out ? MAT.faded : MAT.paint; it.halo.visible = live.includes(p.id) || focus === p.id; it.halo.material = live.includes(p.id) ? HALO.live : HALO.focus;
-      if (it.n !== p.dmg.length) { it.n = p.dmg.length; it.pips.clear(); if (it.n) { const s = label('*'.repeat(it.n), '#ff4a2e', '#fff'); s.scale.multiplyScalar(0.72); s.position.set(-0.1, p.size === 'P' ? 1.75 : 1.35, 0); it.pips.add(s); } }
+      const done = p.played && v.car !== p.id && !it.out && !it.dead;
+      if (done) it.g.body.material = MAT.done;
+      const mark = (p.die || '') + (done ? 'd' : '') + p.dmg.length + (p.fire ? 'f' : '') + (p.acid ? 'c' : '');
+      if (it.mark !== mark) {
+        it.mark = mark; it.n = p.dmg.length; it.pips.clear();
+        if (p.die) { const s = new T.Sprite(new T.SpriteMaterial({ map: dieTex(p.die, p.owner, done), depthTest: false, transparent: true })); s.scale.setScalar(0.46); s.renderOrder = 11; s.position.set(0.62, p.size === 'P' ? 1.3 : 0.95, 0); it.pips.add(s); }
+        ['fire', 'acid'].filter(k => p[k]).forEach((k, i, l) => { const s = new T.Sprite(new T.SpriteMaterial({ map: iconTex(k), depthTest: false, transparent: true })); s.scale.setScalar(0.5); s.renderOrder = 11; s.position.set(-0.1, (p.size === 'P' ? 1.75 : 1.35) + (it.n ? 0.5 : 0), (i - (l.length - 1) / 2) * 0.5); it.pips.add(s); });
+        if (it.n) { const s = label('*'.repeat(it.n), '#ff4a2e', '#fff'); s.scale.multiplyScalar(0.72); s.position.set(-0.1, p.size === 'P' ? 1.75 : 1.35, 0); it.pips.add(s); } }
     }
     for (const pl of v.players) if (pl.drone) {
       const it = put('d' + pl.id, () => {
@@ -973,7 +1019,7 @@ class Board3D {
       if (g.lights) g.lights.visible = lightsOn && !it.out && !it.dead && it.owner >= 0;
       // Flammes de capot hors-service (#14)
       if (g.hoodFire) {
-        g.hoodFire.visible = it.out && !it.dead && !calm.matches;
+        g.hoodFire.visible = (it.out || it.fire) && !it.dead && !calm.matches;
         if (g.hoodFire.visible) g.hoodFire.scale.set(0.85 + 0.25 * Math.sin(t * 22 + it.x), 0.8 + 0.45 * Math.cos(t * 28 + it.z), 0.85 + 0.25 * Math.sin(t * 22));
       }
       // Étoiles « Sonné » (#13)
@@ -1003,6 +1049,7 @@ class Board3D {
       }
     }
 
+    if (!calm.matches) for (const [m, s, o] of this.blazes || []) m.scale.y = s * (1 + 0.28 * Math.sin(t * 9 + o));
     // Vautours au-dessus des épaves / véhicules hors-service (#11)
     this.vultures.forEach((vu, i) => {
       const tgt = wreckTargets.length ? wreckTargets[i % wreckTargets.length] : null;

@@ -16,9 +16,15 @@ button{cursor:pointer}button:active:not(:disabled){transform:translateY(2px)}but
 #home p{margin:0}#home form{display:grid;gap:12px;background:var(--paper);color:var(--ink);border:var(--bd);border-radius:12px;padding:16px}
 #home .go{font-size:19px;min-height:54px}#home #resume{background:var(--c0)}#pick,#by-code{display:grid;gap:12px}#home #new{background:var(--c0)}#home #enter{background:var(--paper);color:var(--ink)}#home .back{background:none;border-color:transparent;box-shadow:none;text-decoration:underline}
 fieldset{border:0;padding:0;margin:0}legend{font:20px var(--title);margin-bottom:8px}
-#seats{display:grid;gap:8px}.seat{display:grid;grid-template-columns:18px minmax(0,1fr) minmax(0,150px);gap:8px;align-items:center}
+#seats{display:grid;gap:8px}.seat{display:grid;grid-template-columns:18px minmax(0,1fr) auto;gap:8px;align-items:center}
 .seat i{height:100%;border:var(--bd);border-radius:6px;background:var(--c)}
 .row{display:flex;justify-content:space-between;align-items:center;gap:12px}.row input{width:120px;text-transform:uppercase}
+#add-seat{width:100%;margin-top:8px;background:var(--soft)}#mods{display:grid;gap:8px}
+.mod{display:grid;grid-template-columns:auto minmax(0,1fr);gap:12px;align-items:center;padding:10px 12px;border:var(--bd);border-radius:8px;background:#fff;line-height:1.25;cursor:pointer}.mod b{display:block;font:400 17px/1.2 var(--title)}.mod input{width:26px;height:26px;min-height:0;margin:0;accent-color:var(--go)}.mod:has(:checked){background:var(--soft)}.mod.sub{margin-left:22px}
+.pic{position:relative;display:block;width:100%}.face.given{position:absolute;right:0;bottom:0;width:30px;height:30px;min-height:0;padding:3px;border-width:2px;border-radius:7px;box-shadow:none}.face.given i{width:19%;height:auto;aspect-ratio:1;min-width:0}.pic .face.given i{width:5px;height:5px}.tv .face.given{width:clamp(24px,2vw,40px);height:clamp(24px,2vw,40px)}
+.spent-car .pic img,.spent-car .pic svg{filter:grayscale(1);opacity:.5}.card.spent-car{background:#e9e4e6}.over{color:var(--dim)}
+#full{padding-inline:10px;display:grid;place-items:center}#full[hidden]{display:none}#full svg{fill:none;stroke:currentColor;stroke-width:3;stroke-linecap:square}#full.on{background:var(--soft)}
+.seat>:last-child:is(input){grid-column:2/-1}
 #home-error{color:#ffe04a}
 #game{min-height:100%;display:flex;flex-direction:column}
 header{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:8px 12px;color:#fff}
@@ -68,6 +74,9 @@ header label{font-size:15px}#viewpick{max-width:190px}#round{font-size:15px}#pee
 .mark.go polygon{fill:#2fbf4a;fill-opacity:.6;stroke:#0f8a2c}.mark.plus polygon{fill:#fff;fill-opacity:.65}.mark.risk polygon{fill:#ff8a00;fill-opacity:.6;stroke:#d95f00}
 .mark.dim{opacity:.45}
 .legend{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:15px}.legend span{display:inline-flex;align-items:center;gap:6px}.legend i{width:18px;height:18px;border:2px solid var(--ink);border-radius:5px}.k-go{background:#2fbf4a}.k-plus{background:#fff}.k-risk{background:#ff8a00}.k-way{background:#2fbf4a55}
+
+.blaze{fill:#5a2f2a}.acid{fill:#8fae1f}.ramp{fill:#d8a25a}.flame{fill:#ff6a14;stroke:var(--ink);stroke-width:2}.slime{fill:none;stroke:#d6f56a;stroke-width:3;stroke-linecap:round}.slime2{fill:#d6f56a}.chev{fill:none;stroke:var(--ink);stroke-width:5;stroke-linejoin:round}
+.d-brasier{--f:#ff6a14;--i:#17121f}.ill-fire{color:#c93a00}.ill-acid{color:#5b7400}
 .mark-label{pointer-events:none}.mark-label rect{fill:#fff}.mark-label.bad rect{fill:#ff2b1c}.mark-label.aim rect{fill:#ffd21f}.mark-label text{text-anchor:middle;font-size:14px;font-weight:700;fill:var(--ink)}
 .shot{stroke:#ffd34d;stroke-width:4;stroke-dasharray:10 8;animation:fade 1.3s forwards}.shot.hit{stroke-width:7}
 .boom{fill:none;stroke:#ffd34d;stroke-width:6;transform-box:fill-box;transform-origin:center;animation:boom .7s forwards}.boom.kill,.boom.damage{stroke:#ff2b1c}
@@ -219,3 +228,5 @@ svg.none{display:block;width:min(100%,64px);height:min(100%,64px);margin:auto;fi
 @keyframes cardBounce{0%{transform:scale(.94)}50%{transform:scale(1.1) translateY(-10px)}100%{transform:none}}
 @keyframes cardDizzy{0%,100%{transform:none}25%{transform:rotate(-8deg)}60%{transform:rotate(7deg)}85%{transform:rotate(-3deg)}}
 
+/* petits téléphones : tout l'en-tête sur une ligne */
+@media(max-width:430px){header{gap:5px;padding-inline:8px}header button{padding-inline:8px}#full{padding-inline:6px!important}#viewpick{padding-inline:8px 0}}
