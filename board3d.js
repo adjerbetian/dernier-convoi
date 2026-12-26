@@ -203,7 +203,7 @@ function comicTex(text, bg, fg) {
     g.save(); g.translate(cx, cy + 4); g.rotate(-0.07);
     g.font = '400 ' + (text.length > 7 ? 42 : text.length > 5 ? 50 : 58) + 'px "Bowlby One",Impact,"Arial Black",sans-serif';
     g.textAlign = 'center'; g.textBaseline = 'middle';
-    g.lineWidth = 12; g.lineJoin = 'round'; g.strokeStyle = '#17121f'; g.strokeText(text, 0, 0);
+    g.lineWidth = 12; g.lineJoin = 'round'; g.strokeStyle = fg === '#17121f' ? '#fff' : '#17121f'; g.strokeText(text, 0, 0);   // lettres encre : contour blanc, sinon illisibles
     g.fillStyle = fg; g.fillText(text, 0, 0);
     g.restore();
     const t = new T.CanvasTexture(c); t.encoding = T.sRGBEncoding;
