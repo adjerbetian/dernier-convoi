@@ -248,7 +248,7 @@ const ways = q => reach(shown, q, terrain);
 function drive() {
   const q = msg.request, go = trip && trip.path[0], p = go && byId(trip.piece);
   if (go && q && (q.type === 'reveal' || q.dodge) && q.piece === trip.piece && msg.n === trip.n) { trip.n++; return false; }   // la carte d'abord, le trajet reprend si elle est sans effet
-  if (!go || !q || msg.n !== trip.n || q.player !== trip.player || q.piece !== trip.piece || (trip.at && (p.r !== trip.at.r || p.x !== trip.at.x || shown.mv.pts !== trip.at.pts))) { trip = null; return false; }
+  if (!go || !q || msg.n !== trip.n || q.player !== trip.player || q.piece !== trip.piece || (trip.at && (p.r !== trip.at.r || p.x !== trip.at.x || !shown.mv || shown.mv.pts !== trip.at.pts))) { trip = null; return false; }
   const option = q.type === 'move' && go !== 'bonus' ? q.options.findIndex(o => o.r === go.r && o.x === go.x) : -1;
   if (option < 0 && !(q.type === 'bonus' && go === 'bonus')) { trip = null; return false; }
   trip.path.shift(); trip.at = go === 'bonus' ? null : go; ran.to = ++trip.n;
