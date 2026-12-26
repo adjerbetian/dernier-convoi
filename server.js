@@ -40,10 +40,10 @@ function newCode() {
   for (;;) { const c = Array.from({ length: 4 }, () => 'ABCDEFGHJKMNPQRSTUVWXYZ'[crypto.randomInt(23)]).join(''); if (!rooms.has(c)) return c; }
 }
 function config(b) {
-  const names = Array.isArray(b.names) ? b.names.slice(0, 4).map((n, i) => String(n).replace(/\s+/g, ' ').trim().slice(0, 14) || 'Joueur ' + (i + 1)) : [];
+  const names = Array.isArray(b.names) ? b.names.slice(0, 6).map((n, i) => String(n).replace(/\s+/g, ' ').trim().slice(0, 14) || 'Joueur ' + (i + 1)) : [];
   if (names.length < 2) return null;
   const bots = names.map((_, i) => !!(b.bots && b.bots[i])), mods = Array.isArray(b.mods) ? b.mods.filter(m => Object.hasOwn(globalThis.Convois.MODS, m)) : [];
-  return { bots, cfg: { names, cards: true, mods, seed: crypto.randomInt(2 ** 32), start: b.start === 'A' || b.start === 'B' ? b.start : null } };
+  return { bots, cfg: { names, cards: true, mods, ...(Array.isArray(b.kinds) ? { kinds: names.map((_, i) => (Object.hasOwn(globalThis.Convois.TEAMS, b.kinds[i]) ? b.kinds[i] : 'convoi')) } : {}), seed: crypto.randomInt(2 ** 32), start: b.start === 'A' || b.start === 'B' ? b.start : null } };
 }
 const body = req => new Promise((ok, no) => {
   let s = ''; req.setEncoding('utf8');

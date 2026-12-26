@@ -25,6 +25,7 @@ function path(g, r, x, pts, depth, wait) {
   let best = [-1e9, 0];
   cells.forEach(([a, b], i) => {
     const mud = COST[g.terrain(a, b)] > 1, left = pts - (mud ? 2 : 1), end = left <= 0 || depth <= 1;
+    if (g.terrain(a, b) === '>' && !wait && a !== r) { if (best[0] < -60) best = [-60, i]; return; }   // de travers : éliminé
     let s = danger(g, a, b, left <= 0) + (b + (a % 2) / 2 - (wait ? g.S.base : x + (r % 2) / 2)) - (mud ? 0.5 : 0);
     if (s > -40 && s < 400 && b < g.end() && !end) s += path(g, a, b, left, depth - 1)[0];
     if (s > best[0]) best = [s, i];
@@ -59,7 +60,7 @@ function choose(g) {
         for (const d of [2, 3, 4]) {
           const [r, x] = step(p.r, p.x, d);
           if (!g.isFree(r, x)) continue;
-          const s = { L: 0, M: 2, P: 3 }[p.size] + p.dmg.length * 2 + (p.x - S.base) / 15;
+          const s = ({ M: 2, P: 3 }[p.size] || 0) + p.dmg.length * 2 + (p.x - S.base) / 15;
           if (!best || s > best.s) best = { s, r, x };
         }
       if (best && best.s > 2.5) {
@@ -75,6 +76,7 @@ function choose(g) {
   }
   if (q.type === 'move') {
     const p = S.pieces[q.piece];
+    if (p.size === 'T') { const at = o => o.x + (o.r % 2) / 2 - (o.terrain === '#' ? 9 : 0); return { option: q.options.reduce((b, o, i) => (at(o) > at(q.options[b]) ? i : b), 0) }; }
     return { option: path(g, p.r, p.x, S.mv.pts, 5, p.waiting)[1] };
   }
   if (q.type === 'bonus') { const p = S.pieces[q.piece]; return { yes: path(g, p.r, p.x, q.n, 3)[0] > 0 }; }

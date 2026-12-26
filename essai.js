@@ -30,7 +30,7 @@ const errors = [], bad = t => { errors.push(t); console.log('✗ ' + t); };
     const a = await open('telephone ' + players, 390, 844);
     await a.look('accueil'); await a.click('#new');
     for (let i = 2; i < players; i++) await a.click('#add-seat');
-    if (players > 2) await a.check('#mods [value=routes]');
+    for (const m of players > 2 ? ['routes', 'chefs', 'cartes', 'meute', 'camion'] : ['chefs']) await a.check(`#mods [value=${m}]`);
     await a.look('creation'); await a.click('#setup .go'); await a.waitForSelector('#game:not([hidden])');
     const code = await a.evaluate(() => location.hash), all = [a, await open('couche ' + players, 844, 390, code), await open('tele ' + players, 1920, 1080, code)];
     await nap(500); await all[2].selectOption('#viewpick', 'plateau');

@@ -5,7 +5,7 @@ const assert = require('assert'), { Game } = globalThis.Convois, { FORMAT, UNDO,
 let more = 0;
 for (let s = 0; s < 120; s++) {
   const cfg = { names: ['a', 'b', 'c', 'd'].slice(0, 2 + s % 3), seed: s * 7919 + 1, start: null }, log = [];
-  let g = new Game(cfg);
+  let g = new Game({ ...cfg, avant: 1e9 });
   for (let i = 0; g.request && i < 5 + s * 4; i++) {
     const a = globalThis.ConvoisBot.choose(g);
     g.answer(a); log.push(JSON.stringify(a));
@@ -16,4 +16,19 @@ for (let s = 0; s < 120; s++) {
   assert.equal(upgrade(now), now); more += now.log.length - old.log.length;
 }
 assert(more > 100);
-console.log('120 parties converties sans changement de plateau');
+// Format 3 : les coups joués gardent l'ancienne règle du tremplin de travers et l'ancien dé de tir.
+let flips = 0;
+for (let s = 0; s < 80; s++) {
+  const cfg = { names: ['a', 'b'], seed: s * 7919 + 3, start: null, cards: true, mods: ['routes', 'brutale'] }, log = [];
+  const g = new Game({ ...cfg, avant: 1e9 });
+  for (let i = 0; g.request && i < 60 + s * 4; i++) {
+    const q = g.request, side = q.type === 'move' ? q.options.findIndex((o, k) => o.terrain === '>' && !g.S.pieces[q.piece].waiting && o.r !== g.S.pieces[q.piece].r) : -1;
+    const a = side >= 0 ? { option: side } : globalThis.ConvoisBot.choose(g);
+    g.answer(a); log.push(JSON.stringify(a));
+  }
+  flips += g.log.filter(l => l.text.includes('de travers')).length;
+  const old = { v: 3, cfg, bots: [false, false], log }, now = upgrade(old);
+  assert.equal(now.v, FORMAT); assert.equal(replay(now), JSON.stringify([g.S, g.request, g.over])); assert.equal(replay(now), replay(old));
+}
+assert(flips > 20);
+console.log('200 parties converties sans changement de plateau');
