@@ -10,6 +10,7 @@ const SIDE = [[0, 0], [0, 90], [90, 0], [-90, 0], [0, -90], [0, 180]];
 const FACE = {
   mouvement: v => `<span class="pp">${pips(v)}</span>`,
   route: v => `<b>${v}</b>`, cascade: v => `<b>${v}</b>`,
+  // face vide : dé de tir des anciennes parties, encore visible dans leur journal
   tir: v => (v ? `<b class="s${v.length}">${sizes(v, ' ')}</b>` : '<svg class="none" viewBox="0 0 24 24" role="img" aria-label="ensemble vide : raté"><circle cx="12" cy="12" r="7"/><path d="M5 19 19 5"/></svg>'),
   collision: v => `<em>${v}</em>`,
   brasier: v => `<em>${BLAZE_NAME[v].toLowerCase()}</em>`,

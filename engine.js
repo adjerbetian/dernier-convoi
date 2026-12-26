@@ -15,12 +15,14 @@ const of = name => (/^[aeiouyàâäéèêëîïôöùûüœæ]/i.test(name) ? 'd
 const DICE = {
   mouvement: [1, 2, 3, 4, 5, 6],
   route: [1, 1, 2, 2, 3, 3],
-  tir: ['', '', 'P', 'MP', 'MP', 'LMP'],
+  tir: ['LM', 'M', 'P', 'P', 'P', 'LMP'],
   collision: ['dessous', 'dessous', 'dessous', 'dessous', 'dessus', 'dessus'],
   direction: [0, 1, 2, 3, 4, 5],
   cascade: [1, 2, 2, 3, 3, 4],
   brasier: ['eteint', 'eteint', 'panique', 'panique', 'fournaise', 'brulure'],
 };
+/** Dé de tir d'avant le format 4, pour rejouer les coups déjà joués avec lui (voir migration.js). */
+const OLD_SHOT = ['', '', 'P', 'MP', 'MP', 'LMP'];
 const DANGER = { mine: 8, huile: 6, epave: 5, boue: 5, route: 4 };
 const DAMAGE = { bosse: 6, embardee: 6, eclats: 4, sonne: 4, explosion: 4 };
 // module A, Routes infernales : jetons ajoutés, marqueurs disponibles
@@ -165,7 +167,9 @@ class Game {
     t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
     return Math.floor(((t ^ (t >>> 14)) >>> 0) / 4294967296 * n);
   }
-  roll(die) { return DICE[die][this.rnd(6)]; }
+  /** Le coup en cours a-t-il été joué avec les règles d'avant le format 4 ? cfg.avant : nombre de ces coups. */
+  before() { return this.answers.length <= (this.cfg.avant || 0); }
+  roll(die) { return (die === 'tir' && this.before() ? OLD_SHOT : DICE[die])[this.rnd(6)]; }
   /** Attend que ce joueur lance ces dés, puis renvoie les résultats. ask : pourquoi il les lance. */
   *toss(player, dice, ask, extra) {
     yield { type: 'roll', player, dice, ask, ...extra };
@@ -488,6 +492,8 @@ class Game {
     if (now === 'x') this.corrode(p);
     if (now === '>') {
       if (dir === 0) return yield* this.jump(p);
+      if (!this.before()) return this.kill(p, 'prend le tremplin de travers et se retourne');
+      // Ancienne règle, pour les coups joués avant son changement (voir migration.js).
       this.say('order', this.Name(p) + ' prend le tremplin de travers et se retourne à moitié.', { piece: p.id });
       yield* this.damage(p);
       if (!p.alive || p.moves !== visit) return;
@@ -542,7 +548,7 @@ class Game {
     const a = yield { type: 'shoot', player: pl.id, piece, from: [r, x], targets };
     if (a.target == null) return;
     const t = this.S.pieces[a.target], face = this.roll('tir'), hit = face.includes(t.size === 'E' ? 'L' : t.size);
-    this.say('shot', (hit ? 'Touché : ' : 'Raté : ') + this.name(t) + (hit ? ' subit un dégât' : ' s’en sort') + ' (le dé touche ' + ({ '': 'personne', P: 'les L', MP: 'les M et L', LMP: 'toutes les tailles' })[face] + ').', { from: [r, x], cell: [t.r, t.x], hit, by: pl.id, to: t.owner, size: t.size, dice: [['tir', face]] });
+    this.say('shot', (hit ? 'Touché : ' : 'Raté : ') + this.name(t) + (hit ? ' subit un dégât' : ' s’en sort') + ' (le dé touche ' + ({ '': 'personne', P: 'les L', M: 'les M', LM: 'les S et M', MP: 'les M et L', LMP: 'toutes les tailles' })[face] + ').', { from: [r, x], cell: [t.r, t.x], hit, by: pl.id, to: t.owner, size: t.size, dice: [['tir', face]] });
     if (hit) yield* this.damage(t);
   }
 

@@ -616,6 +616,17 @@ class Board3D {
     for (const f of this.falling) { this.fx.remove(f.mesh); f.mesh.dispose(); } this.falling = [];
     this.fireworks = []; this.bits = []; this.actionCam = null; this.slowmo = null; this.hitstop = 0; this.stormSurge = 0;
   }
+  /** Dessine un trajet : liste de cases, dans l'ordre. Vide : efface. */
+  trail(cells = []) {
+    if (!this.way) { this.way = new T.Group(); this.scene.add(this.way); this.ink = [new T.MeshBasicMaterial({ color: THEME.ink, depthTest: false, transparent: true }), new T.MeshBasicMaterial({ color: 0xffffff, depthTest: false, transparent: true })]; this.bar = new T.BoxGeometry(1, 0.02, 1); this.dot = new T.CylinderGeometry(1, 1, 0.02, 20); }
+    this.way.clear();
+    const at = cells.map(([r, x]) => [px(r, x), (height[terrain(this.v, r, x)] || 0) + 0.12, pz(r)]);
+    this.ink.forEach((mat, k) => at.forEach(([x, y, z], i) => {
+      const add = (geo, sx, sz, X, Z, turn) => { const o = new T.Mesh(geo, mat); o.scale.set(sx, 1, sz); o.position.set(X, y, Z); o.rotation.y = turn; o.renderOrder = 12 + k; this.way.add(o); };
+      const size = (i === at.length - 1 ? 0.27 : 0.15) - k * 0.06; add(this.dot, size, size, x, z, 0);
+      if (i) { const [a, , b] = at[i - 1]; add(this.bar, Math.hypot(x - a, z - b), 0.17 - k * 0.09, (x + a) / 2, (z + b) / 2, -Math.atan2(z - b, x - a)); }
+    }));
+  }
   draw(v, { cells = [], live = [], focus = null } = {}) {
     const first = !this.v;
     const reset = !first && ((v.round === 0 && (this.prevRound || 0) > 0) || (this.prevBase != null && v.base < this.prevBase));
@@ -632,7 +643,7 @@ class Board3D {
 
     const msig = JSON.stringify([cells, live]);
     if (msig !== this.msig) {
-      this.msig = msig; this.marks.clear(); this.picks = []; this.cursor = -1;
+      this.msig = msig; this.trail(); this.marks.clear(); this.picks = []; this.cursor = -1;
       for (const c of cells) {
         const tone = ['bad', 'aim', 'go', 'plus', 'risk'].includes(c.tone) ? c.tone : 'pick', dim = c.dim || c.tone === 'free', t = terrain(v, c.r, c.x), y = (height[t] || 0) + 0.04, x = px(c.r, c.x), z = pz(c.r), key = tone + (c.dim ? '-f' : c.tone === 'free' ? 'f' : '');
         const m = this.tones || (this.tones = {});
@@ -1206,15 +1217,26 @@ class Board3D {
   }
   input() {
     const c = this.canvas; let from = null;
-    c.addEventListener('pointerdown', e => { from = { x: e.clientX, y: e.clientY, pan: (this.goal || 0) - ((this.at == null ? this.v.base + 1 : this.at) + 0.2) * W, drag: false }; c.setPointerCapture(e.pointerId); });
+    let timer = 0, last = '';
+    const show = (e, buzz) => {   // montre le trajet vers la case touchée, sans y aller
+      const p = this.hit(e.clientX, e.clientY), k = p ? p.pick : '';
+      if (k === last) return !!k;
+      last = k; const ok = !!this.onHold && this.onHold(k);
+      if (ok && buzz && navigator.vibrate) navigator.vibrate(12);
+      return ok;
+    };
+    c.addEventListener('contextmenu', e => e.preventDefault());
+    c.addEventListener('pointerleave', e => { if (e.pointerType === 'mouse' && !from && last) show({ clientX: -1e4, clientY: -1e4 }); });
+    c.addEventListener('pointerdown', e => { last = ''; clearTimeout(timer); timer = setTimeout(() => { if (from && !from.drag && show(e, true)) from.hold = true; }, 320); from = { x: e.clientX, y: e.clientY, pan: (this.goal || 0) - ((this.at == null ? this.v.base + 1 : this.at) + 0.2) * W, drag: false }; c.setPointerCapture(e.pointerId); });
     c.addEventListener('pointermove', e => {
-      if (!from) { c.style.cursor = this.hit(e.clientX, e.clientY) ? 'pointer' : 'grab'; return; }
+      if (!from) { c.style.cursor = this.hit(e.clientX, e.clientY) ? 'pointer' : 'grab'; if (e.pointerType === 'mouse') show(e); return; }
+      if (from.hold) { if (this.hit(e.clientX, e.clientY)) show(e, true); return; }
       const dx = e.clientX - from.x, dy = e.clientY - from.y;
       if (Math.hypot(dx, dy) > 9) from.drag = true;
       if (from.drag && !document.body.classList.contains('tv')) this.pan = from.pan + (this.behind() ? dy : -dx) * 0.034 * (this.behind() ? 420 / this.el.clientHeight : 1);
     });
-    c.addEventListener('pointerup', e => { const f = from; from = null; if (f && !f.drag) { const p = this.hit(e.clientX, e.clientY); if (p) this.onPick(p.pick); } });
-    c.addEventListener('pointercancel', () => { from = null; });
+    c.addEventListener('pointerup', e => { const f = from; from = null; clearTimeout(timer); if (f && !f.drag && !f.hold) { const p = this.hit(e.clientX, e.clientY); if (p) this.onPick(p.pick); } });
+    c.addEventListener('pointercancel', () => { from = null; clearTimeout(timer); });
     c.addEventListener('keydown', e => {
       const d = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key], n = this.picks.length;
       if (!n || (!d && e.key !== 'Enter' && e.key !== ' ')) return;

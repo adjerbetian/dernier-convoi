@@ -4,12 +4,13 @@
 'use strict';
 const { step, ARC, COST } = root.Convois;
 
-/** v : la vue, q : une demande « move » ou « bonus », terrain(v, r, x) : le sol d'une case.
-    Renvoie [{ r, x, tone, end, path }] : tone vaut go (sûr), plus (sûr, avec le bonus de route), risk (danger ou choc en route) ou bad (le drone t'y détruit),
+/** Entre deux trajets vers la même case, le plus sûr gagne : le moins de dangers, puis le moins de boue.
+    v : la vue, q : une demande « move » ou « bonus », terrain(v, r, x) : le sol d'une case.
+    Renvoie [{ r, x, tone, end, path }] : tone vaut go (sûr), plus (sûr, avec le bonus de route), risk (danger ou choc en route) ou bad (le véhicule y est éliminé),
     end est faux si le véhicule doit encore avancer après cette case, path liste des étapes { r, x, pts } et 'bonus'. */
 function reach(v, q, terrain) {
   const me = v.pieces.find(p => p.id === q.piece), mv = v.mv, limit = v.base + 30, bonus = q.type === 'bonus';
-  const best = new Map(), seen = new Set(), todo = [{ r: me.r, x: me.x, waiting: me.waiting, pts: bonus ? v.road : mv.pts, road: mv.road && !me.dmg.some(t => t.type === 'pneu'), skid: mv.skid, used: bonus || !!mv.bonus, extra: bonus, risk: false, path: bonus ? ['bonus'] : [] }];
+  const best = new Map(), seen = new Map(), todo = [{ r: me.r, x: me.x, waiting: me.waiting, pts: bonus ? v.road : mv.pts, road: mv.road && !me.dmg.some(t => t.type === 'pneu'), skid: mv.skid, used: bonus || !!mv.bonus, extra: bonus, risk: false, w: 0, path: bonus ? ['bonus'] : [] }];
   const rank = s => (s.dead ? 3 : s.risk ? 2 : s.extra ? 1 : 0);
   for (let s; (s = todo.shift());) {
     const cells = s.waiting ? [0, 1, 2, 3, 4, 5].map(r => [r, v.base]) : ARC.map(d => step(s.r, s.x, d)).filter(c => c[0] >= 0 && c[0] <= 5);
@@ -21,21 +22,23 @@ function reach(v, q, terrain) {
       let stop = out;
       if (out && !v.last) n.risk = true;           // le plateau suivant n'est pas encore connu
       if (!out && t !== '=') n.road = false;
-      if (token === '?' || t === '*' || t === 'x') n.risk = true;
-      if (t === '>') { n.risk = true; stop = true; }   // saut ou tonneau : la suite dépend du dé
+      if (t === '~') n.w++;                        // à choix égal, on évite la boue et les dangers inutiles
+      if (token === '?' || t === '*' || t === 'x') { n.risk = true; n.w += 10; }
+      const flip = t === '>' && !s.waiting && r !== s.r;   // tremplin pris de travers : éliminé
+      if (t === '>') { n.risk = true; stop = true; }   // de face, un saut : la suite dépend du dé
       if (token === 'huile') { n.risk = true; stop = true; }
       if (v.pieces.some(p => p !== me && !p.waiting && p.r === r && p.x === x)) {
-        if (n.skid && n.pts > 0) n.skid = false; else { n.risk = true; stop = true; }
+        if (n.skid && n.pts > 0) n.skid = false; else { n.risk = true; n.w += 10; stop = true; }
       }
       const more = !n.pts && !stop && n.road && !n.used && !mv.wheel && v.road > 0;
       n.end = stop || !n.pts;
-      n.dead = n.end && !stop && !more && v.players.some(p => p.drone && p.drone.r === r && p.drone.x === x);
-      const old = best.get(r + ',' + x), score = a => [rank(a), a.road ? 0 : 1, -a.pts];
+      n.dead = flip || n.end && !stop && !more && v.players.some(p => p.drone && p.drone.r === r && p.drone.x === x);
+      const old = best.get(r + ',' + x), score = a => [rank(a), a.w, a.road ? 0 : 1, -a.pts];
       if (!old || score(n).join() !== score(old).join() && score(n).reduce((c, k, i) => c || k - score(old)[i], 0) < 0) best.set(r + ',' + x, n);
       if (stop || (!n.pts && !more)) continue;
       const next = more ? { ...n, pts: v.road, used: true, extra: true, path: [...n.path, 'bonus'] } : n;
       const key = [r, x, next.pts, next.road, next.skid, next.used, next.extra, next.risk].join();
-      if (!seen.has(key)) { seen.add(key); todo.push(next); }
+      if (!(seen.get(key) <= next.w)) { seen.set(key, next.w); todo.push(next); }
     }
   }
   return [...best.values()].map(s => ({ r: s.r, x: s.x, end: s.end, path: s.path, tone: ['go', 'plus', 'risk', 'bad'][rank(s)] }));

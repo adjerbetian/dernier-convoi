@@ -6,8 +6,7 @@
 (function (root) {
 'use strict';
 const { Room } = root.ConvoisRoom, { FORMAT: VERSION, UNDO, upgrade } = root.ConvoisMigration;   // format des parties : voir migration.js
-const OLDEST = 2;           // plus ancienne version de partie encore lisible (2 : sans cartes à retourner)
-const made = cfg => (cfg.cards ? 3 : 2);
+const OLDEST = 2;           // plus ancienne copie encore lisible sur un appareil
 const SILENCE = 45000, FEW = 12;
 
 class Cloud {
@@ -15,7 +14,10 @@ class Cloud {
   constructor(base, code, hooks, start) {
     [this.base, this.query] = (base + '?').split('?'); this.base = this.base.replace(/\/$/, '');
     this.code = code; this.hooks = hooks; this.log = []; this.sure = 0; this.posted = false; this.online = false;
-    if (start) this.build(start.saved, start.log || []);
+    if (start) {   // une copie d'un ancien format est convertie comme l'a été la base
+      const g = upgrade({ v: start.v || VERSION, ...start.saved, log: start.log || [] });
+      this.build({ cfg: g.cfg, bots: g.bots }, g.log);
+    }
     this.timer = setInterval(() => this.tick(), 2000);
     this.onShow = () => { if (!document.hidden && Date.now() - this.heard > 5000) this.listen(); };
     document.addEventListener('visibilitychange', this.onShow); addEventListener('online', this.onShow);
@@ -91,11 +93,8 @@ class Cloud {
       return this.room ? this.push() : this.hooks.missing('missing');
     }
     let start; try { start = JSON.parse(data.debut); } catch { start = {}; }
-    if (!(start.v >= OLDEST && start.v <= VERSION)) { this.status(true); return this.hooks.missing('old'); }
-    if (this.room && this.room.cfg.seed === start.cfg.seed && made(this.room.cfg) < start.v) {   // la base vient d'être convertie : la copie d'ici aussi
-      const mine = upgrade({ v: made(this.room.cfg), cfg: this.room.cfg, bots: this.room.bots, log: this.log });
-      this.build({ cfg: mine.cfg, bots: mine.bots }, mine.log); this.sure = 0;
-    }
+    if (start.v < VERSION) { this.status(false); return this.hooks.hint('Mise à jour de la partie en cours…'); }   // la mise en ligne la convertit, on relira
+    if (start.v !== VERSION) { this.status(true); return this.hooks.missing('old'); }
     const theirs = []; for (let i = 0; data.coups && typeof data.coups[i] === 'string'; i++) theirs.push(data.coups[i]);
     const same = this.room && this.room.cfg.seed === start.cfg.seed, k = Math.min(theirs.length, this.log.length);
     const agree = same && theirs.slice(0, k).every((e, i) => e === this.log[i]);
@@ -118,7 +117,7 @@ class Cloud {
       while (!this.closed && (!this.posted || this.sure < this.log.length)) {
         let r;
         if (!this.posted) {
-          r = await this.write('PUT', '/debut', JSON.stringify({ v: made(this.room.cfg), cfg: this.room.cfg, bots: this.room.bots }));
+          r = await this.write('PUT', '/debut', JSON.stringify({ v: VERSION, cfg: this.room.cfg, bots: this.room.bots }));
           if (r.ok) { this.posted = true; this.status(true); }
         } else {
           const from = this.sure, to = Math.min(this.log.length, from + 100), lot = {};

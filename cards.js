@@ -27,7 +27,7 @@ Object.assign(ART, {
 });
 ART.incendie = ART.nappe;
 const WHAT = {
-  nappe: 'La case s’embrase et le véhicule prend feu.', toxique: 'La case devient toxique, le véhicule est corrodé.', tremplin: 'De face, on s’envole. De travers, un dégât.', citerne: 'Elle explose : un dégât pour le véhicule et tous ses voisins.', caisse: 'Retire un dégât, le feu ou la corrosion.',
+  nappe: 'La case s’embrase et le véhicule prend feu.', toxique: 'La case devient toxique, le véhicule est corrodé.', tremplin: 'De face, on s’envole. De travers, on est éliminé.', citerne: 'Elle explose : un dégât pour le véhicule et tous ses voisins.', caisse: 'Retire un dégât, le feu ou la corrosion.',
   incendie: 'Le véhicule prend feu.', fuite: 'Le véhicule est corrodé, sa case devient toxique.', pneu: 'Plus de bonus de route tant qu’il reste crevé.',
   mine: 'Elle explose : un dégât.', huile: 'Le véhicule glisse au hasard.', epave: 'Une épave barre la case : collision !', boue: 'La case devient de la boue.', route: 'Fausse alerte, rien ne se passe.',
   bosse: 'De la tôle froissée, rien de plus.', eclats: 'Ils volent vers un autre véhicule.', sonne: 'Le véhicule part en zigzag.', explosion: 'Le véhicule est projeté au loin.',

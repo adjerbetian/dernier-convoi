@@ -6,18 +6,18 @@
 (function (root) {
 'use strict';
 const { Game } = root.Convois;
-const FORMAT = 3, UNDO = 'annule';
+const FORMAT = 4, UNDO = 'annule';
 
 const STEPS = {
   /** 2 → 3 : les cartes danger et dégât se retournent. On ajoute ces gestes après chaque coup qui en demandait. */
   2(g) {
-    const cfg = { ...g.cfg, cards: true }, log = [], sizes = [];
-    let game = new Game(cfg);
+    const cfg = { ...g.cfg, cards: true }, before = { ...cfg, avant: 1e9 }, log = [], sizes = [];
+    let game = new Game(before);
     for (const e of g.log) {
       if (e === UNDO) {
         const n = sizes.pop();
         for (let i = 0; i < n; i++) log.push(UNDO);
-        game = new Game(cfg, game.answers.slice(0, game.answers.length - n));
+        game = new Game(before, game.answers.slice(0, game.answers.length - n));
         continue;
       }
       let n = 1;
@@ -26,6 +26,11 @@ const STEPS = {
       sizes.push(n);
     }
     return { ...g, v: 3, cfg, log };
+  },
+  /** 3 → 4 : un tremplin pris de travers élimine, et le dé de tir change. Les coups déjà joués (leur nombre est dans cfg.avant) gardent les anciennes règles. */
+  3(g) {
+    const done = g.log.reduce((n, e) => n + (e === UNDO ? -1 : 1), 0);
+    return { ...g, v: 4, cfg: { ...g.cfg, avant: done } };
   },
 };
 /** Amène une partie au format actuel. Lève une erreur si elle est illisible. */
@@ -37,7 +42,7 @@ function upgrade(g) {
 function replay(g) {
   const answers = [];
   for (const e of g.log) if (e === UNDO) answers.pop(); else answers.push(JSON.parse(e));
-  const game = new Game(g.cfg, answers);
+  const game = new Game(g.v < 4 ? { ...g.cfg, avant: 1e9 } : g.cfg, answers);
   return JSON.stringify([game.S, game.request, game.over]);
 }
 root.ConvoisMigration = { FORMAT, UNDO, STEPS, upgrade, replay };

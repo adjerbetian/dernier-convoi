@@ -25,6 +25,7 @@ function path(g, r, x, pts, depth, wait) {
   let best = [-1e9, 0];
   cells.forEach(([a, b], i) => {
     const mud = COST[g.terrain(a, b)] > 1, left = pts - (mud ? 2 : 1), end = left <= 0 || depth <= 1;
+    if (g.terrain(a, b) === '>' && !wait && a !== r) { if (best[0] < -60) best = [-60, i]; return; }   // de travers : éliminé
     let s = danger(g, a, b, left <= 0) + (b + (a % 2) / 2 - (wait ? g.S.base : x + (r % 2) / 2)) - (mud ? 0.5 : 0);
     if (s > -40 && s < 400 && b < g.end() && !end) s += path(g, a, b, left, depth - 1)[0];
     if (s > best[0]) best = [s, i];

@@ -42,7 +42,13 @@ class Board {
     el.innerHTML = `<svg class="route" role="group" aria-label="Route"><g class="world"><g class="ground"></g><g class="marks"></g><g class="cars"></g><g class="fx"></g></g></svg>`;
     this.svg = el.firstChild; this.g = c => el.querySelector('.' + c);
     const pick = e => { const t = e.target.closest('[data-pick]'); if (t) onPick(t.dataset.pick); };
-    el.addEventListener('click', pick);
+    let timer = 0, held = false;
+    const show = t => !!this.onHold && this.onHold(t ? t.dataset.pick : '');
+    el.addEventListener('pointerdown', e => { held = false; clearTimeout(timer); const t = e.target.closest('[data-pick]'); timer = setTimeout(() => { held = show(t); }, 320); });
+    for (const k of ['pointerup', 'pointercancel']) el.addEventListener(k, () => clearTimeout(timer));
+    el.addEventListener('pointerover', e => { if (e.pointerType === 'mouse') show(e.target.closest('[data-pick]')); });
+    el.addEventListener('contextmenu', e => e.preventDefault());
+    el.addEventListener('click', e => { if (held) held = false; else pick(e); });
     el.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { if (e.target.closest('[data-pick]')) e.preventDefault(); pick(e); } });
   }
   /** cells : [{r, x, label, tone, pick}], live : véhicules que l'on peut choisir, focus : véhicule mis en avant. */
@@ -86,6 +92,12 @@ class Board {
     for (const pl of v.players) if (pl.drone) put('d' + pl.id, pl.drone.r, pl.drone.x, DRONE, 'drone c' + pl.id);
     for (const [k, g] of this.pieces) if (!seen.has(k)) { g.remove(); this.pieces.delete(k); }
     this.g('fx').innerHTML = cells.filter(c => c.label).map(c => `<g class="mark-label ${c.tone || ''}" transform="translate(${cx(c.r, c.x).toFixed(1)} ${cy(c.r) + R * 0.62})"><rect x="-13" y="-10" width="26" height="19" rx="9"/><text y="5">${c.label}</text></g>`).join('');
+  }
+  /** Dessine un trajet : liste de cases, dans l'ordre. Vide : efface. */
+  trail(cells = []) {
+    for (const o of this.g('fx').querySelectorAll('.trail')) o.remove();
+    const at = cells.map(([r, x]) => cx(r, x).toFixed(1) + ',' + cy(r)).join(' ');
+    if (at) this.g('fx').insertAdjacentHTML('beforeend', `<polyline class="trail out" points="${at}"/><polyline class="trail" points="${at}"/>`);
   }
   burst(e) {
     if (e.kind === 'shot') this.g('fx').insertAdjacentHTML('beforeend', `<line class="shot ${e.hit ? 'hit' : ''}" x1="${cx(...e.from)}" y1="${cy(e.from[0])}" x2="${cx(...e.cell)}" y2="${cy(e.cell[0])}"/>`);

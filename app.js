@@ -5,7 +5,7 @@ const { ROWS, DIRS, KIND, of, DAMAGE_NAME, MODS, ARC, step } = Convois, { Room, 
 const $ = id => document.getElementById(id);
 const esc = s => String(s).replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
 const ORDER = { frappe: 'Frappe', turbo: 'Turbo', derapage: 'Dérapage', reparation: 'Réparation' };
-const ODDS = { L: 1, E: 1, M: 3, P: 4 };
+const ODDS = { L: 2, E: 2, M: 3, P: 4 };
 const store = {
   get(k) { try { return JSON.parse(localStorage.getItem('convois.' + k)); } catch { return null; } },
   set(k, v) { try { v == null ? localStorage.removeItem('convois.' + k) : localStorage.setItem('convois.' + k, JSON.stringify(v)); } catch { /* mémoire locale indisponible */ } },
@@ -279,6 +279,19 @@ $('viewpick').onchange = e => { viewMode = e.target.value; store.set('view', vie
 
 let board;
 try { if (!Board3D) throw 0; board = new Board3D($('board'), pick); $('game').classList.add('three-on'); } catch { board = new Board($('board'), pick); }   // sans WebGL : vue du dessus
+/** Doigt maintenu (ou souris posée) sur une case : montre le trajet que le véhicule suivrait. Renvoie faux s'il n'y en a pas. */
+board.onHold = what => {
+  const q = act(), [k, i] = what.split(':'), w = k === 'way' && q && (q.type === 'move' || q.type === 'bonus') && ways(q)[+i];
+  if (!w) { board.trail(); if (q) { lastNews = ''; news(q, null, seat()); } return false; }
+  const me = byId(q.piece), cells = w.path.filter(c => c !== 'bonus'), count = f => cells.filter(f).length, some = (n, one, many) => n && n + ' ' + (n > 1 ? many : one);
+  board.trail([...(me.waiting ? [] : [[me.r, me.x]]), ...cells.map(c => [c.r, c.x])]);
+  const on = t => count(c => c.x < shown.base + 30 && terrain(shown, c.r, c.x) === t);
+  const met = [some(count(c => shown.tokens[c.r + ',' + c.x] === '?'), 'danger caché', 'dangers cachés'), some(on('~'), 'case de boue', 'cases de boue'), some(on('x'), 'boue toxique', 'boues toxiques'), some(on('*'), 'brasier', 'brasiers'), some(on('>'), 'tremplin', 'tremplins'),
+    some(count(c => shown.pieces.some(p => p !== me && !p.waiting && p.r === c.r && p.x === c.x)), 'véhicule sur le chemin', 'véhicules sur le chemin')].filter(Boolean);
+  hint('Trajet de ' + cells.length + (cells.length > 1 ? ' cases' : ' case') + (w.path.includes('bonus') ? ', bonus compris' : '') + ' : ' + (met.join(', ') || 'rien sur le chemin') + '. Touche la case pour y aller.');
+  lastNews = '';
+  return true;
+};
 /* ---------- effets visuels BD (lignes de vitesse, flash, tampon, podium) ---------- */
 const calmFx = matchMedia('(prefers-reduced-motion: reduce)');
 function fxOverlay(cls, html, ms) {
@@ -409,7 +422,7 @@ function choices(q) {
   const cells = [], live = [];
   if (q.type === 'assign') live.push(...q.pieces);
   if (q.type === 'move') q.options.forEach((o, i) => { if (o.terrain === '#') cells.push({ r: o.r, x: o.x, pick: 'opt:' + i, tone: 'bad', label: '✕', aria: moveName(q, o) }); });
-  if (q.type === 'move' || q.type === 'bonus') ways(q).forEach((c, i) => cells.push({ r: c.r, x: c.x, pick: 'way:' + i, tone: c.tone, dim: !c.end, label: c.tone === 'bad' ? '✕' : '', aria: 'Rouler jusqu’en ' + spot(c.r, c.x) + { go: '', plus: ', avec le bonus de route', risk: ', trajet risqué', bad: ', sous un drone' }[c.tone] }));
+  if (q.type === 'move' || q.type === 'bonus') ways(q).forEach((c, i) => cells.push({ r: c.r, x: c.x, pick: 'way:' + i, tone: c.tone, dim: !c.end, label: c.tone === 'bad' ? '✕' : '', aria: 'Rouler jusqu’en ' + spot(c.r, c.x) + { go: '', plus: ', avec le bonus de route', risk: ', trajet risqué', bad: ', élimination' }[c.tone] }));
   if (q.type === 'reveal') cells.push({ r: q.cell[0], x: q.cell[1], pick: 'reveal', tone: 'aim', aria: 'Retourner la carte' });
   if (q.type === 'shoot') q.targets.forEach(id => { const p = byId(id); cells.push({ r: p.r, x: p.x, pick: 'target:' + id, tone: 'aim', label: ODDS[p.size] + '/6', aria: 'Tirer sur ' + nameOf(p) }); live.push(id); });
   if (q.type === 'reroll') { const bad = q.to[0] < 0 || q.to[0] > 5 || q.to[1] < shown.base || terrain(shown, ...q.to) === '#'; if (q.to[0] >= 0 && q.to[0] <= 5) cells.push({ r: q.to[0], x: q.to[1], tone: bad ? 'bad' : 'aim' }); }

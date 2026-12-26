@@ -1,5 +1,5 @@
 /* Situations précises des règles, avec des dés imposés. */
-require('./engine.js');
+require('./engine.js'); require('./reach.js');
 const { Game } = globalThis.Convois, assert = require('assert');
 let done = 0;
 /** Partie à 2, manche 2, plateaux connus, véhicules posés à la main. */
@@ -30,7 +30,7 @@ const P = (g, i) => g.S.pieces[i], pos = (g, i) => [P(g, i).r, P(g, i).x, P(g, i
 // 0 L, 1 M, 2 P du joueur A ; 3 L, 4 M, 5 P du joueur B. Plateau 4B en colonnes 10 à 19.
 let g;
 // §21 : l'exemple complet. Moyen en C4, lourd adverse en C10 de la Ligne droite.
-g = sit({ pieces: [[1, 2, 13], [5, 2, 19]], dice: [4, 1, 2, 2], rolls: [['tir', 'MP']], dmg: [{ type: 'embardee', dir: 1 }] });
+g = sit({ pieces: [[1, 2, 13], [5, 2, 19]], dice: [4, 1, 2, 2], rolls: [['tir', 'P']], dmg: [{ type: 'embardee', dir: 1 }] });
 g.answer({ die: 0, piece: 1 }); assert.equal(g.request.type, 'order'); g.answer({ order: null });
 g.go(1, 1, 1, 1); assert.deepEqual(g.request.n, 2); g.answer({ yes: true }); g.go(0, 1);
 assert.deepEqual(pos(g, 1), [1, 18, true]); assert.deepEqual(g.request.targets, [5]); g.answer({ target: 5 });
@@ -105,6 +105,7 @@ g.answer({ die: 0, piece: 0 }); g.answer({ order: null }); g.go(1); assert.deepE
 
 /* ---------- module A : Routes infernales ---------- */
 const A = o => sit({ plates: ['1A', '7A', '4B'], mods: ['routes'], ...o }), far = [3, 5, 2];
+const way = (g, r, x) => globalThis.ConvoisReach.reach(g.view(), g.request, (v, r, x) => g.terrain(r, x)).find(c => c.r === r && c.x === x);
 const roll = (g, die = 0, piece = 0) => { g.answer({ die, piece }); if (g.request && g.request.type === 'order') g.answer({ order: null }); };
 // Tremplin de face : le saut est gratuit, on survole les rochers et on continue avec ses points
 g = A({ pieces: [[0, 1, 11], far], dice: [3, 5, 5, 5], rolls: [['cascade', 4]] });
@@ -112,9 +113,13 @@ roll(g); g.go(1); assert.deepEqual(pos(g, 0), [1, 16, true]); assert.equal(g.S.m
 // Saut trop court : on retombe sur un rocher
 g = A({ pieces: [[0, 1, 11], [1, 5, 11], far], dice: [3, 5, 5, 5], rolls: [['cascade', 2]] });
 roll(g); g.go(1); assert.equal(P(g, 0).alive, false); g.end0();
-// Tremplin de travers : un dégât, le véhicule reste sur la case et s'arrête
-g = A({ pieces: [[0, 0, 12], far], dice: [3, 5, 5, 5], dmg: [{ type: 'bosse' }] });
-roll(g); g.go(1); assert.deepEqual(pos(g, 0), [1, 12, true]); assert.equal(P(g, 0).dmg.length, 1); g.end0();
+// Tremplin de travers : éliminé, et l'écran l'annonce
+g = A({ pieces: [[0, 0, 12], [1, 5, 11], far], dice: [3, 5, 5, 5] });
+roll(g); assert.equal(way(g, 1, 12).tone, 'bad'); g.go(1); assert.equal(P(g, 0).alive, false); g.end0();
+// Trajet vers une case : on contourne la boue et les dangers cachés quand c'est possible
+g = A({ pieces: [[0, 2, 11], far], plates: ['1A', '4B', '7A'], dice: [4, 5, 5, 5], tokens: { '2,12': 'mine', '1,12': 'boue' } });
+g.S.tokens['1,12'].up = true; roll(g);
+assert(!way(g, 2, 14).path.some(c => ['2,12', '1,12'].includes(c.r + ',' + c.x))); assert.equal(way(g, 2, 14).tone, 'go'); done++;
 // Retomber sur un véhicule : il prend un dégât ; s'il quitte la case, pas de collision
 g = A({ pieces: [[0, 1, 11], [3, 1, 16]], dice: [1, 5, 5, 5], rolls: [['cascade', 4]], dmg: [{ type: 'embardee', dir: 1 }] });
 roll(g); g.go(1); assert.deepEqual(pos(g, 0), [1, 16, true]); assert.deepEqual(pos(g, 3), [2, 17, true]);
