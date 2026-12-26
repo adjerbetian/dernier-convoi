@@ -3,8 +3,8 @@ require('./engine.js'); require('./reach.js');
 const { Game } = globalThis.Convois, assert = require('assert');
 let done = 0;
 /** Partie à 2, manche 2, plateaux connus, véhicules posés à la main. */
-function sit({ pieces, dice, rolls = [], plates = ['1A', '4B', '2A'], tokens = {}, dmg = [], road = 2, last = false, n = 2, round = 2, mods, fire = [], acid = [], chiefs = {}, cards = {} }) {
-  const g = new Game({ names: ['A', 'B', 'C', 'D'].slice(0, n), seed: 5, cards: true, quiet: true, mods }), S = g.S;
+function sit({ pieces, dice, rolls = [], plates = ['1A', '4B', '2A'], tokens = {}, dmg = [], road = 2, last = false, n = 2, round = 2, mods, fire = [], acid = [], chiefs = {}, cards = {}, kinds }) {
+  const g = new Game({ names: ['A', 'B', 'C', 'D'].slice(0, n), seed: 5, cards: true, quiet: true, mods, kinds }), S = g.S;
   S.plates = plates.map((face, i) => ({ face, base: i * 10 }));
   S.danger.out = []; S.tokens = {};
   for (const k in tokens) S.tokens[k] = { type: tokens[k], up: false };
@@ -251,5 +251,46 @@ g = C(20, { pieces: [[0, 2, 11, 2], far] }); assert(!g.card(P(g, 0), 20)); done+
   for (; h.request.type === 'pick' && h.request.secret; n++) { assert(!h.view().players.some(p => p.chief) || n >= 4); assert(!h.view().pieces.some(p => p.card)); h.answer({ pick: h.request.options.length - 1 }); }
   assert.equal(n, 4 + 12 + 8); assert.equal(new Set(h.S.players.map(p => p.chief)).size, 4); assert.equal(new Set(h.S.pieces.map(p => p.card.id)).size, 12); done++;
 }
+
+/* ---------- module D : la Meute ---------- */
+// Joueur A : motos 0 à 4 ; joueur B : S 5, M 6, L 7
+const D = o => sit({ mods: ['meute'], kinds: ['meute', 'convoi'], dice: [1, 5, 5, 5], ...o }), away = [5, 5, 2];
+const ride = (g, mate = 'Une seule', order = null) => { g.answer({ die: 0, piece: 0 }); if (g.request.type === 'pick') pickOn(g, mate); if (g.request && g.request.type === 'order') g.answer(order ? { order, die: g.request.orders[order].dice[0] } : { order: null }); };
+// Deux motos roulent de la valeur entière du dé, l'une après l'autre, bonus compris, et une seule tire
+g = D({ dice: [2, 5, 5, 5], pieces: [[0, 2, 11], [1, 3, 11], [6, 2, 14]], rolls: [['tir', 'P'], ['tir', 'M']], dmg: [{ type: 'bosse' }] });
+ride(g, 'Moto 2'); g.go(1, 1); g.answer({ yes: false }); assert.equal(g.request.piece, 1); g.go(1, 1); g.answer({ yes: false });
+assert.deepEqual(g.request.targets, [6]); g.answer({ target: 6 }); pickOn(g, 'Relancer'); assert.equal(P(g, 6).dmg.length, 1); g.end0();
+// Se faufiler, partager une case à deux, jamais à trois
+g = D({ dice: [2, 5, 5, 5], pieces: [[0, 2, 11], [1, 2, 12], away] }); ride(g); g.go(1, 1); g.answer({ yes: false }); assert.deepEqual(pos(g, 0), [2, 13, true]); g.end0();
+g = D({ pieces: [[0, 2, 11], [1, 2, 12], away] }); ride(g); g.go(1); g.answer({ yes: false }); assert.deepEqual(pos(g, 0), [2, 12, true]); g.end0();
+g = D({ dice: [2, 5, 5, 5], pieces: [[0, 2, 11], [1, 2, 13], [2, 2, 13], away] }); ride(g); assert.notEqual(way(g, 2, 13).tone, 'go'); g.go(1, 1); g.answer({ yes: false }); assert.deepEqual(pos(g, 0), [2, 12, true]); g.end0();
+// Esquive : réussie, le jeton reste caché ; ratée, il agit ; pas d'esquive sur la dernière case
+g = D({ dice: [2, 5, 5, 5], pieces: [[0, 2, 11], [1, 5, 12], away], tokens: { '2,12': 'mine' }, rolls: [['mouvement', 4]] }); ride(g); g.go(1); pickOn(g, 'Esquiver'); g.go(1); g.answer({ yes: false }); assert.equal(g.S.tokens['2,12'].up, false); g.end0();
+g = D({ dice: [2, 5, 5, 5], pieces: [[0, 2, 11], [1, 5, 12], away], tokens: { '2,12': 'mine' }, rolls: [['mouvement', 3]] }); ride(g); g.go(1); pickOn(g, 'Esquiver'); assert.equal(P(g, 0).alive, false); g.end0();
+g = D({ road: 0, pieces: [[0, 2, 11], [1, 5, 12], away], tokens: { '2,12': 'mine' } }); ride(g); g.go(1); assert.equal(P(g, 0).alive, false); g.end0();
+// Esquive en fin de course, puis bonus refusé : le jeton est révélé
+g = D({ pieces: [[0, 2, 11], [1, 5, 12], away], tokens: { '2,12': 'mine' }, rolls: [['mouvement', 6]] }); ride(g); g.go(1); pickOn(g, 'Esquiver'); g.answer({ yes: false }); assert.equal(P(g, 0).alive, false); g.end0();
+// Collision : la moto est toujours déplacée, seul le dé de direction roule, le véhicule peut relancer
+g = D({ pieces: [[0, 2, 11], [5, 2, 12]], rolls: [['direction', 3], ['direction', 5]] }); ride(g); g.go(1); assert.deepEqual([g.request.type, g.request.player], ['reroll', 1]); g.answer({ yes: true }); assert.deepEqual([pos(g, 0), pos(g, 5)], [[1, 12, true], [2, 12, true]]); g.end0();
+// Contre une épave : pas de relance
+g = D({ pieces: [[0, 2, 11], away], tokens: { '2,12': 'epave' }, road: 0, rolls: [['direction', 3]] }); ride(g); g.go(1); assert.deepEqual(pos(g, 0), [2, 11, true]); assert.equal(g.request.type, 'shoot'); done++;
+// Véhicule contre deux motos : une direction chacune ; poussée sur deux motos, elle va une case plus loin
+g = sit({ mods: ['meute'], kinds: ['convoi', 'meute'], dice: [1, 5, 5, 5], pieces: [[0, 2, 11], [3, 2, 12], [4, 2, 12], [5, 2, 13], [6, 2, 13]], rolls: [['direction', 0], ['direction', 1]] });
+start(g); g.go(1); g.answer({ yes: false }); g.answer({ yes: false }); assert.deepEqual([pos(g, 3), pos(g, 4)], [[2, 14, true], [3, 12, true]]); assert.deepEqual(g.request.targets.sort(), [4, 5, 6]); g.answer({ target: null }); g.end0();
+// Un tir réussi élimine la moto sans carte
+g = sit({ mods: ['meute'], kinds: ['convoi', 'meute'], dice: [1, 5, 5, 5], pieces: [[0, 2, 11], [3, 2, 13], [4, 5, 12]], rolls: [['tir', 'LM']] }); start(g); g.go(1); g.answer({ yes: false }); assert.deepEqual(g.request.odds, [2]); g.answer({ target: 3 }); assert.equal(P(g, 3).alive, false); assert.deepEqual(g.shown, []); g.end0();
+// Ralliement : deux cases, boue comprise, sans changer l'état joué
+g = D({ dice: [1, 6, 5, 5], pieces: [[0, 2, 11], [1, 2, 23], away] }); ride(g, 'Une seule', 'ralliement'); assert.equal(g.request.piece, 1); g.go(1, 1); assert.deepEqual(pos(g, 1), [2, 25, true]); assert.equal(P(g, 1).played, false); assert.equal(g.request.piece, 0); g.go(1); g.answer({ yes: false }); g.end0();
+// Turbo pour une seule des deux motos
+g = D({ dice: [1, 2, 5, 5], pieces: [[0, 2, 11], [1, 3, 11], away] }); ride(g, 'Moto 2', 'turbo'); pickOn(g, 'Moto 2'); assert.equal(g.S.mv.pts, 1); g.go(1); g.answer({ yes: false }); assert.equal(g.S.mv.pts, 3); done++;
+// Abordage : la moto est sacrifiée, le véhicule touché
+g = D({ dice: [1, 4, 5, 5], pieces: [[0, 2, 11], [1, 3, 14], [7, 3, 15]], dmg: [{ type: 'bosse' }] }); ride(g, 'Une seule', 'abordage'); assert.equal(P(g, 1).alive, false); assert.equal(P(g, 7).dmg.length, 1); g.go(1); g.answer({ yes: false }); g.end0();
+// Renfort : retour en colonne 1, prête à jouer au tour suivant
+g = D({ dice: [1, 6, 5, 5], pieces: [[0, 2, 11], away] }); ride(g, 'Une seule', 'renfort'); assert.equal(g.request.type, 'pick'); g.answer({ pick: 0 }); assert.equal(P(g, 1).x, 0); assert.equal(P(g, 1).played, false); g.go(1); g.answer({ yes: false }); g.end0();
+// Brûlure, et tremplin : deux dés de cascade, on choisit
+g = D({ mods: ['meute', 'routes'], plates: ['1A', '7A', '4B'], pieces: [[0, 1, 11], [1, 5, 11], away], fire: [0], rolls: [['brasier', 'brulure']] }); ride(g); assert.equal(P(g, 0).alive, false); g.end0();
+g = D({ mods: ['meute', 'routes'], plates: ['1A', '7A', '4B'], pieces: [[0, 1, 11], [1, 5, 11], away], rolls: [['cascade', 2], ['cascade', 4]] }); ride(g); g.go(1); pickOn(g, '4 cases'); assert.deepEqual(pos(g, 0), [1, 16, true]); g.end0();
+// Une seule moto encore là suffit à rester en jeu, et une moto qui passe la ligne gagne
+g = D({ dice: [1, 5, 5, 5], pieces: [[0, 2, 29], away], last: true }); ride(g); g.go(1); assert.equal(g.over.how, 'course'); g.end0();
 
 console.log(done + ' situations conformes aux règles');

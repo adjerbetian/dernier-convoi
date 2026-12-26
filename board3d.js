@@ -14,7 +14,7 @@ const SIDE = 122;   // largeur des cartes de joueur en portrait, comme --side-w 
 const THEME = {
   ink: 0x17121f, ground: 0xe9a558, dune: [0xf0b469, 0xd98a45, 0xc97538], joint: 0x8d7f8f,
   road: [0xb9a8b4, 0xb2a0ad, 0xc0afba], side: [0xf3c574, 0xefbd69, 0xf6cd82], mud: [0x7a4d33, 0x714530], rock: [0xb5562c, 0xc96a38, 0xa04a26],
-  players: [0xe8412e, 0x2b8fd0, 0xf7c21c, 0x8f55c0], wreck: 0x6d6470,
+  players: [0xe8412e, 0x2b8fd0, 0xf7c21c, 0x8f55c0, 0x2f9e4f, 0xe56aa8], wreck: 0x6d6470,
   metal: 0xa59fb0, dark: 0x37303f, tyre: 0x2a2432, glass: 0x9fe0e6, cream: 0xf6ead0, cactus: 0x3f9160,
   dust: [0xffecc4, 0xfbdca6, 0xf4cd90], smoke: [0x4a4350, 0x5d5563, 0x38323e], fire: [0xffe04a, 0xff9d1f, 0xf0432a, 0xfff3b0],
   weld: [0xa8f4ff, 0xffffff, 0x56d8ff, 0xffe04a], oil: [0x1c132a, 0x3b285c, 0x5d4591],
@@ -22,6 +22,8 @@ const THEME = {
   sign: 0xe3151b, pick: 0xffffff, go: 0x1fae3c, plus: 0xffffff, risk: 0xff7a00, aim: 0xffd21f, bad: 0xff2f1f, sun: 0xfff0d2, sky: 0xffd9a0, shade: 0x9a6a8a,
 };
 const W = Math.sqrt(3), H = 1.5, MID = 2.5 * H;
+/** Deux motos sur une case se rangent côte à côte : décalage de chacune. */
+const beside = (v, p) => { const two = p.size === 'B' ? v.pieces.filter(q => q.size === 'B' && !q.waiting && q.r === p.r && q.x === p.x) : []; return two.length > 1 ? [[0.12, -0.3], [-0.12, 0.3], [0, 0]][two.indexOf(p)] || [0, 0] : [0, 0]; };
 const px = (r, x) => (x + (r & 1) / 2 + 0.5) * W, pz = r => r * H;
 const hash = (a, b = 0, c = 0) => { const s = Math.sin(a * 127.1 + b * 311.7 + c * 74.7) * 43758.5453; return s - Math.floor(s); };
 const calm = matchMedia('(prefers-reduced-motion: reduce)');
@@ -63,6 +65,17 @@ class Kit {
 }
 const X = [0, 0, -Math.PI / 2];   // cylindre couché dans le sens de la route
 const MODELS = {
+  /** Moto et son pilote. */
+  B(c) {
+    const k = new Kit(), { metal, dark, cream } = THEME;
+    k.wheel(0.19, 0.15, -0.4, 0).wheel(0.19, 0.1, 0.42, 0);
+    k.box(0.62, 0.14, 0.17, c, [0, 0.34, 0], { front: 0.7 }).box(0.24, 0.16, 0.2, metal, [-0.04, 0.22, 0]).box(0.26, 0.1, 0.14, dark, [-0.24, 0.45, 0]);
+    for (const s of [-1, 1]) k.rod(0.025, 0.42, metal, [0.35, 0.36, s * 0.07], [0, 0, 0.42]).rod(0.035, 0.46, metal, [-0.32, 0.26, s * 0.13], [0, 0, 1.45]);
+    k.rod(0.022, 0.42, dark, [0.24, 0.57, 0], [Math.PI / 2, 0, 0]);
+    k.box(0.22, 0.34, 0.3, c, [-0.12, 0.64, 0], { top: 0.85, rot: [0, 0, -0.3] }).box(0.05, 0.2, 0.2, cream, [-0.25, 0.64, 0], { rot: [0, 0, -0.3] }).ball(0.13, c, [0, 0.9, 0], 1).box(0.05, 0.06, 0.17, cream, [0.1, 0.9, 0]);
+    for (const s of [-1, 1]) k.rod(0.04, 0.34, c, [0.09, 0.66, s * 0.15], [0, 0, 1.15]).rod(0.045, 0.32, dark, [-0.02, 0.4, s * 0.13], [0, 0, 0.5]);
+    return k.box(0.1, 0.16, 0.03, metal, [0.52, 0.2, 0.1]).box(0.1, 0.16, 0.03, metal, [0.52, 0.2, -0.1]);
+  },
   L(c) {
     const k = new Kit(), { metal, dark, cream } = THEME;
     k.wheel(0.21, 0.2, -0.4, 0.37).wheel(0.21, 0.2, -0.4, -0.37).wheel(0.15, 0.13, 0.42, 0.33).wheel(0.15, 0.13, 0.42, -0.33);
@@ -147,7 +160,7 @@ const MAT = {
   vulture: new T.MeshBasicMaterial({ color: THEME.ink, side: T.DoubleSide }),
   tumble: toon({ color: 0x8d5b32, wireframe: false }),
 };
-const shapes = {}, SCALE = { L: 1.24, M: 1.2, P: 1.08, E: 1.15, drone: 1.15 };
+const shapes = {}, SCALE = { L: 1.24, M: 1.2, P: 1.08, E: 1.15, B: 1.1, drone: 1.15 };
 const shape = (kind, owner = 0) => shapes[kind + owner] || (shapes[kind + owner] = MODELS[kind](THEME.players[owner]).geometry());
 
 /* ---------- géométries partagées pour effets spéciaux ---------- */
@@ -655,11 +668,11 @@ class Board3D {
         if (c.label) { const s = tone === 'bad' ? label('✕', '#ff2f1f', '#fff') : tone === 'aim' ? label(String(c.label), '#ffd21f', '#17121f') : label(String(c.label), '#17121f', '#fff'); const occ = v.pieces.some(p => !p.waiting && p.r === c.r && p.x === c.x); s.position.set(x, occ ? 1.75 : y + 0.35, z); this.marks.add(s); }
         if (c.pick) this.picks.push({ pick: c.pick, x, y, z, aria: c.aria });
       }
-      for (const id of live) { const p = v.pieces.find(q => q.id === id); if (p && !p.waiting) this.picks.push({ pick: 'piece:' + id, x: px(p.r, p.x), y: 0.35, z: pz(p.r), aria: 'Véhicule' }); }
+      for (const id of live) { const p = v.pieces.find(q => q.id === id); if (p && !p.waiting) { const [ox, oz] = beside(v, p); this.picks.push({ pick: 'piece:' + id, x: px(p.r, p.x) + ox, y: 0.35, z: pz(p.r) + oz, aria: p.size === 'B' ? 'Moto ' + p.num : 'Véhicule' }); } }
     }
     const seen = new Set();
-    const put = (key, make, r, x) => {
-      seen.add(key); let it = this.items.get(key); const tx = px(r, x), tz = pz(r);
+    const put = (key, make, r, x, [ox, oz] = [0, 0]) => {
+      seen.add(key); let it = this.items.get(key); const tx = px(r, x) + ox, tz = pz(r) + oz;
       if (!it) {
         it = make(); it.g.position.set(tx, 0, tz); it.x = tx; it.z = tz; it.r = r; it.cx = x; it.yaw = 0; it.lift = 0;
         it.turboT = 0; it.driftT = 0; it.repairT = 0; it.oilT = 0; it.dizzyT = 0; it.droneDropT = it.drone ? 0.55 : 0; it.trackAcc = 0;
@@ -676,14 +689,15 @@ class Board3D {
     };
     for (const p of v.pieces) {
       if (p.waiting) continue;
-      const it = put('p' + p.id, () => { const g = model(p.size, p.owner); const pips = new T.Group(), halo = new T.Mesh(GEO.ring, HALO.focus); halo.position.y = 0.13; halo.renderOrder = 3; g.add(pips, halo); return { g, pips, halo, size: p.size }; }, p.r, p.x);
+      const it = put('p' + p.id, () => { const g = model(p.size, p.owner); const pips = new T.Group(), halo = new T.Mesh(GEO.ring, HALO.focus); halo.position.y = 0.13; halo.renderOrder = 3; g.add(pips, halo); return { g, pips, halo, size: p.size }; }, p.r, p.x, beside(v, p));
       it.owner = p.owner; it.out = p.dmg.length > 1; it.hurt = p.dmg.length; it.fire = !!p.fire; it.dead = p.owner >= 0 && !v.players[p.owner].alive;
       it.g.body.material = it.dead ? MAT.dead : it.out ? MAT.faded : MAT.paint; it.halo.visible = live.includes(p.id) || focus === p.id; it.halo.material = live.includes(p.id) ? HALO.live : HALO.focus;
-      const done = p.played && v.car !== p.id && !it.out && !it.dead;
+      const done = p.played && v.car !== p.id && v.mate !== p.id && !it.out && !it.dead;
       if (done) it.g.body.material = MAT.done;
       const mark = (p.die || '') + (done ? 'd' : '') + p.dmg.length + (p.fire ? 'f' : '') + (p.acid ? 'c' : '') + (p.shield ? 's' : '');
       if (it.mark !== mark) {
         it.mark = mark; it.n = p.dmg.length; it.pips.clear();
+        if (p.size === 'B') { const s = label(String(p.num), '#' + THEME.players[p.owner].toString(16).padStart(6, '0'), p.owner === 2 || p.owner === 5 ? '#17121f' : '#fff'); s.scale.multiplyScalar(0.62); s.position.set(-0.45, 1.15, 0); it.pips.add(s); }
         if (p.die) { const s = new T.Sprite(new T.SpriteMaterial({ map: dieTex(p.die, p.owner, done), depthTest: false, transparent: true })); s.scale.setScalar(0.46); s.renderOrder = 11; s.position.set(0.62, p.size === 'P' ? 1.3 : 0.95, 0); it.pips.add(s); }
         ['fire', 'acid', 'shield'].filter(k => p[k]).forEach((k, i, l) => { const s = new T.Sprite(new T.SpriteMaterial({ map: iconTex(k), depthTest: false, transparent: true })); s.scale.setScalar(0.5); s.renderOrder = 11; s.position.set(-0.1, (p.size === 'P' ? 1.75 : 1.35) + (it.n ? 0.5 : 0), (i - (l.length - 1) / 2) * 0.5); it.pips.add(s); });
         if (it.n) { const s = label('*'.repeat(it.n), '#ff4a2e', '#fff'); s.scale.multiplyScalar(0.72); s.position.set(-0.1, p.size === 'P' ? 1.75 : 1.35, 0); it.pips.add(s); } }
@@ -1258,6 +1272,7 @@ function portrait(gl, kind, owner) {
   const key = kind + owner;
   if (!shots[key]) {
     const s = new T.Scene(), m = model(kind, owner), c = new T.PerspectiveCamera(17.5, 1.5, 0.1, 30), l = new T.DirectionalLight(THEME.sun, 1.0); l.position.set(-2, 5, 4);
+    if (kind === 'B') { m.scale.multiplyScalar(1.45); m.position.y = -0.1; }
     s.add(m, l, new T.HemisphereLight(THEME.sky, THEME.shade, 0.95)); c.position.set(3.2, 2.9, 4.3); c.lookAt(0.05, 0.62, 0);
     const rt = new T.WebGLRenderTarget(240, 160, { samples: 4, encoding: T.sRGBEncoding }), old = gl.getClearAlpha(); gl.setClearAlpha(0); gl.setRenderTarget(rt); gl.clear(); gl.render(s, c);
     const b = new Uint8Array(240 * 160 * 4); gl.readRenderTargetPixels(rt, 0, 0, 240, 160, b); gl.setRenderTarget(null); gl.setClearAlpha(old); rt.dispose();

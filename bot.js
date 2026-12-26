@@ -60,7 +60,7 @@ function choose(g) {
         for (const d of [2, 3, 4]) {
           const [r, x] = step(p.r, p.x, d);
           if (!g.isFree(r, x)) continue;
-          const s = { L: 0, M: 2, P: 3 }[p.size] + p.dmg.length * 2 + (p.x - S.base) / 15;
+          const s = ({ M: 2, P: 3 }[p.size] || 0) + p.dmg.length * 2 + (p.x - S.base) / 15;
           if (!best || s > best.s) best = { s, r, x };
         }
       if (best && best.s > 2.5) {

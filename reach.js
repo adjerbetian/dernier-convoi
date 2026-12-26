@@ -10,7 +10,7 @@ const { step, ARC, COST } = root.Convois;
     end est faux si le véhicule doit encore avancer après cette case, path liste des étapes { r, x, pts } et 'bonus'. */
 function reach(v, q, terrain) {
   const me = v.pieces.find(p => p.id === q.piece), mv = v.mv, limit = v.base + 30, bonus = q.type === 'bonus', road = mv.bonusRoad || v.road;
-  const card = n => !!me.card && me.card.id === n && !me.card.used && me.dmg.length < 2, studs = card(4), tracks = card(3), high = card(5);
+  const card = n => !!me.card && me.card.id === n && !me.card.used && me.dmg.length < 2, studs = card(4), tracks = card(3) || !!mv.cases, moto = me.size === 'B', high = card(5);
   const best = new Map(), seen = new Map(), todo = [{ r: me.r, x: me.x, waiting: me.waiting, pts: bonus ? road : mv.pts, ghost: mv.ghost, back: q.type === 'move' && !!mv.back, road: mv.road && !me.dmg.some(t => t.type === 'pneu'), skid: mv.skid, used: bonus || !!mv.bonus, extra: bonus, risk: false, w: 0, path: bonus ? ['bonus'] : [] }];
   const rank = s => (s.dead ? 3 : s.risk ? 2 : s.extra ? 1 : 0);
   for (let s; (s = todo.shift());) {
@@ -29,15 +29,16 @@ function reach(v, q, terrain) {
       const flip = t === '>' && !s.waiting && r !== s.r;   // tremplin pris de travers : éliminé
       if (t === '>') { n.risk = true; stop = true; }   // de face, un saut : la suite dépend du dé
       if (token === 'huile' && !studs) { n.risk = true; stop = true; }
-      const hit = v.pieces.find(p => p !== me && !p.waiting && p.r === r && p.x === x);
+      const here = v.pieces.filter(p => p !== me && !p.waiting && p.r === r && p.x === x), hit = here.find(p => !moto || p.size !== 'B'), full = moto && !hit && here.length > 1;
       if (hit) {
-        if (n.skid && n.pts > 0) n.skid = false; else if (n.ghost === hit.id && n.pts > 0) n.ghost = null; else { n.risk = true; n.w += 10; stop = true; }
+        if (n.skid && n.pts > 0) n.skid = false; else if (here.some(p => p.id === n.ghost) && n.pts > 0) n.ghost = null; else { n.risk = true; n.w += 10; stop = true; }
       }
       const more = !n.pts && !stop && n.road && !n.used && !mv.wheel && road > 0;
       n.end = stop || !n.pts;
       n.dead = flip || n.end && !stop && !more && v.players.some(p => p.drone && p.drone.r === r && p.drone.x === x);
+      const rest = full && !n.pts ? { ...n, risk: true, w: n.w + 10 } : n;   // déjà deux motos : elle s'arrêterait avant
       const old = best.get(r + ',' + x), score = a => [rank(a), a.w, a.road ? 0 : 1, -a.pts];
-      if (!old || score(n).join() !== score(old).join() && score(n).reduce((c, k, i) => c || k - score(old)[i], 0) < 0) best.set(r + ',' + x, n);
+      if (!old || score(rest).join() !== score(old).join() && score(rest).reduce((c, k, i) => c || k - score(old)[i], 0) < 0) best.set(r + ',' + x, rest);
       if (stop || (!n.pts && !more)) continue;
       const next = more ? { ...n, pts: road, used: true, extra: true, path: [...n.path, 'bonus'] } : n;
       const key = [r, x, next.pts, next.road, next.skid, next.ghost, next.used, next.extra, next.risk].join();

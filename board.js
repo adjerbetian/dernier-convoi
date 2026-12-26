@@ -14,6 +14,7 @@ const CAR = {
   L: wheels(34, 20) + '<path class="body" d="M-15-7h20l11 4v6l-11 4h-20z"/><rect class="glass" x="-4" y="-5" width="8" height="10" rx="2"/>',
   M: wheels(42, 26) + '<rect class="body" x="-22" y="-11" width="43" height="22" rx="5"/><rect class="shade" x="-19" y="-8" width="17" height="16" rx="2"/><path class="glass" d="M3-8h6l3 3v10l-3 3h-6z"/>',
   P: wheels(50, 32) + '<rect class="body" x="-27" y="-14" width="36" height="28" rx="3"/><path class="shade" d="M-23-10h28v4h-28zM-23-2h28v4h-28zM-23 6h28v4h-28z"/><rect class="body" x="11" y="-12" width="16" height="24" rx="4"/><rect class="glass" x="18" y="-9" width="5" height="18" rx="2"/>',
+  B: '<rect class="wheel" x="-15" y="-3" width="10" height="6" rx="2"/><rect class="wheel" x="6" y="-2" width="10" height="4" rx="2"/><path class="body" d="M-9-4h12l6 4-6 4h-12z"/><circle class="glass" r="4"/>',
   E: '<path class="wreck" d="M-16-6l8-5 6 4 9-5 9 8-3 9-10 4-6-3-9 4-6-7z"/><path class="wreck2" d="M-8-3l7 3 6-4 4 5-7 5z"/>',
 };
 const DRONE = '<path class="arm" d="M-11-11L11 11M11-11L-11 11"/><circle class="rotor" cx="-11" cy="-11" r="6"/><circle class="rotor" cx="11" cy="-11" r="6"/><circle class="rotor" cx="-11" cy="11" r="6"/><circle class="rotor" cx="11" cy="11" r="6"/><circle class="core" r="7"/>';
@@ -74,17 +75,18 @@ class Board {
     }
     this.g('marks').innerHTML = cells.map(c => `<g class="mark ${c.tone || ''}${c.dim ? " dim" : ""}" ${c.pick ? `data-pick="${c.pick}" tabindex="0" role="button" aria-label="${c.aria || c.label || ''}"` : ''} transform="translate(${cx(c.r, c.x).toFixed(1)} ${cy(c.r)})"><polygon points="${INNER}"/></g>`).join('');
     // véhicules et drones
-    const seen = new Set(), put = (key, r, x, make, c) => {
+    const seen = new Set(), put = (key, r, x, make, c, dy = 0) => {
       seen.add(key);
       let g = this.pieces.get(key);
       if (!g) { g = document.createElementNS(NS, 'g'); g.innerHTML = make; this.g('cars').append(g); this.pieces.set(key, g); }
-      g.setAttribute('class', c); g.style.transform = `translate(${cx(r, x).toFixed(1)}px,${cy(r)}px)`;
+      g.setAttribute('class', c); g.style.transform = `translate(${cx(r, x).toFixed(1)}px,${cy(r) + dy}px)`;
       return g;
     };
     for (const p of v.pieces) {
       if (p.waiting) continue;
       const out = p.dmg.length > 1, dead = p.owner >= 0 && !v.players[p.owner].alive;
-      const g = put('p' + p.id, p.r, p.x, `<g class="spin">${CAR[p.size]}</g><g class="pips"></g>`, `car c${p.owner} ${out ? 'broken' : ''} ${dead ? 'dead' : ''} ${focus === p.id ? 'focus' : ''} ${live.includes(p.id) ? 'live' : ''}`);
+      const two = p.size === 'B' ? v.pieces.filter(q => q.size === 'B' && !q.waiting && q.r === p.r && q.x === p.x) : [];
+      const g = put('p' + p.id, p.r, p.x, `<g class="spin">${CAR[p.size]}</g><g class="pips"></g>`, `car c${p.owner} ${out ? 'broken' : ''} ${dead ? 'dead' : ''} ${focus === p.id ? 'focus' : ''} ${live.includes(p.id) ? 'live' : ''}`, two.length > 1 ? (two.indexOf(p) ? 12 : -12) : 0);
       g.lastChild.innerHTML = p.dmg.map((_, i) => `<circle cx="${-4 + i * 9}" cy="-20" r="4"/>`).join('');
       if (live.includes(p.id)) { g.dataset.pick = 'piece:' + p.id; g.setAttribute('tabindex', 0); g.setAttribute('role', 'button'); g.setAttribute('aria-label', 'Véhicule'); }
       else { delete g.dataset.pick; g.removeAttribute('tabindex'); g.removeAttribute('role'); }
