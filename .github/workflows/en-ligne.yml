@@ -33,7 +33,7 @@ jobs:
         if: always()
         with: { name: captures, path: captures, retention-days: 7, if-no-files-found: ignore }
 
-  # Attend deux réglages du dépôt, voir README.md : Pages → Source « GitHub Actions », et le secret FIREBASE_CLE.
+  # Attend deux réglages du dépôt, voir README.md : Pages → Source « GitHub Actions », et le secret FIREBASE_KEY.
   pret:
     needs: [regles, ecrans]
     if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
@@ -44,7 +44,7 @@ jobs:
       - id: voir
         env:
           GH_TOKEN: ${{ github.token }}
-          CLE: ${{ secrets.FIREBASE_CLE }}
+          CLE: ${{ secrets.FIREBASE_KEY }}
         run: |
           source=$(gh api "repos/$GITHUB_REPOSITORY/pages" --jq .build_type)
           if [ "$source" = workflow ] && [ -n "$CLE" ]; then echo ok=oui >> "$GITHUB_OUTPUT"
@@ -74,7 +74,7 @@ jobs:
         uses: actions/deploy-pages@v5
       - name: Convertir les parties et annoncer la version
         env:
-          CLE: ${{ secrets.FIREBASE_CLE }}
+          CLE: ${{ secrets.FIREBASE_KEY }}
         run: |
           export BASE=$(grep -oE "https://[^']+" config.js) VERSION=${GITHUB_SHA::10}
           node mise-en-ligne.js

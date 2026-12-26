@@ -18,6 +18,6 @@ Chaque arrivée sur `main` déclenche `.github/workflows/en-ligne.yml` : tests, 
 
 Deux réglages du dépôt, à faire une fois :
 1. Settings → Pages → Source : « GitHub Actions ».
-2. Settings → Secrets and variables → Actions : un secret `FIREBASE_CLE`, qui contient le fichier JSON de la clé de compte de service (console Firebase → Paramètres du projet → Comptes de service → Générer une nouvelle clé privée). Cette clé ne doit jamais être mise dans le dépôt.
+2. Settings → Secrets and variables → Actions : un secret `FIREBASE_KEY`, qui contient le fichier JSON de la clé de compte de service (console Firebase → Paramètres du projet → Comptes de service → Générer une nouvelle clé privée). Cette clé ne doit jamais être mise dans le dépôt.
 
 Tant qu'ils manquent, GitHub Pages publie `main` directement, sans conversion ni rechargement ; il faut alors augmenter `?v=…` à la main dans `index.html`.
