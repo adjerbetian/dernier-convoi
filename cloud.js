@@ -85,6 +85,12 @@ class Cloud {
     else if (+n === this.log.length && !this.take(data)) this.sure = this.log.length;
     else this.fetch();
   }
+  /** Choix faits ici en même temps que d'autres, et arrivés après les leurs : ils valent toujours, on les rejoue à la suite. */
+  mine(theirs) {
+    const from = this.log.findIndex((e, i) => e !== theirs[i]), who = e => (e === UNDO ? undefined : JSON.parse(e).by), others = theirs.slice(from).map(who);
+    const own = this.log.slice(from);
+    return own.every(e => who(e) !== undefined && !others.includes(who(e))) ? own.map(e => JSON.parse(e)) : [];
+  }
   /** Compare la partie de la base avec celle d'ici, et les met d'accord. La base a raison en cas de désaccord. */
   settle(data) {
     if (this.closed) return;
@@ -100,8 +106,11 @@ class Cloud {
     const agree = same && theirs.slice(0, k).every((e, i) => e === this.log[i]);
     try {
       if (!agree || theirs.length - this.log.length > FEW) {
-        if (this.room && same && !agree) this.hooks.hint('Un autre appareil a joué avant toi.');
+        const lost = same && !agree ? this.mine(theirs) : [], had = this.log.length;
         this.build({ cfg: start.cfg, bots: start.bots }, theirs);
+        this.posted = true; this.sure = theirs.length;
+        const kept = lost.filter(a => !this.room.answer(this.room.game.answers.length, a)).length;
+        if (same && !agree && had && !kept) this.hooks.hint('Un autre appareil a joué avant toi.');
       } else for (const e of theirs.slice(this.log.length)) if (this.take(e)) { this.build({ cfg: start.cfg, bots: start.bots }, theirs); break; }
     } catch { return this.hooks.missing('old'); }
     this.posted = true; this.sure = theirs.length; this.status(true); this.push();

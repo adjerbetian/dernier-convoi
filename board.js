@@ -47,12 +47,13 @@ class Board {
     this.svg = el.firstChild; this.g = c => el.querySelector('.' + c);
     const pick = e => { const t = e.target.closest('[data-pick]'); if (t) onPick(t.dataset.pick); };
     let timer = 0, held = false;
-    const show = t => !!this.onHold && this.onHold(t ? t.dataset.pick : '');
-    el.addEventListener('pointerdown', e => { held = false; clearTimeout(timer); const t = e.target.closest('[data-pick]'); timer = setTimeout(() => { held = show(t); }, 320); });
+    const at = t => { const c = t && t.closest('[data-cell]'); return c ? c.dataset.cell.split(',').map(Number) : null; };
+    const show = (t, hover) => !!this.onHold && this.onHold(t && t.dataset.pick || '', at(t), hover);
+    el.addEventListener('pointerdown', e => { held = false; clearTimeout(timer); const t = e.target; timer = setTimeout(() => { held = show(t.closest('[data-pick]') || t); }, 320); });
     for (const k of ['pointerup', 'pointercancel']) el.addEventListener(k, () => clearTimeout(timer));
-    el.addEventListener('pointerover', e => { if (e.pointerType === 'mouse') show(e.target.closest('[data-pick]')); });
+    el.addEventListener('pointerover', e => { if (e.pointerType === 'mouse') show(e.target.closest('[data-pick]'), true); });
     el.addEventListener('contextmenu', e => e.preventDefault());
-    el.addEventListener('click', e => { if (held) held = false; else pick(e); });
+    el.addEventListener('click', e => { if (held) held = false; else if (e.target.closest('[data-pick]')) pick(e); else if (this.onCell && at(e.target)) this.onCell(at(e.target)); });
     el.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { if (e.target.closest('[data-pick]')) e.preventDefault(); pick(e); } });
   }
   /** cells : [{r, x, label, tone, pick}], live : véhicules que l'on peut choisir, focus : véhicule mis en avant. */
@@ -69,20 +70,20 @@ class Board {
         s += `<text class="plate" x="${cx(0, pl.base) - W / 2 + 6}" y="20">${PLATES[pl.face][0]}</text>`;
         for (let r = 0; r < 6; r++) for (let i = 0; i < 10; i++) {
           const x = pl.base + i, t = terrain(v, r, x), k = v.tokens[r + ',' + x];
-          s += `<g transform="translate(${cx(r, x).toFixed(1)} ${cy(r)})"><polygon class="hex ${cls[t]}${i === 0 ? ' seam' : ''}" points="${HEX}"/>${DECO[t]}${k ? TOKEN[k] : ''}${i === 0 ? `<text class="coord" x="${-W / 2 + 5}" y="4">${ROWS[r]}</text>` : ''}</g>`;
+          s += `<g data-cell="${r},${x}" transform="translate(${cx(r, x).toFixed(1)} ${cy(r)})"><polygon class="hex ${cls[t]}${i === 0 ? ' seam' : ''}" points="${HEX}"/>${DECO[t]}${k ? TOKEN[k] : ''}${i === 0 ? `<text class="coord" x="${-W / 2 + 5}" y="4">${ROWS[r]}</text>` : ''}</g>`;
         }
       }
       if (v.last) for (let r = 0; r < 6; r++) for (let q = 0; q < 8; q++)
         s += `<rect class="${q % 2 ? 'fin1' : 'fin2'}" x="${cx(r, v.base + 30) - W / 2 + 2 + (q % 2) * 0}" y="${cy(r) - H / 2 + q * H / 8}" width="9" height="${H / 8}"/><rect class="${q % 2 ? 'fin2' : 'fin1'}" x="${cx(r, v.base + 30) - W / 2 + 11}" y="${cy(r) - H / 2 + q * H / 8}" width="9" height="${H / 8}"/>`;
       this.g('ground').innerHTML = s;
     }
-    this.g('marks').innerHTML = cells.map(c => `<g class="mark ${c.tone || ''}${c.dim ? " dim" : ""}" ${c.pick ? `data-pick="${c.pick}" tabindex="0" role="button" aria-label="${c.aria || c.label || ''}"` : ''} transform="translate(${cx(c.r, c.x).toFixed(1)} ${cy(c.r)})"><polygon points="${INNER}"/></g>`).join('');
+    this.g('marks').innerHTML = cells.map(c => `<g data-cell="${c.r},${c.x}" class="mark ${c.tone || ''}${c.dim ? " dim" : ""}" ${c.pick ? `data-pick="${c.pick}" tabindex="0" role="button" aria-label="${c.aria || c.label || ''}"` : ''} transform="translate(${cx(c.r, c.x).toFixed(1)} ${cy(c.r)})"><polygon points="${INNER}"/></g>`).join('');
     // véhicules et drones
     const seen = new Set(), put = (key, r, x, make, c, dy = 0) => {
       seen.add(key);
       let g = this.pieces.get(key);
       if (!g) { g = document.createElementNS(NS, 'g'); g.innerHTML = make; this.g('cars').append(g); this.pieces.set(key, g); }
-      g.setAttribute('class', c); g.style.transform = `translate(${cx(r, x).toFixed(1)}px,${cy(r) + dy}px)`;
+      g.setAttribute('class', c); g.dataset.cell = r + ',' + x; g.style.transform = `translate(${cx(r, x).toFixed(1)}px,${cy(r) + dy}px)`;
       return g;
     };
     for (const p of v.pieces) {

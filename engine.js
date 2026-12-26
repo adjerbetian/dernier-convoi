@@ -142,6 +142,9 @@ const WIN = Symbol('fin');
 /** Terrain que devient la case d'un jeton révélé. */
 const GROUND = { boue: '~', route: '=', nappe: '*', toxique: 'x', tremplin: '>' };
 
+/** Ce qui est demandé à ce joueur, seul ou en même temps que d'autres (also) ; rien s'il n'a rien à faire. */
+const forPlayer = (q, id) => (q.player === id ? q : (q.also || []).find(o => o.player === id));
+
 class Game {
   constructor(cfg, answers = []) {
     this.cfg = cfg;
@@ -170,14 +173,14 @@ class Game {
     if (!this.request) throw new Error('La partie est terminée');
     const why = this.refuse(this.request, a);
     if (why) throw new Error(why);
-    this.marks.push({ info: this.info, player: this.request.player });
+    this.marks.push({ info: this.info, player: a.by == null ? this.request.player : a.by });
     this.answers.push(a);
     this.advance(a);
   }
   refuse(q, a) {
     if (!a || typeof a !== 'object') return 'Réponse vide';
     if (q.type === 'roll') return a.roll === true ? '' : 'Il faut lancer les dés';
-    if (q.type === 'pick') return Number.isInteger(a.pick) && q.options[a.pick] ? '' : 'Choix impossible';
+    if (q.type === 'pick') { const own = a.by == null ? q : forPlayer(q, a.by); return own && Number.isInteger(a.pick) && own.options[a.pick] ? '' : 'Choix impossible'; }
     if (q.type === 'reveal') return a.reveal === true ? '' : 'Il faut retourner la carte';
     const S = this.S;
     if (q.type === 'assign') {
@@ -202,8 +205,10 @@ class Game {
   }
   canUndo() {
     const m = this.marks[this.marks.length - 1];
-    return !!m && m.info === this.info && !!this.request && m.player === this.request.player;
+    return !!m && m.info === this.info && !!this.request && (!!this.request.also || m.player === this.request.player);
   }
+  /** Joueur qui a donné la dernière réponse : lui seul peut l'annuler. */
+  last() { const m = this.marks[this.marks.length - 1]; return m ? m.player : null; }
   undone() { return new Game(this.cfg, this.answers.slice(0, -1)); }
 
   /** Ce que tout le monde peut voir : les jetons cachés restent cachés. */
@@ -317,6 +322,18 @@ class Game {
     const a = yield { type: 'pick', player, piece, ask, options, ...extra };
     return options[a.pick];
   }
+  /** Des choix secrets faits en même temps. ask(joueur) enchaîne les questions d'un joueur ; on repart quand tous ont fini.
+      La réponse dit qui a choisi (by) ; sans cela, c'est le premier qui n'a pas fini. */
+  *together(players, ask) {
+    const next = (o, x) => { const { done, value } = o.it.next(x); o.q = done ? null : { ...value, secret: true }; return o; };
+    const all = players.map(pl => next({ pl, it: ask(pl) }));
+    for (let left; (left = all.filter(o => o.q)).length;) {
+      this.S.active = left[0].pl.id;
+      const a = yield { ...left[0].q, also: left.slice(1).map(o => o.q) }, who = a.by == null ? left[0] : left.find(o => o.pl.id === a.by);
+      next(who, a);
+    }
+    this.info++;   // les choix sont révélés ou les cartes ont changé de main : on ne revient plus dessus
+  }
   *yes(player, piece, ask, yes, no) { return (yield* this.choose(player, piece, ask, [{ token: true, text: yes }, { token: false, text: no }])).token; }
   where(r, x) {
     const S = this.S, pl = S.plates[Math.floor((x - S.base) / 10)];
@@ -362,11 +379,11 @@ class Game {
   /** Chacun garde un chef sur deux, en secret, puis tous les révèlent. */
   *chiefs() {
     const S = this.S, pile = this.shuffle(Object.keys(CHIEFS)), kept = {}, crews = S.players.filter(p => p.kind === 'convoi');
-    for (const pl of crews) {
-      S.active = pl.id;
-      const two = pile.splice(0, 2).map(token => ({ token, text: CHIEFS[token].name + ', ' + CHIEFS[token].role, about: ['Atout : ' + CHIEFS[token].perk, CHIEFS[token].title + ' (' + CHIEFS[token].dice[CHIEFS[token].special].join(' ou ') + ') : ' + CHIEFS[token].about] }));
-      kept[pl.id] = (yield* this.choose(pl.id, null, pl.name + ', choisis ton chef.', two, { secret: true })).token;
-    }
+    const hands = new Map(crews.map(pl => [pl, pile.splice(0, 2)])), self = this;
+    yield* this.together(crews, function* (pl) {
+      const two = hands.get(pl).map(token => ({ token, text: CHIEFS[token].name + ', ' + CHIEFS[token].role, about: ['Atout : ' + CHIEFS[token].perk, CHIEFS[token].title + ' (' + CHIEFS[token].dice[CHIEFS[token].special].join(' ou ') + ') : ' + CHIEFS[token].about] }));
+      kept[pl.id] = (yield* self.choose(pl.id, null, pl.name + ', choisis ton chef.', two)).token;
+    });
     for (const pl of crews) { pl.chief = kept[pl.id]; this.say('order', 'Le chef ' + of(pl.name) + ' est ' + CHIEFS[pl.chief].name + ', ' + CHIEFS[pl.chief].role + '.'); }
   }
   /** Quatre cartes chacun : on en garde une, on passe le reste à gauche, trois fois. Puis une carte par véhicule. */
@@ -374,22 +391,22 @@ class Game {
     const S = this.S, pile = this.shuffle(Object.keys(CARDS).map(Number)), crews = S.players.filter(p => p.kind === 'convoi'), kept = crews.map(() => []), given = [];
     const see = token => ({ token, text: CARDS[token][0], about: [CARDS[token][1] + (CARDS[token][2] ? ' Une fois par ' + CARDS[token][2] + '.' : '')] });
     let hands = crews.map(() => pile.splice(0, 4));
+    const self = this, take = k => function* (pl) {
+      const i = crews.indexOf(pl);
+      const { token } = yield* self.choose(pl.id, null, pl.name + ', garde une amélioration (' + k + ' sur 3).' + (kept[i].length ? ' Déjà gardé : ' + kept[i].map(c => CARDS[c][0]).join(', ') + '.' : ''), hands[i].map(see));
+      kept[i].push(token); hands[i] = hands[i].filter(c => c !== token);
+    };
     for (let k = 1; k <= 3; k++) {
-      for (const [i, pl] of crews.entries()) {
-        S.active = pl.id;
-        const { token } = yield* this.choose(pl.id, null, pl.name + ', garde une amélioration (' + k + ' sur 3).' + (kept[i].length ? ' Déjà gardé : ' + kept[i].map(c => CARDS[c][0]).join(', ') + '.' : ''), hands[i].map(see), { secret: true });
-        kept[i].push(token); hands[i] = hands[i].filter(c => c !== token);
-      }
+      yield* this.together(crews, take(k));
       hands = hands.map((_, i) => hands[(i + crews.length - 1) % crews.length]);
     }
-    for (const [i, pl] of crews.entries()) {
-      S.active = pl.id;
-      const mine = S.pieces.filter(p => p.owner === pl.id), left = kept[i];
+    yield* this.together(crews, function* (pl) {
+      const mine = S.pieces.filter(p => p.owner === pl.id), left = kept[crews.indexOf(pl)];
       for (const p of mine) {
-        const token = left.length > 1 ? (yield* this.choose(pl.id, p.id, 'Quelle amélioration pour ton ' + KIND[p.size] + ' ?', left.map(see), { secret: true })).token : left[0];
+        const token = left.length > 1 ? (yield* self.choose(pl.id, p.id, 'Quelle amélioration pour ton ' + KIND[p.size] + ' ?', left.map(see))).token : left[0];
         given.push([p, token]); left.splice(left.indexOf(token), 1);
       }
-    }
+    });
     for (const [p, id] of given) p.card = { id, used: false };
     for (const pl of crews) this.say('order', 'Améliorations ' + of(pl.name) + ' : ' + S.pieces.filter(p => p.owner === pl.id).map(p => KIND[p.size] + ' ' + CARDS[p.card.id][0]).join(', ') + '.');
   }
@@ -1239,5 +1256,5 @@ class Game {
   }
 }
 
-root.Convois = { MODS, TEAMS, CREW, ROOM, gap, ordersOf, CHIEFS, CARDS, GROUND, COST, BLAZE_NAME, of, Game, DICE, PLATES, DIRS, ARC, ROWS, KIND, SIZE, step, DANGER_NAME, DAMAGE_NAME, ORDER_DICE };
+root.Convois = { forPlayer, MODS, TEAMS, CREW, ROOM, gap, ordersOf, CHIEFS, CARDS, GROUND, COST, BLAZE_NAME, of, Game, DICE, PLATES, DIRS, ARC, ROWS, KIND, SIZE, step, DANGER_NAME, DAMAGE_NAME, ORDER_DICE };
 })(typeof window === 'undefined' ? globalThis : window);

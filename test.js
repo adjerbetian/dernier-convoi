@@ -53,6 +53,7 @@ function any(g) {
   const q = g.request, S = g.S;
   if (q.type === 'roll') return { roll: true };
   if (q.type === 'reveal') return { reveal: true };
+  if (q.type === 'pick' && q.also) { const o = pick([q, ...q.also]); return { pick: R(o.options.length), by: o.player }; }   // choix en même temps, dans n'importe quel ordre
   if (q.type === 'pick') return { pick: R(q.options.length) };
   if (q.type === 'assign') return { die: pick(q.dice), piece: pick(q.pieces) };
   if (q.type === 'order') {
