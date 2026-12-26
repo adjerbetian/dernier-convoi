@@ -79,6 +79,12 @@ const TEXTS = {
     cascade: ['Dé de cascade', 'Un nombre de cases : 1, 2, 2, 3, 3 ou 4.'],
     brasier: ['Dé de brasier', 'Éteint (2 faces), Panique : 1 point de plus (2 faces), Fournaise : 2 points de plus, Brûlure : un dégât et le véhicule ne roule pas.'],
   },
+  brasier: {
+    eteint: ['Dé de brasier : Éteint', 'Le feu est éteint.'],
+    panique: ['Dé de brasier : Panique', '1 point de plus pour ce déplacement. Sans effet en roue libre.'],
+    fournaise: ['Dé de brasier : Fournaise', '2 points de plus pour ce déplacement. Sans effet en roue libre.'],
+    brulure: ['Dé de brasier : Brûlure', 'Le véhicule prend un dégât et ne roule pas.'],
+  },
   jeu: {
     manche: ['Manches et tours', 'Une manche compte trois tours par joueur. À chaque tour : un dé pour un véhicule, un ordre si tu veux (un par manche), le déplacement, puis un tir. Pas de tir à la première manche.'],
     go: ['Vert', 'Trajet sûr.'],

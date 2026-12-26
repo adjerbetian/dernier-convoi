@@ -1,7 +1,7 @@
 /* Les dés qui roulent : des cubes en CSS 3D, posés par-dessus la route. Chaque cube porte les six vraies faces de son dé. */
 (function (root) {
 'use strict';
-const { DICE, DIRS, KIND, BLAZE_NAME } = root.Convois;
+const { DICE, DIRS, KIND, BLAZE_NAME, BLAZE_SIGN } = root.Convois;
 const sizes = (v, sep) => [...v].map(k => KIND[k]).join(sep);   // S, M, L
 const PIPS = { 1: [4], 2: [0, 8], 3: [0, 4, 8], 4: [0, 2, 6, 8], 5: [0, 2, 4, 6, 8], 6: [0, 2, 3, 5, 6, 8] };
 const pips = n => PIPS[n].map(k => `<i style="grid-area:${Math.floor(k / 3) + 1}/${k % 3 + 1}"></i>`).join('');
@@ -13,10 +13,10 @@ const FACE = {
   // face vide : dé de tir des anciennes parties, encore visible dans leur journal
   tir: v => (v ? `<b class="s${v.length}">${sizes(v, ' ')}</b>` : '<svg class="none" viewBox="0 0 24 24" role="img" aria-label="ensemble vide : raté"><circle cx="12" cy="12" r="7"/><path d="M5 19 19 5"/></svg>'),
   collision: v => `<em>${v}</em>`,
-  brasier: v => `<em>${BLAZE_NAME[v].toLowerCase()}</em>`,
+  brasier: v => `<span class="bz">${v === 'eteint' ? '' : `<b class="${BLAZE_SIGN[v].length > 3 ? 's3' : 's2'}">${BLAZE_SIGN[v]}</b>`}<em>${BLAZE_NAME[v].toLowerCase()}</em></span>`,
   direction: v => `<b class="arrow" style="transform:rotate(${v * 60}deg)">➜</b>`,
 };
-const say = ([kind, v]) => (kind === 'direction' ? DIRS[v] : kind === 'brasier' ? BLAZE_NAME[v].toLowerCase() : kind === 'tir' ? (v ? sizes(v, ' ') : 'raté') : v);
+const say = ([kind, v]) => (kind === 'direction' ? DIRS[v] : kind === 'brasier' ? BLAZE_NAME[v].toLowerCase() + (v === 'eteint' ? '' : ', ' + BLAZE_SIGN[v]) : kind === 'tir' ? (v ? sizes(v, ' ') : 'raté') : v);
 const isJackpot = (kind, v) => (kind === 'tir' && v === 'LMP') || (kind === 'mouvement' && v === 6) || (kind === 'cascade' && v === 4) || (kind === 'route' && v === 3);
 const isCrit = kind => kind === 'tir' || kind === 'collision' || kind === 'cascade';
 

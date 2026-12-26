@@ -1,7 +1,7 @@
 /* L'écran : une vue joueur (téléphone), une vue plateau (télé), et les commandes du tour. */
 {
 'use strict';
-const { explain } = ConvoisAide, { forPlayer, ROOM, CREW, ROWS, DIRS, KIND, of, DAMAGE_NAME, MODS, TEAMS, CHIEFS, CARDS, ordersOf, ARC, step } = Convois, { Room, MS } = ConvoisRoom, { Cloud, OLDEST, follow: announced } = ConvoisCloud, { back: cardBack, flip } = ConvoisCards, { throwDice, flat, pips, say } = ConvoisDice, { reach } = ConvoisReach, { Board, Board3D, HomeDemo, CAR, terrain, portrait } = ConvoisBoard;
+const { explain } = ConvoisAide, { BLAZE_SIGN, forPlayer, ROOM, CREW, ROWS, DIRS, KIND, of, DAMAGE_NAME, MODS, TEAMS, CHIEFS, CARDS, ordersOf, ARC, step } = Convois, { Room, MS } = ConvoisRoom, { Cloud, OLDEST, follow: announced } = ConvoisCloud, { back: cardBack, flip } = ConvoisCards, { throwDice, flat, pips, say } = ConvoisDice, { reach } = ConvoisReach, { Board, Board3D, HomeDemo, CAR, terrain, portrait } = ConvoisBoard;
 const $ = id => document.getElementById(id);
 const esc = s => String(s).replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
 const ORDER = { frappe: 'Frappe', turbo: 'Turbo', derapage: 'Dérapage', reparation: 'Réparation', ralliement: 'Ralliement', abordage: 'Abordage', renfort: 'Renfort', roquette: 'Roquette', gaz: 'Plein gaz', largage: 'Largage', atelier: 'Atelier' };
@@ -326,6 +326,7 @@ function pieceTip(p) {
   p.dmg.forEach(t => { const [name, text] = explain('degat:' + t.type); all.push([name + (t.type === 'embardee' ? ' vers l’' + DIRS[t.dir] : ''), text]); });
   if (p.size !== 'T' && p.size !== 'E' && down(p)) add('etat:horsservice');
   if (p.fire) add('etat:feu');
+  if (heat(p)) add('brasier:' + p.blaze[0]);
   if (p.acid) add('etat:corrosion');
   if (p.shield) add('etat:bouclier');
   if (p.card) add('carte:' + p.card.id);
@@ -513,14 +514,16 @@ function news(q, e, me) {
 /** Vue plateau : ce qui est commun à tous, entre les joueurs. */
 function middle() {
   const v = shown, box = (name, dice) => `<div><h4>${name}</h4><div class="shared">${dice}</div></div>`, none = '<span class="die none" role="img" aria-label="pas encore lancé"></span>';
-  return `<div class="middle">${box('Dé de route', v.road ? flat(['route', v.road]) : none)}${box('Dernier choc ou tir', common ? common.map(flat).join('') : none)}</div>`;
+  return `<div class="middle">${box('Dé de route', v.road ? flat(['route', v.road]) : none)}${box('Dernier dé spécial', common ? common.map(flat).join('') : none)}</div>`;
 }
 /** Le véhicule a fini son tour pour cette manche. */
 const spent = x => !!x && x.played && shown.car !== x.id && shown.mate !== x.id && !down(x);
 /** Hors service : plus d'emplacement de dégât libre. */
 const down = x => x.dmg.length >= ROOM(x);
 /** Le dé affecté à ce véhicule. */
-const given = x => (x && x.die ? `<span class="face given" role="img" aria-label="Dé affecté : ${x.die}">${pips(x.die)}</span>` : '');
+const given = x => (x && x.die ? `<span class="face given" role="img" aria-label="Dé affecté : ${x.die}">${pips(x.die)}</span>` : '') + (x && heat(x) ? `<span class="heat" data-help="brasier:${x.blaze[0]}">${heat(x)}</span>` : '');
+/** Effet du dé de brasier lancé pour ce véhicule cette manche ; rien en roue libre, où les points de plus ne comptent pas. */
+const heat = x => (x.blaze && (x.blaze[1] || !/panique|fournaise/.test(x.blaze[0])) ? BLAZE_SIGN[x.blaze[0]] : '');
 const ills = x => (x.shield ? ', protégé' : '') + (x.fire ? ', en feu' : '') + (x.acid ? ', corrodé' : '');
 /** Chef et améliorations d'un joueur, avec leurs effets. */
 let kitOpen = store.get('fiche') !== false;
@@ -637,7 +640,8 @@ function panel(q, me, any, veil, done) {
   }).join('');
   const old = document.activeElement && document.activeElement.dataset ? document.activeElement.dataset.act : null;
   const endPod = !q && v.over ? podiumHtml(v) : '';
-  $('panel').innerHTML = `<div class="ask">${esc(ask)}</div>${legend ? `<div class="legend">${legend}</div>` : ''}${act ? `<div class="line">${act}</div>` : ''}${endPod}
+  const hot = v.mv && byId(v.mv.id), fired = hot && hot.owner === me && hot.blaze ? `<div class="fired">${flat(['brasier', hot.blaze[0]])}<span>${hot.blaze[1] ? hot.blaze[1] + (hot.blaze[1] > 1 ? ' points de plus, déjà comptés.' : ' point de plus, déjà compté.') : { eteint: 'Le feu est éteint.', brulure: 'Un dégât, et il ne roule pas.' }[hot.blaze[0]] || 'Sans effet en roue libre.'}</span></div>` : '';
+  $('panel').innerHTML = `<div class="ask">${esc(ask)}</div>${fired}${legend ? `<div class="legend">${legend}</div>` : ''}${act ? `<div class="line">${act}</div>` : ''}${endPod}
   <div class="line" aria-label="Dés">${pl.dice.map((d, i) => d.used ? `<span class="spent" data-help="${ORDER[d.used] ? 'ordre:' + d.used : 'de:mouvement'}"><span class="face" role="img" aria-label="Dé ${d.v}">${pips(d.v)}</span>${ORDER[d.used] || KIND[d.used] || d.used}</span>` : `<button class="face ${sel.die === i ? 'on' : ''}" data-act="die:${i}" data-help="de:mouvement" aria-label="Dé ${d.v}" ${dice.includes(i) ? '' : 'disabled'}>${pips(d.v)}</button>`).join('')}</div>
   <div class="cards ${({ meute: 'five', camion: 'rig' })[pl.kind] || ''}">${cards}</div>${kit(pl)}`;
   if (old) { const b = $('panel').querySelector(`[data-act="${CSS.escape(old)}"]`); if (b) b.focus({ preventScroll: true }); }

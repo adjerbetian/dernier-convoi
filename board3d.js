@@ -6,7 +6,7 @@
 'use strict';
 if (!root.THREE) return;
 root.THREE.ColorManagement.legacyMode = false;   // couleurs fidèles à THEME
-const T = root.THREE, { ROOM, PLATES, ARC, step } = root.Convois, { terrain } = root.ConvoisBoard;
+const T = root.THREE, { BLAZE_SIGN, BLAZE_NAME, ROOM, PLATES, ARC, step } = root.Convois, { terrain } = root.ConvoisBoard;
 
 const SIDE = 122;   // largeur des cartes de joueur en portrait, comme --side-w dans style.css
 
@@ -388,7 +388,7 @@ function scorchMat() {
 function label(text, bg, fg) {
   const key = text + bg + fg;
   if (!labels[key]) {
-    const c = document.createElement('canvas'), n = text.length > 2 || text === '**' ? 200 : 128; c.width = n; c.height = 128;
+    const c = document.createElement('canvas'), n = text.length > 4 ? 290 : text.length > 2 || text === '**' ? 200 : 128; c.width = n; c.height = 128;
     const g = c.getContext('2d'); g.lineWidth = 9; g.strokeStyle = '#17121f'; g.fillStyle = bg;
     g.beginPath(); g.arc(64, 64, 54, Math.PI / 2, Math.PI * 1.5); g.arc(n - 64, 64, 54, -Math.PI / 2, Math.PI / 2); g.closePath(); g.fill(); g.stroke();
     g.fillStyle = fg;
@@ -1028,11 +1028,12 @@ class Board3D {
       it.g.body.material = it.dead ? MAT.dead : it.out ? MAT.faded : MAT.paint; it.halo.visible = live.includes(p.id) || focus === p.id; it.halo.material = live.includes(p.id) ? HALO.live : HALO.focus;
       const done = p.played && v.car !== p.id && v.mate !== p.id && !it.out && !it.dead;
       if (done) it.g.body.material = MAT.done;
-      const mark = (p.die || '') + (done ? 'd' : '') + p.dmg.length + (p.fire ? 'f' : '') + (p.acid ? 'c' : '') + (p.shield ? 's' : '');
+      const mark = (p.die || '') + (done ? 'd' : '') + p.dmg.length + (p.fire ? 'f' : '') + (p.acid ? 'c' : '') + (p.shield ? 's' : '') + (p.blaze || '');
       if (it.mark !== mark) {
         it.mark = mark; it.n = p.dmg.length; it.pips.clear();
         if (p.size === 'B') { const s = label(String(p.num), '#' + THEME.players[p.owner].toString(16).padStart(6, '0'), p.owner === 2 || p.owner === 5 ? '#17121f' : '#fff'); s.scale.multiplyScalar(0.62); s.position.set(-0.45, 1.15, 0); it.pips.add(s); }
         if (p.die) { const s = new T.Sprite(new T.SpriteMaterial({ map: dieTex(p.die, p.owner, done), depthTest: false, transparent: true })); s.scale.setScalar(0.46); s.renderOrder = 11; s.position.set(0.62, p.size === 'T' ? 1.55 : tall(p) ? 1.3 : 0.95, 0); it.pips.add(s); }
+        if (p.blaze && (p.blaze[1] || !/panique|fournaise/.test(p.blaze[0]))) { const s = label(BLAZE_SIGN[p.blaze[0]], '#ff6a14', '#17121f'); s.scale.multiplyScalar(0.8); s.position.set(0.62, p.size === 'T' ? 2.05 : tall(p) ? 1.8 : 1.45, 0); it.pips.add(s); }
         ['fire', 'acid', 'shield'].filter(k => p[k] && !(k === 'fire' && it.g.hoodFire)).forEach((k, i, l) => { const s = new T.Sprite(new T.SpriteMaterial({ map: iconTex(k), depthTest: false, transparent: true })); s.scale.setScalar(0.5); s.renderOrder = 11; s.position.set(-0.1, (tall(p) ? 1.75 : 1.35) + (it.n ? 0.5 : 0), (i - (l.length - 1) / 2) * 0.5); it.pips.add(s); });
         if (it.n) { const s = label('*'.repeat(it.n), '#ff4a2e', '#fff'); s.scale.multiplyScalar(0.72); s.position.set(-0.1, tall(p) ? 1.75 : 1.35, 0); it.pips.add(s); } }
     }
@@ -1072,6 +1073,10 @@ class Board3D {
         this.popComic('ZING!', b.x, 1.5, b.z, '#fff4dc', '#17121f', 1.2, 0.9);
       }
       return;
+    }
+    if (e.kind === 'dice' && it && e.dice && e.dice[0][0] === 'brasier') {
+      const f = e.dice[0][1], sign = f === 'eteint' ? '' : ' ' + BLAZE_SIGN[f];
+      this.popComic(BLAZE_NAME[f].toUpperCase() + sign, it.x, 2.1, it.z, f === 'eteint' ? '#fff4dc' : '#ff6a14', '#17121f', 1.75, 1.6);
     }
     if (e.kind === 'order') {
       const txt = e.text || '';

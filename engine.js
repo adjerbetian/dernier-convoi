@@ -35,6 +35,8 @@ const DAMAGE_A = { incendie: 4, fuite: 2, pneu: 2 };
 const FIRES = 16, ACIDS = 12;
 const DANGER_NAME = { mine: 'Mine', huile: 'Huile', epave: 'Épave', boue: 'Boue', route: 'Route dégagée', nappe: 'Nappe en feu', toxique: 'Flaque toxique', tremplin: 'Tremplin', citerne: 'Citerne', caisse: 'Caisse de pièces' };
 const DAMAGE_NAME = { bosse: 'Bosse', embardee: 'Embardée', eclats: 'Éclats', sonne: 'Sonné', explosion: 'Explosion', incendie: 'Incendie', fuite: 'Fuite corrosive', pneu: 'Pneu crevé' };
+/** Effet de chaque face du dé de brasier, en très court. */
+const BLAZE_SIGN = { eteint: 'éteint', panique: '+1', fournaise: '+2', brulure: '1 dégât' };
 const BLAZE_NAME = { eteint: 'Éteint', panique: 'Panique', fournaise: 'Fournaise', brulure: 'Brûlure' };
 /** Extensions qu'on peut choisir à la création : cfg.mods en est la liste. */
 const MODS = {
@@ -437,7 +439,7 @@ class Game {
         S.round++;
         for (const p of S.players) { p.order = null; p.used = {}; }
         for (const p of S.pieces) {
-          p.die = 0; p.played = false; p.wheels = 0;
+          p.die = 0; p.played = false; p.wheels = 0; p.blaze = null;
           if (p.card) p.card.used = false;
           if (p.shield && p.shield < S.round - 1) p.shield = 0;
         }
@@ -855,10 +857,12 @@ class Game {
   }
   /** Dé de brasier d'un véhicule en feu, avant de rouler. Renvoie les points gagnés, ou null si le véhicule ne roule pas. */
   *blaze(v) {
+    v.blaze = null;   // dernier dé de brasier, affiché sur le véhicule avec son dé : [face, points gagnés]
     if (!v.fire) return { pts: 0 };
     const [f] = yield* this.toss(v.owner, ['brasier'], this.Name(v) + ' est en feu : lance le dé de brasier.', { piece: v.id });
     const pts = { panique: 1, fournaise: 2 }[f] || 0, wheel = !!this.S.mv;
     if (f === 'eteint') v.fire = false;
+    v.blaze = [f, wheel ? 0 : pts];
     this.say('dice', { eteint: 'Éteint : ' + this.name(v) + ' ne brûle plus.', brulure: 'Brûlure : ' + this.name(v) + ' subit un dégât et ne roule pas.' }[f] || BLAZE_NAME[f] + ' : ' + (wheel ? 'sans effet en roue libre.' : pts + (pts > 1 ? ' points de plus.' : ' point de plus.')), { piece: v.id, dice: [['brasier', f]] });
     if (f === 'brulure') { yield* this.damage(v); return null; }
     return { pts };
@@ -1256,5 +1260,5 @@ class Game {
   }
 }
 
-root.Convois = { forPlayer, MODS, TEAMS, CREW, ROOM, gap, ordersOf, CHIEFS, CARDS, GROUND, COST, BLAZE_NAME, of, Game, DICE, PLATES, DIRS, ARC, ROWS, KIND, SIZE, step, DANGER_NAME, DAMAGE_NAME, ORDER_DICE };
+root.Convois = { forPlayer, MODS, TEAMS, CREW, ROOM, gap, ordersOf, CHIEFS, CARDS, GROUND, COST, BLAZE_NAME, BLAZE_SIGN, of, Game, DICE, PLATES, DIRS, ARC, ROWS, KIND, SIZE, step, DANGER_NAME, DAMAGE_NAME, ORDER_DICE };
 })(typeof window === 'undefined' ? globalThis : window);
