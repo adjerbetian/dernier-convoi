@@ -1,0 +1,310 @@
+/* L'écran : une vue joueur (téléphone), une vue plateau (télé), et les commandes du tour. */
+{
+'use strict';
+const { ROWS, DIRS, KIND, DAMAGE_NAME, ARC, step } = Convois, { Room, MS } = ConvoisRoom, { Mesh } = ConvoisMesh, { Board, Board3D, CAR, terrain, portrait } = ConvoisBoard;
+const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
+const ORDER = { frappe: 'Frappe', turbo: 'Turbo', derapage: 'Dérapage', reparation: 'Réparation' };
+const ODDS = { L: 1, E: 1, M: 3, P: 4 };
+const store = {
+  get(k) { try { return JSON.parse(localStorage.getItem('convois.' + k)); } catch { return null; } },
+  set(k, v) { try { v == null ? localStorage.removeItem('convois.' + k) : localStorage.setItem('convois.' + k, JSON.stringify(v)); } catch { /* mémoire locale indisponible */ } },
+};
+let link = null;     // partie suivie : { answer(n, a), undo(n), close(), code }
+let msg = null;      // dernier état affiché en entier
+let shown = null;    // vue affichée (peut être en cours d'animation)
+let queue = [], busy = false, sel = {}, note = null, viewMode = 'auto', centered = null, epoch = 0, urls = null, born = null;
+
+/* ---------- accueil ---------- */
+const seats = store.get('seats') || [['Rouge', 0], ['Bleu', 1], ['Jaune', 2], ['Violet', 2]].map(([name, kind]) => ({ name, kind }));
+if (seats[3] && seats[3].name === 'Vert') seats[3].name = 'Violet';
+$('seats').innerHTML = seats.map((s, i) => `<div class="seat c${i}"><i></i><input id="name${i}" aria-label="Nom du joueur ${i + 1}" maxlength="14" value="${esc(s.name)}"><select id="kind${i}" aria-label="Type du joueur ${i + 1}"><option value="0">Joueur</option><option value="1">Ordinateur</option>${i > 1 ? '<option value="2">Personne</option>' : ''}</select></div>`).join('');
+seats.forEach((s, i) => { $('kind' + i).value = s.kind; });
+function table() {
+  const all = seats.map((_, i) => ({ name: $('name' + i).value.trim() || 'Joueur ' + (i + 1), kind: +$('kind' + i).value }));
+  store.set('seats', all);
+  const on = all.filter(s => s.kind < 2);
+  return { names: on.map(s => s.name), bots: on.map(s => s.kind === 1), start: $('start').value };
+}
+$('setup').onsubmit = e => {
+  e.preventDefault();
+  const t = table();
+  local({ cfg: { names: t.names, seed: crypto.getRandomValues(new Uint32Array(1))[0], start: t.start }, bots: t.bots });
+};
+$('resume').onclick = () => { try { local(store.get('save')); } catch { store.set('save', null); home('Cette partie ne peut plus être reprise.'); } };
+// Une page Claude interdit les liaisons directes entre appareils : là, on joue sur un seul.
+const direct = !window.claude && !!window.Peer && !!window.RTCPeerConnection;
+$('play-net').onclick = async () => {
+  if (!urls) {
+    const t = table(), pickLetter = () => 'ABCDEFGHJKMNPQRSTUVWXYZ'[crypto.getRandomValues(new Uint32Array(1))[0] % 23];
+    born = { saved: { cfg: { names: t.names, seed: crypto.getRandomValues(new Uint32Array(1))[0], start: t.start }, bots: t.bots } };
+    location.hash = Array.from({ length: 6 }, pickLetter).join('');
+    return $('invite').click();
+  }
+  try {
+    const r = await post('/api/new', table());
+    if (r.error) return home(r.error);
+    location.hash = r.code; $('invite').click();
+  } catch { home('Le serveur ne répond pas.'); }
+};
+$('join').onsubmit = e => { e.preventDefault(); const c = $('code').value.trim().toUpperCase(); if (/^[A-Z]{4,6}$/.test(c)) location.hash = c; else home('Le code compte quatre à six lettres.'); };
+const post = (u, b) => fetch(u, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(b) }).then(r => r.json());
+
+function home(error = '') {
+  if (link) link.close();
+  link = null; epoch++; if (lock) { lock.release().catch(() => {}); lock = null; }
+  $('home').hidden = false; $('game').hidden = true; $('home-error').textContent = error;
+  $('resume').hidden = !store.get('save');
+}
+function open(l) {
+  if (link) link.close();
+  link = l; epoch++; msg = shown = note = centered = null; queue = []; busy = false; sel = {};
+  viewMode = store.get('view') || 'auto';
+  $('home').hidden = true; $('game').hidden = false; $('peers').textContent = ''; awake(); $('invite').hidden = !l.code; $('log').innerHTML = '';
+}
+
+/* ---------- partie sur cet appareil, ou sur le serveur ---------- */
+function local(saved) {
+  const room = new Room(saved, r => store.set('save', r.game.over ? null : r.save()));
+  open({ answer: (n, a) => room.answer(n, a), undo: n => room.undo(n), close: () => room.close(), room });
+  store.set('save', room.save());
+  room.join(receive);
+}
+function remote(code) {
+  const es = new EventSource('/api/' + code + '/events');
+  let first = true;
+  const tell = (act, b) => post('/api/' + code + '/' + act, b).then(r => { if (r.error) hint(r.error); }).catch(() => hint('Connexion perdue, nouvel essai…'));
+  open({ code, answer: (n, a) => tell('answer', { n, a }), undo: n => tell('undo', { n }), close: () => es.close() });
+  es.onmessage = e => { first = false; receive(JSON.parse(e.data)); };
+  es.onerror = () => { if (es.readyState === 2 && first) { location.hash = ''; home('Partie ' + code + ' introuvable.'); } else hint('Connexion perdue, nouvel essai…'); };
+}
+/** Sans serveur de jeu : un appareil mène, les autres suivent et peuvent prendre le relais (mesh.js). */
+function together(code) {
+  const kept = store.get('mesh'), start = born || (kept && kept.code === code ? kept : null), fresh = !!born;
+  born = null;
+  open({ code, answer: (n, a) => tell(mesh.answer(n, a)), undo: n => tell(mesh.undo(n)), close: () => mesh.close() });
+  const tell = why => { if (why) hint(why); };
+  hint('Recherche de la partie ' + code + '…');
+  const mesh = new Mesh(code, {
+    receive, hint, keep: s => store.set('mesh', s),
+    status: s => { $('peers').textContent = s.role === 'search' ? 'Recherche des appareils…' : s.count + (s.count > 1 ? ' appareils reliés' : ' appareil relié') + (s.role === 'master' ? ', celui-ci mène' : ''); },
+    missing: () => hint('Partie ' + code + ' introuvable pour l’instant. Vérifie qu’un appareil l’a ouverte et que tu as Internet.'),
+    old: () => hint('Cet appareil n’a pas la même version du jeu que les autres. Recharge la page.'),
+  }, start, fresh);
+  link.mesh = mesh; mesh.setTV(viewMode === 'plateau');
+}
+function route() {
+  const c = location.hash.slice(1).toUpperCase();
+  if (/^[A-Z]{4,6}$/.test(c) && (urls || direct)) { if (!link || link.code !== c) (urls ? remote : together)(c); } else if (!link || link.code) home();
+}
+addEventListener('hashchange', route);
+/** Garde l'écran allumé pendant une partie, quand l'appareil le permet. */
+let lock = null;
+async function awake() { try { if (link && !document.hidden && (!lock || lock.released)) lock = await navigator.wakeLock.request('screen'); } catch { /* refusé ou absent : l'écran suivra ses réglages */ } }
+document.addEventListener('visibilitychange', awake);
+const hint = t => { $('news').textContent = t; };
+
+/* ---------- lecture des événements ---------- */
+function receive(m) { queue.push(m); if (!busy) run(); }
+async function run() {
+  busy = true;
+  const mine = epoch;
+  while (queue.length) {
+    const m = queue.shift();
+    sel = {};
+    for (const e of m.events) {
+      if (mine !== epoch) return;
+      if (e.text) { const li = document.createElement('li'); li.textContent = e.text; $('log').prepend(li); note = e; }
+      shown = e.view; paint(null, e); board.burst(e);
+      await new Promise(r => setTimeout(r, MS[e.kind] / (queue.length > 3 ? 4 : 1)));
+    }
+    if (mine !== epoch) return;
+    msg = m; shown = m.view;
+  }
+  busy = false;
+  if (msg.request && msg.request.type === 'assign' && msg.request.pieces.length === 1) sel.piece = msg.request.pieces[0];
+  paint(msg.request);
+}
+
+/* ---------- vues ---------- */
+const act = () => (busy ? null : msg && msg.request);
+function seat() {   // joueur affiché, ou null pour la vue plateau
+  if (viewMode === 'plateau') return null;
+  if (viewMode !== 'auto' && shown.players[+viewMode]) return +viewMode;
+  const q = msg && msg.request, bots = msg ? msg.bots : [];
+  if (!busy && q && !bots[q.player]) { seat.last = q.player; return q.player; }
+  if (seat.last != null && shown.players[seat.last] && !bots[seat.last]) return seat.last;
+  const human = bots.indexOf(false);
+  return human >= 0 ? human : shown.active;
+}
+$('viewpick').onchange = e => { viewMode = e.target.value; store.set('view', viewMode); centered = null; if (link && link.mesh) link.mesh.setTV(viewMode === 'plateau'); e.target.blur(); if (shown) paint(act(), busy ? note : null); };
+
+let board;
+try { if (!Board3D) throw 0; board = new Board3D($('board'), pick); $('game').classList.add('three-on'); } catch { board = new Board($('board'), pick); }   // sans WebGL : vue du dessus
+const picture = (size, owner) => board.gl ? `<img alt="" src="${portrait(board.gl, size, owner)}">` : `<svg viewBox="-32 -20 64 40" class="c${owner}" aria-hidden="true">${CAR[size]}</svg>`;
+const PIPS = { 1: [4], 2: [0, 8], 3: [0, 4, 8], 4: [0, 2, 6, 8], 5: [0, 2, 4, 6, 8], 6: [0, 2, 3, 5, 6, 8] };
+const pips = n => PIPS[n].map(k => `<i style="grid-area:${Math.floor(k / 3) + 1}/${k % 3 + 1}"></i>`).join('');
+const cap = s => s[0].toUpperCase() + s.slice(1);
+const nameOf = p => p.size === 'E' ? 'épave' : KIND[p.size] + ' de ' + shown.players[p.owner].name;
+const spot = (r, x) => ROWS[r] + (x % 10 + 1);
+const byId = id => shown.pieces.find(p => p.id === id);
+function dieFace([kind, v]) {
+  if (kind === 'direction') return `<span class="die" aria-label="${DIRS[v]}"><b style="transform:rotate(${v * 60}deg)">➜</b></span>`;
+  if (kind === 'tir') return `<span class="die">${v ? [...v].join(' ') : 'vide'}</span>`;
+  return `<span class="die">${v}</span>`;
+}
+
+function paint(q, e) {
+  const v = shown, me = seat(), tv = me === null;
+  document.body.classList.toggle('tv', tv);
+  const opts = [['auto', 'Tour en cours'], ...v.players.map(p => [String(p.id), 'Vue de ' + p.name]), ['plateau', 'Plateau (télé)']];
+  const html = opts.map(([a, b]) => `<option value="${a}">${esc(b)}</option>`).join('');
+  if ($('viewpick').dataset.h !== html) { $('viewpick').innerHTML = html; $('viewpick').dataset.h = html; }
+  $('viewpick').value = opts.some(o => o[0] === viewMode) ? viewMode : 'auto';
+  $('round').textContent = 'Manche ' + v.round + ', tour ' + Math.min(v.turn, 3) + ' sur 3, dé de route ' + v.road;
+  const can = q && q.player === me && !msg.bots[me];
+  const marks = can ? choices(q) : { cells: [], live: [] };
+  if (!can && q && q.type === 'move' && !msg.bots[q.player]) marks.cells = q.options.map(o => ({ r: o.r, x: o.x, tone: o.terrain === '#' ? 'bad' : '' }));
+  const focus = v.mv ? v.mv.id : q && q.piece != null ? q.piece : sel.piece;
+  board.draw(v, { ...marks, focus });
+  news(q, e, me);
+  $('panel').hidden = tv; $('panel').className = tv ? '' : 'c' + me;
+  if (!tv) panel(can ? q : null, me, q);
+  $('crews').innerHTML = v.players.filter(p => tv || p.id !== me).map(p => crew(p, q)).join('');
+  if (tv) centered = null; else follow(q, e, me);
+}
+function news(q, e, me) {
+  const n = $('news'), who = e ? shown.active : q ? q.player : shown.over ? shown.over.winner : shown.active;
+  n.className = 'c' + who;
+  if (e || !q) { const s = e && !e.text ? note : e || note; n.innerHTML = (s && s.dice ? s.dice.map(dieFace).join('') : '') + '<span>' + esc(shown.over && !e ? shown.over.text : s ? s.text : '') + '</span>'; return; }
+  const wait = { assign: 'choisit un dé et un véhicule', order: 'peut donner un ordre', move: 'se déplace', bonus: 'peut prendre le bonus de route', shoot: 'peut tirer', reroll: 'peut exiger une relance' }[q.type];
+  n.textContent = shown.players[q.player].name + ' ' + wait + '.';
+}
+function crew(p, q) {
+  const ps = shown.pieces.filter(x => x.owner === p.id), all = ['L', 'M', 'P'].map(k => [k, ps.find(y => y.size === k)]);
+  const state = x => !x ? 'éliminé' : x.waiting ? 'au départ' : x.dmg.length > 1 ? 'hors service' : spot(x.r, x.x) + (x.dmg.length ? ', 1 dégât' : '');
+  return `<div class="crew c${p.id} ${q && q.player === p.id ? 'now' : ''} ${p.alive ? '' : 'out'}"><h3>${esc(p.name)}${p.alive ? '' : ', éliminé'}</h3>
+  <div class="trio">${all.map(([k, x]) => `<span class="${x ? '' : 'no'}">${picture(k, p.id)}${state(x)}</span>`).join('')}</div>
+  <div class="list">${all.map(([k, x]) => cap(KIND[k]) + ' : ' + state(x)).join('<br>')}</div>
+  <div class="mini">${p.dice.map(d => `<span class="face ${d.used ? 'u' : ''}" role="img" aria-label="${d.v}">${pips(d.v)}</span>`).join('')}</div></div>`;
+}
+function follow(q, e, me) {
+  const mine = shown.pieces.filter(p => p.owner === me && !p.waiting), ids = mine.map(p => p.id);
+  let x = null;
+  if (e) { if (ids.includes(e.piece)) x = byId(e.piece).x; else if (viewMode === 'auto' && e.cell) x = e.cell[1]; }
+  else if (q && q.player === me) {
+    if (q.type === 'reroll') x = q.to[1];
+    else if (q.piece != null && byId(q.piece)) x = byId(q.piece).waiting ? shown.base + 1 : byId(q.piece).x;
+    else if (q.from) x = q.from[1];
+    else if (sel.piece != null && byId(sel.piece)) x = byId(sel.piece).waiting ? shown.base + 1 : byId(sel.piece).x;
+  }
+  if (x == null && centered == null) x = mine.length ? Math.max(...mine.map(p => p.x)) : shown.base + 1;
+  const key = x == null ? centered : x + '/' + shown.base;
+  if (x != null && key !== centered) { board.center(x + 0.7, centered != null && centered.split('/')[1] == shown.base); centered = key; }
+}
+
+/* ---------- choix du joueur ---------- */
+function choices(q) {
+  const cells = [], live = [];
+  if (q.type === 'assign') live.push(...q.pieces);
+  if (q.type === 'move') q.options.forEach((o, i) => cells.push({ r: o.r, x: o.x, pick: 'opt:' + i, tone: o.terrain === '#' ? 'bad' : '', label: o.terrain === '#' ? '✕' : o.cost || '', aria: moveName(q, o) }));
+  if (q.type === 'shoot') q.targets.forEach(id => { const p = byId(id); cells.push({ r: p.r, x: p.x, pick: 'target:' + id, tone: 'aim', label: ODDS[p.size] + '/6', aria: 'Tirer sur ' + nameOf(p) }); live.push(id); });
+  if (q.type === 'reroll') { const bad = q.to[0] < 0 || q.to[0] > 5 || q.to[1] < shown.base || terrain(shown, ...q.to) === '#'; if (q.to[0] >= 0 && q.to[0] <= 5) cells.push({ r: q.to[0], x: q.to[1], tone: bad ? 'bad' : 'aim' }); }
+  if (q.type === 'order' && sel.order === 'frappe' && sel.die != null)
+    for (let x = shown.base; x < shown.base + 30; x++) for (let r = 0; r < 6; r++) {
+      const t = terrain(shown, r, x);
+      if (t !== '#' && !shown.tokens[r + ',' + x] && !shown.pieces.some(p => !p.waiting && p.r === r && p.x === x) && !shown.players.some(p => p.drone && p.drone.r === r && p.drone.x === x)) {
+        const near = ARC.some(d => { const [a, b] = step(r, x, d); return shown.pieces.some(p => !p.waiting && p.owner !== q.player && p.owner >= 0 && p.r === a && p.x === b); });
+        cells.push({ r, x, pick: 'drone:' + r + ',' + x, tone: near ? 'aim' : 'free', aria: 'Poser le drone en ' + spot(r, x) });
+      }
+    }
+  return { cells, live };
+}
+function moveName(q, o) {
+  const p = byId(q.piece), what = { '=': 'route', '.': 'bas-côté', '~': 'boue', '#': 'rocher, élimination' }[o.terrain] || (shown.last ? 'arrivée !' : 'plateau suivant');
+  return (p.waiting ? 'Ligne ' + ROWS[o.r] : o.r === p.r ? 'Avant' : o.r < p.r ? 'Avant-gauche' : 'Avant-droite') + ' : ' + what;
+}
+function panel(q, me, any) {
+  const pl = shown.players[me], v = shown, kind = q && q.type;
+  let ask = '', act = '', dice = [];
+  if (kind === 'assign') { dice = q.dice; ask = q.wheel ? 'Roue libre : choisis un dé à dépenser et un véhicule qui avance d’une case.' : 'Choisis un dé et le véhicule qui le reçoit.'; }
+  if (kind === 'order') {
+    const o = sel.order && q.orders[sel.order];
+    ask = !o ? 'Veux-tu donner un ordre avant de rouler ?' : sel.die == null ? ORDER[sel.order] + ' : choisis le dé à dépenser.' : sel.order === 'frappe' ? 'Touche la case où poser ton drone. En jaune, il aura un adversaire en ligne de mire.' : 'Touche le dégât à retirer.';
+    if (o && sel.die == null) dice = o.dice;
+    act = Object.keys(ORDER).map(k => `<button data-act="order:${k}" class="${sel.order === k ? 'on' : ''}" ${q.orders[k] ? '' : 'disabled'}>${ORDER[k]} <small>${{ frappe: '1 à 6', turbo: '1 à 3', derapage: '3 à 5', reparation: '6' }[k]}</small></button>`).join('') + '<button class="go" data-act="none">Rouler sans ordre</button>';
+  }
+  if (kind === 'move') {
+    const mv = v.mv;
+    ask = mv.wheel ? 'Avance d’une case.' : 'Avance : il reste ' + mv.pts + (mv.pts > 1 ? ' points.' : ' point.');
+    act = q.options.map((o, i) => `<button data-act="opt:${i}">${moveName(q, o)}</button>`).join('');
+  }
+  if (kind === 'bonus') { ask = 'Trajet entièrement sur la route : prendre le bonus de ' + q.n + (q.n > 1 ? ' cases ?' : ' case ?'); act = '<button class="go" data-act="yes">Prendre le bonus</button><button data-act="no">S’arrêter là</button>'; }
+  if (kind === 'shoot') { ask = q.piece == null ? 'Ton drone peut tirer.' : 'Tu peux tirer.'; act = q.targets.map(id => { const p = byId(id); return `<button class="${p.owner === me ? '' : 'go'}" data-act="target:${id}">Tirer sur ${p.size === 'E' ? 'l’épave' : 'le ' + esc(nameOf(p))} (${ODDS[p.size]} sur 6)</button>`; }).join('') + '<button data-act="none">Ne pas tirer</button>'; }
+  if (kind === 'reroll') { const p = byId(q.pushed); ask = cap(p.size === 'E' ? 'l’épave' : 'le ' + nameOf(p)) + ' va être poussé vers l’' + DIRS[q.dir] + '. Tu as le plus gros véhicule : exiger une relance ?'; act = '<button class="go" data-act="yes">Relancer</button><button data-act="no">Garder ce résultat</button>'; }
+  if (!q) {
+    if (v.over) { ask = v.over.text; act = '<button class="go" data-act="again">Nouvelle partie</button>'; }
+    else if (any && !msg.bots[any.player] && any.player !== me) { ask = 'C’est à ' + v.players[any.player].name + ' de décider.'; act = `<button data-act="see:${any.player}">Passer à la vue de ${esc(v.players[any.player].name)}</button>`; }
+    else ask = pl.name;
+  }
+  if (q && msg.undo) act += '<button data-act="undo">Annuler</button>';
+  const cards = 'LMP'.split('').map((s, i) => {
+    const p = v.pieces.find(x => x.owner === me && x.size === s), can = kind === 'assign' && p && q.pieces.includes(p.id);
+    const fix = kind === 'order' && sel.order === 'reparation' && sel.die != null && p;
+    const tag = can ? 'button' : 'div';
+    return `<${tag} class="card c${me} ${p ? '' : 'gone'} ${p && sel.piece === p.id ? 'on' : ''}" ${can ? `data-act="piece:${p.id}"` : ''}>${picture(s, me)}<b>${cap(KIND[s])}</b>
+    <span>${!p ? 'Éliminé' : p.dmg.length > 1 ? 'Hors service' : (p.waiting ? 'Au départ' : 'En ' + spot(p.r, p.x)) + (p.die ? ', dé ' + p.die : '')}</span>
+    ${p ? p.dmg.map((t, j) => fix ? `<button class="dmg" data-act="fix:${p.id},${j}">Retirer ${DAMAGE_NAME[t.type]}</button>` : `<span class="dmg">${DAMAGE_NAME[t.type]}</span>`).join('') : ''}</${tag}>`;
+  }).join('');
+  const old = document.activeElement && document.activeElement.dataset ? document.activeElement.dataset.act : null;
+  $('panel').innerHTML = `<div class="ask">${esc(ask)}</div>${act ? `<div class="line">${act}</div>` : ''}
+  <div class="line" aria-label="Dés">${pl.dice.map((d, i) => d.used ? `<span class="spent"><span class="face" role="img" aria-label="Dé ${d.v}">${pips(d.v)}</span>${ORDER[d.used] || KIND[d.used] || d.used}</span>` : `<button class="face ${sel.die === i ? 'on' : ''}" data-act="die:${i}" aria-label="Dé ${d.v}" ${dice.includes(i) ? '' : 'disabled'}>${pips(d.v)}</button>`).join('')}</div>
+  <div class="cards">${cards}</div>`;
+  if (old) { const b = $('panel').querySelector(`[data-act="${CSS.escape(old)}"]`); if (b) b.focus({ preventScroll: true }); }
+}
+$('panel').onclick = e => { const b = e.target.closest('[data-act]'); if (b && !b.disabled) pick(b.dataset.act); };
+
+function pick(what) {
+  const [k, arg] = what.split(':');
+  if (k === 'again') { location.hash = ''; store.set('save', null); return home(); }
+  if (k === 'see') { if (viewMode !== 'auto') { viewMode = arg; store.set('view', arg); centered = null; } return paint(act()); }
+  const q = act();
+  if (!q || msg.bots[q.player] || q.player !== seat()) return;
+  const n = msg.n, send = a => link.answer(n, a);
+  if (k === 'undo') return link.undo(n);
+  if (k === 'die') sel.die = +arg;
+  if (q.type === 'assign') {
+    if (k === 'piece') sel.piece = +arg;
+    if (sel.die != null && sel.piece != null) return send({ die: sel.die, piece: sel.piece });
+  } else if (q.type === 'order') {
+    if (k === 'none') return send({ order: null });
+    if (k === 'order') { const o = q.orders[arg]; sel = sel.order === arg ? {} : { order: arg, die: o.dice.length === 1 ? o.dice[0] : null }; }
+    if (sel.die != null && (sel.order === 'turbo' || sel.order === 'derapage')) return send({ order: sel.order, die: sel.die });
+    if (k === 'drone') { const [r, x] = arg.split(',').map(Number); return send({ order: 'frappe', die: sel.die, r, x }); }
+    if (k === 'fix') { const [piece, token] = arg.split(',').map(Number); return send({ order: 'reparation', die: sel.die, piece, token }); }
+  } else if (q.type === 'move') { if (k === 'opt') return send({ option: +arg }); }
+  else if (q.type === 'shoot') { if (k === 'none') return send({ target: null }); if (k === 'target' || k === 'piece') return send({ target: +arg }); }
+  else if (k === 'yes' || k === 'no') return send({ yes: k === 'yes' });
+  paint(q);
+}
+
+/* ---------- barre du haut ---------- */
+$('quit').onclick = () => { if (location.hash) location.hash = ''; else home(); };
+$('help-btn').onclick = () => $('help-box').showModal();
+$('invite').onclick = () => {
+  const code = location.hash.slice(1).toUpperCase(), base = /^(localhost|127\.)/.test(location.hostname) && urls && urls[0] ? urls[0] + '/' : location.origin + location.pathname, url = base + '#' + code;
+  $('big-code').textContent = code; $('join-url').textContent = url;
+  const qr = qrcode(0, 'M'); qr.addData(url); qr.make(); $('qr').innerHTML = qr.createSvgTag({ cellSize: 4, margin: 16, scalable: true });
+  if (!$('invite-box').open) $('invite-box').showModal();
+};
+addEventListener('resize', () => { centered = null; if (shown) paint(act(), busy ? note : null); });
+
+/* ---------- démarrage ---------- */
+(async () => {
+  try { const i = await (await fetch('/api/info')).json(); if (i.app !== 'convois') throw 0; urls = i.urls; $('play-net').hidden = $('join').hidden = false; $('play-net').classList.remove('alt'); }
+  catch { $('play-net').hidden = $('join').hidden = !direct; if (direct) $('play-net').classList.remove('alt'); }
+  const boot = d => { if (d && d.save) { try { return local(d.save); } catch { /* sauvegarde d'une autre version */ } } route(); };
+  const hot = window.claude && window.claude.hot;
+  if (hot) { if (hot.snapshot) hot.snapshot(() => (link && link.room ? { save: link.room.save() } : {})); hot.ready ? hot.ready(boot) : boot(hot.data); } else boot();
+})();
+}

@@ -1,0 +1,54 @@
+require('./engine.js'); require('./bot.js');
+const { Game, step, PLATES } = globalThis.Convois, assert = require('assert');
+// plateaux bien formés
+for (const k in PLATES) { assert.equal(PLATES[k].length, 7); PLATES[k].slice(1).forEach(l => assert.equal(l.length, 10, k)); }
+// géométrie : aller-retour
+for (let r = 0; r < 6; r++) for (let d = 0; d < 6; d++) assert.deepEqual(step(...step(r, 5, d), (d + 3) % 6), [r, 5]);
+// exemple §21
+assert.deepEqual(step(2, 7, 5), [1, 7]); // C8 -> B8
+assert.deepEqual([5, 0, 1].map(d => step(1, 8, d)), [[0, 9], [1, 9], [2, 9]]); // B9 -> A10 B10 C10
+assert.deepEqual(step(2, 9, 1), [3, 9]); // C10 -> D10
+
+function check(g) {
+  const S = g.S, seen = {};
+  for (const p of S.pieces) if (p.alive && !p.waiting) {
+    const k = p.r + ',' + p.x;
+    const over = S.mv && [p.id, seen[k]?.id].includes(S.mv.id);
+    if (seen[k] && g.request?.type !== 'reroll') assert(over && S.mv.pts > 0, 'deux pièces en ' + k);
+    seen[k] = p;
+    assert(p.x >= S.base && p.x < g.end() + (g.over ? 1 : 0), 'hors route'); assert(p.r >= 0 && p.r < 6);
+    if (p.x < g.end()) assert(g.terrain(p.r, p.x) !== '#');
+    assert(p.dmg.length <= 2);
+  }
+  assert.equal(S.damage.pile.length + S.damage.out.length + S.pieces.reduce((a, p) => a + p.dmg.length, 0), 24);
+  assert.equal(S.danger.pile.length + S.danger.out.length + Object.keys(S.tokens).length, 28);
+  assert.equal(S.deck.length, 2); assert(S.pieces.filter(p => p.alive && p.size === 'E').length <= 5);
+}
+let z = 7; const R = n => (z = (z * 1103515245 + 12345) & 0x7fffffff, (z >> 8) % n), pick = a => a[R(a.length)];
+function any(g) {
+  const q = g.request, S = g.S;
+  if (q.type === 'assign') return { die: pick(q.dice), piece: pick(q.pieces) };
+  if (q.type === 'order') {
+    const o = pick([null, ...Object.keys(q.orders)]); if (!o) return { order: null };
+    const a = { order: o, die: pick(q.orders[o].dice) };
+    if (o === 'frappe') do { a.r = R(6); a.x = S.base + R(30); } while (!g.isFree(a.r, a.x));
+    if (o === 'reparation') { a.piece = pick(q.orders[o].pieces); a.token = R(S.pieces[a.piece].dmg.length); }
+    return a;
+  }
+  if (q.type === 'move') { const ok = q.options.map((o, i) => i).filter(i => q.options[i].terrain !== '#'); return { option: ok.length && R(9) ? pick(ok) : R(q.options.length) }; }
+  if (q.type === 'shoot') return { target: pick([null, ...q.targets]) };
+  return { yes: !R(2) };
+}
+for (const [name, ai] of [['hasard', any], ['ordinateur', globalThis.ConvoisBot.choose]]) for (const n of [2, 3, 4]) {
+  if (process.argv[3] && process.argv[3] !== name + n) continue; // node test.js 1000 hasard2
+  const st = { course: 0, survie: 0 }; let rounds = 0, ans = 0, types = {};
+  const N = +process.argv[2] || 2000;
+  for (let s = 0; s < N; s++) {
+    const g = new Game({ names: ['a', 'b', 'c', 'd'].slice(0, n), seed: s * 7919 + n, quiet: true });
+    let i = 0;
+    while (g.request) { types[g.request.type] = (types[g.request.type] || 0) + 1; g.answer(ai(g)); check(g); if (++i > 5000) throw Error('sans fin ' + s); }
+    st[g.over.how]++; rounds += g.S.round; ans += i;
+    if (s % 100 === 0) { const h = new Game(g.cfg, g.answers); assert.deepEqual(h.over, g.over); assert.deepEqual(h.S, g.S); }
+  }
+  console.log(name, n, st, 'manches', (rounds / N).toFixed(1), 'décisions', (ans / N).toFixed(0), JSON.stringify(types));
+}
