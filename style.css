@@ -229,8 +229,33 @@ svg.none{display:block;width:min(100%,64px);height:min(100%,64px);margin:auto;fi
 @keyframes cardDizzy{0%,100%{transform:none}25%{transform:rotate(-8deg)}60%{transform:rotate(7deg)}85%{transform:rotate(-3deg)}}
 
 /* petits téléphones : tout l'en-tête sur une ligne */
-@media(max-width:430px){header{gap:5px;padding-inline:8px}header button{padding-inline:8px}#full{padding-inline:6px!important}#viewpick{padding-inline:8px 0}}
+@media(max-width:430px){header{gap:5px;padding-inline:8px}header button{padding-inline:8px}#full,#cam-btn{padding-inline:6px!important}#viewpick{padding-inline:8px 0}}
 
 /* trajet montré quand on garde le doigt sur une case */
 .trail{fill:none;stroke:#fff;stroke-width:5;stroke-linejoin:round;stroke-linecap:round;pointer-events:none}.trail.out{stroke:#17121f;stroke-width:11}
 #board{-webkit-touch-callout:none;user-select:none;-webkit-user-select:none}
+
+/* ---------- Pack 2 : Accueil 3D (#1), Trame BD & ombres (#7), Tempête (#8), Photo-Finish (#10) ---------- */
+#home-bg{position:fixed;inset:0;z-index:0;pointer-events:none;overflow:hidden}
+#home-bg canvas{display:block;width:100%;height:100%}
+#home-bg::after{content:"";position:absolute;inset:0;background:linear-gradient(180deg,rgba(23,18,31,.42) 0%,rgba(23,18,31,.16) 45%,rgba(23,18,31,.58) 100%)}
+#home{position:relative;z-index:1}
+#home h1{text-shadow:4px 4px 0 var(--ink);letter-spacing:.02em}
+#home>p:not(:empty){background:rgba(23,18,31,.68);padding:8px 12px;border-radius:10px;border:2px solid var(--ink);box-shadow:3px 3px 0 var(--ink)}
+/* Finition Bande dessinée : trame halftone + ombres portées encrées à 45° (#7) */
+#news,.crew h3,.fx-stamp,#home .go,.podium-title{background-image:radial-gradient(circle,rgba(23,18,31,.12) 1.25px,transparent 1.35px);background-size:9px 9px}
+button:not(.back):not(.cardpick),.card,.face,.die{box-shadow:3px 3px 0 var(--ink)}
+button:not(.back):not(.cardpick):active:not(:disabled){transform:translate(2px,2px);box-shadow:1px 1px 0 var(--ink)}
+.crew{box-shadow:4px 4px 0 var(--ink)}
+.crew.now{box-shadow:0 0 0 4px #fff,6px 6px 0 var(--ink)}
+#home form{box-shadow:6px 6px 0 var(--ink)}
+#cam-btn{white-space:nowrap;padding:4px 9px}
+/* Voile tempête de sable sur le dernier plateau (#8) */
+#board{position:relative}
+body.storm #board::after{content:"";position:absolute;inset:0;pointer-events:none;box-shadow:inset 0 0 70px 18px rgba(201,94,58,.48);z-index:3}
+/* Photo-Finish BD (#10) */
+.photo-finish{display:grid;gap:8px;padding:10px;background:var(--paper);border:4px solid var(--ink);border-radius:12px;box-shadow:6px 6px 0 var(--ink);position:relative;overflow:hidden}
+.pf-cap{background:var(--c,#ffd21f);color:var(--t,var(--ink));border:var(--bd);border-radius:8px;padding:5px 10px;font:400 clamp(15px,2vw,22px)/1.1 var(--title);text-transform:uppercase;letter-spacing:.03em;box-shadow:3px 3px 0 var(--ink);background-image:radial-gradient(circle,rgba(23,18,31,.12) 1.25px,transparent 1.35px);background-size:9px 9px}
+.pf-img{display:block;width:100%;max-height:220px;object-fit:cover;border:var(--bd);border-radius:8px;background:var(--sand)}
+.tv-podium .pf-img{max-height:260px}
+.pf-bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between}
