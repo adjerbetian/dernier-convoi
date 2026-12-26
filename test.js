@@ -66,12 +66,18 @@ function any(g) {
   if (q.type === 'shoot') return { target: pick([null, ...q.targets]) };
   return { yes: !R(2) };
 }
-for (const [name, ai] of [['hasard', any], ['ordinateur', globalThis.ConvoisBot.choose]]) for (const n of [2, 3, 4, 5]) {
+/** Une partie sur trois avec chaque équipe spéciale ; à cinq et six, il en faut une ou deux. */
+const teams = (n, s) => {
+  const k = Array(n).fill('convoi'), a = s % n, b = (s + 1) % n;
+  if (n > 5 || s % 5 === 4) { k[a] = 'meute'; k[b] = 'camion'; } else if (n > 4 || s % 5 > 1) k[a] = s % 5 % 2 ? 'camion' : 'meute';
+  return k;
+};
+for (const [name, ai] of [['hasard', any], ['ordinateur', globalThis.ConvoisBot.choose]]) for (const n of [2, 3, 4, 5, 6]) {
   if (process.argv[3] && process.argv[3] !== name + n) continue; // node test.js 1000 hasard2
   const st = { course: 0, survie: 0 }; let rounds = 0, ans = 0, types = {};
   const N = +process.argv[2] || 2000;
   for (let s = 0; s < N; s++) {
-    const g = new Game({ names: ['a', 'b', 'c', 'd', 'e'].slice(0, n), kinds: n > 4 || s % 3 === 1 ? Array.from({ length: n }, (_, i) => (i === s % n ? 'meute' : 'convoi')) : undefined, seed: s * 7919 + n, cards: s % 4 > 0, quiet: true, mods: [[], ['chefs'], ['routes', 'cartes'], ['routes', 'brutale', 'chefs', 'cartes'], ['cartes'], ['chefs', 'cartes'], ['routes'], ['routes', 'chefs']][s % 8] });
+    const g = new Game({ names: ['a', 'b', 'c', 'd', 'e', 'f'].slice(0, n), kinds: teams(n, s), seed: s * 7919 + n, cards: s % 4 > 0, quiet: true, mods: [[], ['chefs'], ['routes', 'cartes'], ['routes', 'brutale', 'chefs', 'cartes'], ['cartes'], ['chefs', 'cartes'], ['routes'], ['routes', 'chefs']][s % 8] });
     let i = 0;
     while (g.request) { types[g.request.type] = (types[g.request.type] || 0) + 1; if (!(ai === any && /move|bonus/.test(g.request.type) && drive(g))) g.answer(ai(g)); check(g); if (++i > 5000) throw Error('sans fin ' + s); }
     st[g.over.how]++; rounds += g.S.round; ans += i;

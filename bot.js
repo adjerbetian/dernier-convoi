@@ -76,6 +76,7 @@ function choose(g) {
   }
   if (q.type === 'move') {
     const p = S.pieces[q.piece];
+    if (p.size === 'T') { const at = o => o.x + (o.r % 2) / 2 - (o.terrain === '#' ? 9 : 0); return { option: q.options.reduce((b, o, i) => (at(o) > at(q.options[b]) ? i : b), 0) }; }
     return { option: path(g, p.r, p.x, S.mv.pts, 5, p.waiting)[1] };
   }
   if (q.type === 'bonus') { const p = S.pieces[q.piece]; return { yes: path(g, p.r, p.x, q.n, 3)[0] > 0 }; }

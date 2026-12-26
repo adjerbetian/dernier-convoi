@@ -2,7 +2,7 @@
    que se branchera le style graphique choisi. */
 (function (root) {
 'use strict';
-const { GROUND, PLATES, ROWS } = root.Convois;
+const { ROOM, GROUND, PLATES, ROWS } = root.Convois;
 const R = 34, W = Math.sqrt(3) * R, H = 1.5 * R, TOP = 30;
 const cx = (r, x) => (x + (r & 1) / 2 + 0.5) * W, cy = r => TOP + R + r * H;
 const hex = k => [0, 1, 2, 3, 4, 5].map(i => { const a = Math.PI / 6 + i * Math.PI / 3; return (R * k * Math.cos(a)).toFixed(1) + ',' + (R * k * Math.sin(a)).toFixed(1); }).join(' ');
@@ -15,6 +15,9 @@ const CAR = {
   M: wheels(42, 26) + '<rect class="body" x="-22" y="-11" width="43" height="22" rx="5"/><rect class="shade" x="-19" y="-8" width="17" height="16" rx="2"/><path class="glass" d="M3-8h6l3 3v10l-3 3h-6z"/>',
   P: wheels(50, 32) + '<rect class="body" x="-27" y="-14" width="36" height="28" rx="3"/><path class="shade" d="M-23-10h28v4h-28zM-23-2h28v4h-28zM-23 6h28v4h-28z"/><rect class="body" x="11" y="-12" width="16" height="24" rx="4"/><rect class="glass" x="18" y="-9" width="5" height="18" rx="2"/>',
   B: '<rect class="wheel" x="-15" y="-3" width="10" height="6" rx="2"/><rect class="wheel" x="6" y="-2" width="10" height="4" rx="2"/><path class="body" d="M-9-4h12l6 4-6 4h-12z"/><circle class="glass" r="4"/>',
+  T: wheels(54, 32) + '<path class="shade" d="M20-17h8l6 17-6 17h-8z"/><rect class="body" x="-10" y="-13" width="32" height="26" rx="4"/><rect class="glass" x="10" y="-10" width="6" height="20" rx="2"/><rect class="shade" x="-28" y="-8" width="17" height="16" rx="2"/>',
+  U: wheels(50, 30) + '<path class="shade" d="M24-2h12v4H24z"/><rect class="body" x="-25" y="-13" width="50" height="26" rx="3"/><circle class="shade" r="10"/><rect class="glass" x="2" y="-3" width="24" height="6" rx="2"/>',
+  C: wheels(50, 30) + '<path class="shade" d="M24-2h12v4H24z"/><rect class="body" x="-27" y="-13" width="52" height="26" rx="13"/><path class="shade" d="M-14-13h5v26h-5zM6-13h5v26H6z"/>',
   E: '<path class="wreck" d="M-16-6l8-5 6 4 9-5 9 8-3 9-10 4-6-3-9 4-6-7z"/><path class="wreck2" d="M-8-3l7 3 6-4 4 5-7 5z"/>',
 };
 const DRONE = '<path class="arm" d="M-11-11L11 11M11-11L-11 11"/><circle class="rotor" cx="-11" cy="-11" r="6"/><circle class="rotor" cx="11" cy="-11" r="6"/><circle class="rotor" cx="-11" cy="11" r="6"/><circle class="rotor" cx="11" cy="11" r="6"/><circle class="core" r="7"/>';
@@ -31,7 +34,7 @@ function terrain(v, r, x) {
   const t = v.tokens[r + ',' + x];
   const pl = v.plates[Math.floor((x - v.base) / 10)];
   if (!pl || r < 0 || r > 5) return null;
-  const c = PLATES[pl.face][r + 1][x - pl.base];
+  const c = v.rubble && v.rubble[r + ',' + x] ? '.' : PLATES[pl.face][r + 1][x - pl.base];
   if (v.acid && v.acid[r + ',' + x] && c !== '#') return 'x';
   if (GROUND[t]) return GROUND[t];
   return c === '?' ? '=' : c === '!' ? '.' : c >= '2' && c <= '4' ? (r === 0 || r === 5 ? '.' : '=') : c;
@@ -58,7 +61,7 @@ class Board {
     const full = (31.6) * W, hgt = cy(5) + R + 6;
     this.svg.setAttribute('viewBox', `0 0 ${full.toFixed(0)} ${hgt.toFixed(0)}`);
     this.g('world').setAttribute('transform', `translate(${(-v.base * W).toFixed(1)} 0)`);
-    const sig = JSON.stringify([v.plates, v.tokens, v.acid, v.last]);
+    const sig = JSON.stringify([v.plates, v.tokens, v.acid, v.rubble, v.last]);
     if (sig !== this.sig) {
       this.sig = sig;
       let s = '';
@@ -84,7 +87,7 @@ class Board {
     };
     for (const p of v.pieces) {
       if (p.waiting) continue;
-      const out = p.dmg.length > 1, dead = p.owner >= 0 && !v.players[p.owner].alive;
+      const out = p.dmg.length >= ROOM(p), dead = p.owner >= 0 && !v.players[p.owner].alive;
       const two = p.size === 'B' ? v.pieces.filter(q => q.size === 'B' && !q.waiting && q.r === p.r && q.x === p.x) : [];
       const g = put('p' + p.id, p.r, p.x, `<g class="spin">${CAR[p.size]}</g><g class="pips"></g>`, `car c${p.owner} ${out ? 'broken' : ''} ${dead ? 'dead' : ''} ${focus === p.id ? 'focus' : ''} ${live.includes(p.id) ? 'live' : ''}`, two.length > 1 ? (two.indexOf(p) ? 12 : -12) : 0);
       g.lastChild.innerHTML = p.dmg.map((_, i) => `<circle cx="${-4 + i * 9}" cy="-20" r="4"/>`).join('');

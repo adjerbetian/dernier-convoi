@@ -16,7 +16,10 @@ Jeu de course et de baston au tour par tour, dans le navigateur. Lire `README.md
 - Une partie est rejouée depuis la liste de ses coups. Changer les règles, l'ordre des tirages au sort ou les demandes faites aux joueurs change donc les parties en cours : augmenter `FORMAT` dans `migration.js` et y écrire le passage depuis l'ancien format.
 
 ## Style
-« Poussière et boulons » : BD, ambiance Mad Max, orange et sableux, contours épais. Dangers : triangles rouges. Véhicules : S, M, L (codes internes `L`, `M`, `P` : léger, moyen, poids lourd).
+« Poussière et boulons » : BD, ambiance Mad Max, orange et sableux, contours épais. Dangers : triangles rouges. Véhicules : S, M, L (codes internes `L`, `M`, `P` : léger, moyen, poids lourd ; `B` moto ; `T`, `U`, `C` tracteur, tourelle et citerne du Mastodonte).
+
+## Extensions
+`MODS` (extensions) et `TEAMS` (équipes) dans `engine.js` ; une partie les choisit avec `cfg.mods` et `cfg.kinds`. Une extension ajoutée ne doit rien changer aux parties qui ne la prennent pas.
 
 ## Vérifier
 - `node server.js`, puis http://localhost:3000 : la base en ligne n'est pas utilisée.

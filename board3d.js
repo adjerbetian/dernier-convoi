@@ -6,7 +6,7 @@
 'use strict';
 if (!root.THREE) return;
 root.THREE.ColorManagement.legacyMode = false;   // couleurs fidèles à THEME
-const T = root.THREE, { PLATES, ARC, step } = root.Convois, { terrain } = root.ConvoisBoard;
+const T = root.THREE, { ROOM, PLATES, ARC, step } = root.Convois, { terrain } = root.ConvoisBoard;
 
 const SIDE = 122;   // largeur des cartes de joueur en portrait, comme --side-w dans style.css
 
@@ -24,6 +24,13 @@ const THEME = {
 const W = Math.sqrt(3), H = 1.5, MID = 2.5 * H;
 /** Deux motos sur une case se rangent côte à côte : décalage de chacune. */
 const beside = (v, p) => { const two = p.size === 'B' ? v.pieces.filter(q => q.size === 'B' && !q.waiting && q.r === p.r && q.x === p.x) : []; return two.length > 1 ? [[0.12, -0.3], [-0.12, 0.3], [0, 0]][two.indexOf(p)] || [0, 0] : [0, 0]; };
+/** Pièces hautes : leurs étiquettes se placent plus haut. */
+const tall = p => 'PTUC'.includes(p.size);
+/** Angle d'une remorque du Mastodonte, tournée vers la section qui la tire. */
+const towed = (v, p) => {
+  const to = 'UC'.includes(p.size) && v.pieces.find(q => q.owner === p.owner && q.size === (p.size === 'U' ? 'T' : 'U') && !q.waiting);
+  return to ? -Math.atan2(pz(to.r) - pz(p.r), px(to.r, to.x) - px(p.r, p.x)) : 0;
+};
 const px = (r, x) => (x + (r & 1) / 2 + 0.5) * W, pz = r => r * H;
 const hash = (a, b = 0, c = 0) => { const s = Math.sin(a * 127.1 + b * 311.7 + c * 74.7) * 43758.5453; return s - Math.floor(s); };
 const calm = matchMedia('(prefers-reduced-motion: reduce)');
@@ -112,6 +119,38 @@ const MODELS = {
     for (const x of [-0.6, -0.2]) for (const s of [-1, 1]) k.rod(0.06, 0.22, metal, [x, 0.7, s * 0.44], [s * Math.PI / 2, 0, 0], 5, 0);
     return k;
   },
+  /** Le Mastodonte : tracteur à étrave, puis deux remorques attelées par l'avant. */
+  T(c) {
+    const k = new Kit(), { metal, dark, glass, cream } = THEME;
+    for (const x of [-0.62, -0.2]) for (const s of [-1, 1]) k.wheel(0.25, 0.24, x, s * 0.42);
+    for (const s of [-1, 1]) k.wheel(0.25, 0.2, 0.52, s * 0.43);
+    k.box(1.6, 0.16, 0.5, dark, [-0.05, 0.36, 0]).rod(0.17, 0.1, metal, [-0.6, 0.48, 0]);
+    k.box(0.5, 0.74, 0.76, c, [0.02, 0.8, 0], { top: 0.9 }).box(0.4, 0.24, 0.78, glass, [0.07, 0.98, 0], { top: 0.96 }).box(0.56, 0.42, 0.62, c, [0.5, 0.62, 0], { front: 0.86, top: 0.94 }).box(0.06, 0.34, 0.5, metal, [0.79, 0.6, 0]);
+    k.box(0.2, 0.1, 0.8, cream, [0.02, 1.2, 0]);
+    for (const s of [-1, 1]) k.rod(0.06, 1.05, metal, [-0.3, 1.0, s * 0.34]).rod(0.08, 0.16, dark, [-0.3, 1.5, s * 0.34]).box(0.36, 0.44, 0.05, metal, [0.0, 0.62, s * 0.42], { rot: [0, 0, 0.08] });
+    k.box(0.42, 0.42, 1.2, metal, [0.98, 0.3, 0], { front: 0.1, top: 0.75 });
+    for (const z of [-0.42, -0.2, 0.2, 0.42]) k.rod(0.06, 0.3, cream, [0.98, 0.56, z], [0, 0, -0.9], 5, 0);
+    return k;
+  },
+  U(c) {
+    const k = new Kit(), { metal, dark, cream } = THEME;
+    for (const x of [-0.56, -0.12]) for (const s of [-1, 1]) k.wheel(0.23, 0.22, x, s * 0.42);
+    k.rod(0.05, 0.6, metal, [0.86, 0.36, 0], X).box(1.4, 0.2, 0.76, c, [-0.02, 0.48, 0]).box(1.2, 0.06, 0.64, dark, [-0.02, 0.6, 0]);
+    for (const s of [-1, 1]) for (const x of [-0.5, 0, 0.5]) k.box(0.4, 0.26, 0.06, x ? metal : cream, [x, 0.7, s * 0.37], { rot: [0, 0, x * 0.1] });
+    k.rod(0.34, 0.16, metal, [0, 0.72, 0], [0, 0, 0], 12).box(0.52, 0.32, 0.5, c, [-0.04, 0.95, 0], { front: 0.7, top: 0.8 });
+    for (const s of [-1, 1]) k.rod(0.055, 0.8, dark, [0.48, 0.98, s * 0.12], X).rod(0.075, 0.12, metal, [0.86, 0.98, s * 0.12], X);
+    return k.rod(0.12, 0.06, dark, [-0.1, 1.13, 0]);
+  },
+  C(c) {
+    const k = new Kit(), { metal, dark, cream } = THEME;
+    for (const x of [-0.56, -0.12]) for (const s of [-1, 1]) k.wheel(0.23, 0.22, x, s * 0.42);
+    k.rod(0.05, 0.6, metal, [0.86, 0.36, 0], X).box(1.4, 0.14, 0.6, dark, [-0.02, 0.42, 0]);
+    k.rod(0.4, 1.36, cream, [-0.02, 0.84, 0], X, 16);
+    for (const x of [-0.58, 0, 0.56]) k.rod(0.42, 0.14, c, [x, 0.84, 0], X, 16);
+    k.rod(0.14, 0.12, metal, [-0.28, 1.27, 0]).rod(0.14, 0.12, metal, [0.28, 1.27, 0]).box(1.1, 0.04, 0.1, metal, [0, 1.25, 0.2]);
+    for (const s of [-1, 1]) k.rod(0.06, 0.26, metal, [-0.76, 0.84, s * 0.2], [0, 0, Math.PI / 2], 5, 0);
+    return k;
+  },
   E() {
     const k = new Kit(), { wreck, dark, metal } = THEME;
     return k.box(0.9, 0.24, 0.5, wreck, [0, 0.22, 0], { front: 0.7, rot: [0.12, 0.3, 0.1] }).box(0.4, 0.26, 0.42, dark, [-0.05, 0.44, 0.03], { top: 0.6, rot: [0, 0.3, 0.18] })
@@ -160,7 +199,7 @@ const MAT = {
   vulture: new T.MeshBasicMaterial({ color: THEME.ink, side: T.DoubleSide }),
   tumble: toon({ color: 0x8d5b32, wireframe: false }),
 };
-const shapes = {}, SCALE = { L: 1.24, M: 1.2, P: 1.08, E: 1.15, B: 1.1, drone: 1.15 };
+const shapes = {}, SCALE = { L: 1.24, M: 1.2, P: 1.08, E: 1.15, B: 1.1, T: 1.08, U: 1.04, C: 1.04, drone: 1.15 };
 const shape = (kind, owner = 0) => shapes[kind + owner] || (shapes[kind + owner] = MODELS[kind](THEME.players[owner]).geometry());
 
 /* ---------- géométries partagées pour effets spéciaux ---------- */
@@ -426,6 +465,7 @@ class Board3D {
       const t = terrain(v, r, c), p = t === '=' ? THEME.road : t === '.' ? THEME.side : t === '~' ? THEME.mud : t === '*' ? THEME.blaze : t === 'x' ? THEME.acid : t === '>' ? THEME.ramp : THEME.rock, x = px(r, c), z = pz(r), h = hash(r, c);
       put(tiles, i, x, height[t], z, 0, 1); tiles.setColorAt(i++, col.set(p[Math.floor(h * p.length)]));
       if (t === '#') rocks.push([x, 0, z, h * 6, 0.95 + h * 0.3, h]);
+      if (v.rubble && v.rubble[r + ',' + c]) for (let j = 0; j < 5; j++) { const a = j * 1.26 + h * 6, d = 0.62 + 0.2 * hash(r, c, j); rocks.push([x + Math.cos(a) * d, 0.06, z + Math.sin(a) * d, a * 3, 0.15 + 0.13 * hash(c, r, j), h]); }
       if (t === '~') ruts.push([x, z, h]);
       if (t === '=' && h > 0.72) cracks.push([x, z, h]);
       if (t === '.' && h > 0.8) up.push([x + 0.35, z - 0.3, h]);
@@ -650,7 +690,7 @@ class Board3D {
     else if (!first && this.prevBase != null && v.base === this.prevBase + 10) this.spawnCollapse(this.prevBase);
     this.prevBase = v.base; this.prevRound = v.round;
     this.v = v; this.focus = focus;
-    const sig = JSON.stringify([v.plates, v.tokens, v.acid, v.last, this.behind(), document.body.className]);
+    const sig = JSON.stringify([v.plates, v.tokens, v.acid, v.rubble, v.last, this.behind(), document.body.className]);
     if (sig !== this.sig) { this.sig = sig; this.build(v); }
     if (first || reset) this.wall = v.base * W;
     // Progression vers le coucher de soleil Mad Max (#19)
@@ -690,7 +730,7 @@ class Board3D {
     for (const p of v.pieces) {
       if (p.waiting) continue;
       const it = put('p' + p.id, () => { const g = model(p.size, p.owner); const pips = new T.Group(), halo = new T.Mesh(GEO.ring, HALO.focus); halo.position.y = 0.13; halo.renderOrder = 3; g.add(pips, halo); return { g, pips, halo, size: p.size }; }, p.r, p.x, beside(v, p));
-      it.owner = p.owner; it.out = p.dmg.length > 1; it.hurt = p.dmg.length; it.fire = !!p.fire; it.dead = p.owner >= 0 && !v.players[p.owner].alive;
+      it.owner = p.owner; it.turn = towed(v, p); it.out = p.dmg.length >= ROOM(p); it.hurt = p.dmg.length; it.fire = !!p.fire; it.dead = p.owner >= 0 && !v.players[p.owner].alive;
       it.g.body.material = it.dead ? MAT.dead : it.out ? MAT.faded : MAT.paint; it.halo.visible = live.includes(p.id) || focus === p.id; it.halo.material = live.includes(p.id) ? HALO.live : HALO.focus;
       const done = p.played && v.car !== p.id && v.mate !== p.id && !it.out && !it.dead;
       if (done) it.g.body.material = MAT.done;
@@ -698,9 +738,9 @@ class Board3D {
       if (it.mark !== mark) {
         it.mark = mark; it.n = p.dmg.length; it.pips.clear();
         if (p.size === 'B') { const s = label(String(p.num), '#' + THEME.players[p.owner].toString(16).padStart(6, '0'), p.owner === 2 || p.owner === 5 ? '#17121f' : '#fff'); s.scale.multiplyScalar(0.62); s.position.set(-0.45, 1.15, 0); it.pips.add(s); }
-        if (p.die) { const s = new T.Sprite(new T.SpriteMaterial({ map: dieTex(p.die, p.owner, done), depthTest: false, transparent: true })); s.scale.setScalar(0.46); s.renderOrder = 11; s.position.set(0.62, p.size === 'P' ? 1.3 : 0.95, 0); it.pips.add(s); }
-        ['fire', 'acid', 'shield'].filter(k => p[k]).forEach((k, i, l) => { const s = new T.Sprite(new T.SpriteMaterial({ map: iconTex(k), depthTest: false, transparent: true })); s.scale.setScalar(0.5); s.renderOrder = 11; s.position.set(-0.1, (p.size === 'P' ? 1.75 : 1.35) + (it.n ? 0.5 : 0), (i - (l.length - 1) / 2) * 0.5); it.pips.add(s); });
-        if (it.n) { const s = label('*'.repeat(it.n), '#ff4a2e', '#fff'); s.scale.multiplyScalar(0.72); s.position.set(-0.1, p.size === 'P' ? 1.75 : 1.35, 0); it.pips.add(s); } }
+        if (p.die) { const s = new T.Sprite(new T.SpriteMaterial({ map: dieTex(p.die, p.owner, done), depthTest: false, transparent: true })); s.scale.setScalar(0.46); s.renderOrder = 11; s.position.set(0.62, p.size === 'T' ? 1.55 : tall(p) ? 1.3 : 0.95, 0); it.pips.add(s); }
+        ['fire', 'acid', 'shield'].filter(k => p[k]).forEach((k, i, l) => { const s = new T.Sprite(new T.SpriteMaterial({ map: iconTex(k), depthTest: false, transparent: true })); s.scale.setScalar(0.5); s.renderOrder = 11; s.position.set(-0.1, (tall(p) ? 1.75 : 1.35) + (it.n ? 0.5 : 0), (i - (l.length - 1) / 2) * 0.5); it.pips.add(s); });
+        if (it.n) { const s = label('*'.repeat(it.n), '#ff4a2e', '#fff'); s.scale.multiplyScalar(0.72); s.position.set(-0.1, tall(p) ? 1.75 : 1.35, 0); it.pips.add(s); } }
     }
     for (const pl of v.players) if (pl.drone) {
       const it = put('d' + pl.id, () => {
@@ -751,7 +791,7 @@ class Board3D {
           this.addTrack(it.x, it.z, 0.65, 0x1e1824, 1.45);
         }
         this.cue({ kind: 'speed', tone: 'drift' });
-      } else if (txt.startsWith('Réparation') && it) {
+      } else if (/^(Réparation|Atelier)/.test(txt) && it) {
         it.repairT = 1.4;
         this.popComic('CLAC!', it.x, 2.0, it.z, '#a8f4ff', '#17121f', 1.55);
         this.puff(it.x, 0.85, it.z, 24, THEME.weld, 0.11, 4.4, 0.75, 8);
@@ -1018,7 +1058,7 @@ class Board3D {
       const turn = it.out ? Math.PI : 0; it.spin = it.spin == null ? turn : it.spin + (turn - it.spin) * Math.min(1, dt * 6);
       const driftYaw = it.driftT > 0 && !calm.matches ? 0.78 * Math.sin(Math.min(1, it.driftT) * Math.PI * 0.5) : 0;
       const oilYaw = it.oilT > 0 && !calm.matches ? Math.sin(t * 16) * 0.65 * Math.min(1, it.oilT) : 0;
-      g.rotation.y = it.yaw + it.spin + driftYaw + oilYaw;
+      g.rotation.y = it.yaw + (it.turn || 0) + it.spin + driftYaw + oilYaw;
 
       // Usure physique progressive (#14) + cabrage Turbo (#8) + tangage Sonné/Huile (#13)
       const tiltX = it.out ? 0.14 : it.hurt === 1 ? 0.08 : 0;
@@ -1059,7 +1099,7 @@ class Board3D {
       if (g.wrench) {
         g.wrench.visible = it.repairT > 0 && !calm.matches;
         if (g.wrench.visible) {
-          g.wrench.position.y = (it.size === 'P' ? 1.55 : 1.2) + Math.sin(t * 14) * 0.14;
+          g.wrench.position.y = (tall(it) ? 1.55 : 1.2) + Math.sin(t * 14) * 0.14;
           g.wrench.material.rotation = Math.sin(t * 12) * 0.55;
         }
       }
@@ -1272,6 +1312,7 @@ function portrait(gl, kind, owner) {
   const key = kind + owner;
   if (!shots[key]) {
     const s = new T.Scene(), m = model(kind, owner), c = new T.PerspectiveCamera(17.5, 1.5, 0.1, 30), l = new T.DirectionalLight(THEME.sun, 1.0); l.position.set(-2, 5, 4);
+    if ('TUC'.includes(kind)) { m.scale.multiplyScalar(0.88); m.position.y = -0.05; }
     if (kind === 'B') { m.scale.multiplyScalar(1.45); m.position.y = -0.1; }
     s.add(m, l, new T.HemisphereLight(THEME.sky, THEME.shade, 0.95)); c.position.set(3.2, 2.9, 4.3); c.lookAt(0.05, 0.62, 0);
     const rt = new T.WebGLRenderTarget(240, 160, { samples: 4, encoding: T.sRGBEncoding }), old = gl.getClearAlpha(); gl.setClearAlpha(0); gl.setRenderTarget(rt); gl.clear(); gl.render(s, c);

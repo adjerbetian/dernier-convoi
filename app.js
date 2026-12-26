@@ -1,10 +1,10 @@
 /* L'écran : une vue joueur (téléphone), une vue plateau (télé), et les commandes du tour. */
 {
 'use strict';
-const { ROWS, DIRS, KIND, of, DAMAGE_NAME, MODS, TEAMS, CHIEFS, CARDS, ordersOf, ARC, step } = Convois, { Room, MS } = ConvoisRoom, { Cloud, OLDEST, follow: announced } = ConvoisCloud, { back: cardBack, flip } = ConvoisCards, { throwDice, flat, pips, say } = ConvoisDice, { reach } = ConvoisReach, { Board, Board3D, CAR, terrain, portrait } = ConvoisBoard;
+const { ROOM, CREW, ROWS, DIRS, KIND, of, DAMAGE_NAME, MODS, TEAMS, CHIEFS, CARDS, ordersOf, ARC, step } = Convois, { Room, MS } = ConvoisRoom, { Cloud, OLDEST, follow: announced } = ConvoisCloud, { back: cardBack, flip } = ConvoisCards, { throwDice, flat, pips, say } = ConvoisDice, { reach } = ConvoisReach, { Board, Board3D, CAR, terrain, portrait } = ConvoisBoard;
 const $ = id => document.getElementById(id);
 const esc = s => String(s).replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
-const ORDER = { frappe: 'Frappe', turbo: 'Turbo', derapage: 'Dérapage', reparation: 'Réparation', ralliement: 'Ralliement', abordage: 'Abordage', renfort: 'Renfort' };
+const ORDER = { frappe: 'Frappe', turbo: 'Turbo', derapage: 'Dérapage', reparation: 'Réparation', ralliement: 'Ralliement', abordage: 'Abordage', renfort: 'Renfort', roquette: 'Roquette', gaz: 'Plein gaz', largage: 'Largage', atelier: 'Atelier' };
 for (const c of Object.values(CHIEFS)) ORDER[c.special] = c.title;
 /** Valeurs de dé d'un ordre : « 1 à 3 », « 4 ou 5 », « 6 ». */
 const span = l => (l.length > 2 ? l[0] + ' à ' + l[l.length - 1] : l.join(' ou '));
@@ -164,8 +164,8 @@ function doer(id) {
 function alarm(e) {
   const me = self(), who = i => (i < 0 ? 'Une épave' : shown.players[i].name), crash = e.kind === 'crash';
   const hurt = me != null && e.to === me && e.by !== me, mine = me != null && e.by === me;
-  const bike = e.size === 'B', size = bike ? 'moto' : KIND[e.size], target = e.to < 0 ? 'une épave' : e.to === e.by ? (bike ? 'sa propre ' : 'son propre ') + size : bike ? 'une moto ' + of(who(e.to)) : 'le ' + size + ' ' + of(who(e.to));
-  if (hurt) return { hurt, title: who(e.by) + (crash ? ' te rentre dedans !' : ' te tire dessus !'), sub: (bike ? 'Ta ' : 'Ton ') + size + (crash ? ' est percuté' : ' est visé') + (bike ? 'e' : '') };
+  const bike = e.size === 'B', her = 'BUC'.includes(e.size), size = KIND[e.size], target = e.to < 0 ? 'une épave' : e.to === e.by ? (her ? 'sa propre ' : 'son propre ') + size : bike ? 'une moto ' + of(who(e.to)) : (her ? 'la ' : 'le ') + size + ' ' + of(who(e.to));
+  if (hurt) return { hurt, title: who(e.by) + (crash ? ' te rentre dedans !' : ' te tire dessus !'), sub: (her ? 'Ta ' : 'Ton ') + size + (crash ? ' est percuté' : ' est visé') + (her ? 'e' : '') };
   if (mine) return { title: crash ? 'Collision !' : 'Feu !', sub: (crash ? 'Tu percutes ' : 'Tu tires sur ') + target.replace('son propre', 'ton propre').replace('sa propre', 'ta propre') };
   return { title: crash ? 'Collision !' : 'Tir !', sub: who(e.by) + (crash ? ' percute ' : ' tire sur ') + target };
 }
@@ -352,9 +352,9 @@ function podiumHtml(v) {
 }
 const picture = (size, owner) => board.gl ? `<img alt="" src="${portrait(board.gl, size, owner)}">` : `<svg viewBox="-32 -20 64 40" class="c${owner}" aria-hidden="true">${CAR[size]}</svg>`;
 const cap = s => s[0].toUpperCase() + s.slice(1);
-const nameOf = p => p.size === 'E' ? 'l’épave' : (p.size === 'B' ? 'la moto ' + p.num : 'le ' + KIND[p.size]) + ' ' + of(shown.players[p.owner].name);
+const nameOf = p => p.size === 'E' ? 'l’épave' : (p.size === 'B' ? 'la moto ' + p.num : ('UC'.includes(p.size) ? 'la ' : 'le ') + KIND[p.size]) + ' ' + of(shown.players[p.owner].name);
 /** Les véhicules d'un joueur, éliminés compris : [taille, nom court, pièce ou rien]. */
-const roster = pl => { const mine = shown.pieces.filter(p => p.owner === pl.id); return pl.kind === 'meute' ? [1, 2, 3, 4, 5].map(n => ['B', String(n), mine.find(p => p.num === n)]) : ['L', 'M', 'P'].map(k => [k, KIND[k], mine.find(p => p.size === k)]); };
+const roster = pl => { const mine = shown.pieces.filter(p => p.owner === pl.id); return pl.kind === 'meute' ? [1, 2, 3, 4, 5].map(n => ['B', String(n), mine.find(p => p.num === n)]) : [...CREW[pl.kind] || CREW.convoi].map(k => [k, cap(KIND[k]), mine.find(p => p.size === k)]); };
 const spot = (r, x) => ROWS[r] + (x % 10 + 1);
 const byId = id => shown.pieces.find(p => p.id === id);
 let unveiled = null;   // joueur qui a dit tenir l'appareil, pour ses choix secrets
@@ -409,7 +409,9 @@ function middle() {
   return `<div class="middle">${box('Dé de route', v.road ? flat(['route', v.road]) : none)}${box('Dernier choc ou tir', common ? common.map(flat).join('') : none)}</div>`;
 }
 /** Le véhicule a fini son tour pour cette manche. */
-const spent = x => !!x && x.played && shown.car !== x.id && shown.mate !== x.id && x.dmg.length < 2;
+const spent = x => !!x && x.played && shown.car !== x.id && shown.mate !== x.id && !down(x);
+/** Hors service : plus d'emplacement de dégât libre. */
+const down = x => x.dmg.length >= ROOM(x);
 /** Le dé affecté à ce véhicule. */
 const given = x => (x && x.die ? `<span class="face given" role="img" aria-label="Dé affecté : ${x.die}">${pips(x.die)}</span>` : '');
 const ills = x => (x.shield ? ', protégé' : '') + (x.fire ? ', en feu' : '') + (x.acid ? ', corrodé' : '');
@@ -424,7 +426,7 @@ function kit(pl) {
 $('panel').addEventListener('toggle', e => { if (e.target.isConnected && e.target.open !== kitOpen) { kitOpen = e.target.open; store.set('fiche', kitOpen); } }, true);
 function crew(p, q) {
   const all = roster(p);
-  const state = x => !x ? (p.kind === 'meute' ? '✕' : 'éliminé') : x.waiting ? 'au départ' : x.dmg.length > 1 ? 'hors service' : spot(x.r, x.x) + (x.dmg.length ? ', 1 dégât' : '') + ills(x);
+  const state = x => !x ? (p.kind === 'meute' ? '✕' : 'éliminé') : x.waiting ? 'au départ' : down(x) ? 'hors service' : spot(x.r, x.x) + (x.dmg.length ? ', ' + x.dmg.length + (x.dmg.length > 1 ? ' dégâts' : ' dégât') : '') + ills(x);
   return `<div class="crew c${p.id} ${q && q.player === p.id ? 'now' : ''} ${p.alive ? '' : 'out'}"><h3>${esc(p.name)}${p.alive ? '' : ', éliminé'}</h3>${p.chief ? `<div class="boss">${esc(CHIEFS[p.chief].name)}</div>` : ''}
   <div class="trio n${all.length}">${all.map(([k, name, x]) => `<span class="${x ? spent(x) ? 'spent-car' : '' : 'no'}"><span class="pic">${picture(k, p.id)}${given(x)}</span><span class="st"><b>${name}</b>${state(x)}${x && x.card ? `<i class="upg ${x.card.used ? 'tilt' : ''}">${CARDS[x.card.id][0]}</i>` : ''}</span></span>`).join('')}</div>
   <div class="list">${all.map(([k, name, x]) => (k === 'B' ? 'Moto ' : '') + name + ' : ' + state(x) + (x && x.die ? ', dé ' + x.die : '') + (x && x.card ? ', ' + CARDS[x.card.id][0] : '') + (spent(x) ? ', a joué' : '')).join('<br>')}</div>
@@ -449,7 +451,7 @@ function follow(q, e, me) {
 function choices(q) {
   const cells = [], live = [];
   if (q.type === 'assign') live.push(...q.pieces);
-  if (q.type === 'move') q.options.forEach((o, i) => { if (o.terrain === '#') cells.push({ r: o.r, x: o.x, pick: 'opt:' + i, tone: 'bad', label: '✕', aria: moveName(q, o) }); });
+  if (q.type === 'move') q.options.forEach((o, i) => { if (o.terrain === '#' && byId(q.piece).size !== 'T') cells.push({ r: o.r, x: o.x, pick: 'opt:' + i, tone: 'bad', label: '✕', aria: moveName(q, o) }); });
   if (q.type === 'move' || q.type === 'bonus') ways(q).forEach((c, i) => cells.push({ r: c.r, x: c.x, pick: 'way:' + i, tone: c.tone, dim: !c.end, label: c.tone === 'bad' ? '✕' : '', aria: 'Rouler jusqu’en ' + spot(c.r, c.x) + { go: '', plus: ', avec le bonus de route', risk: ', trajet risqué', bad: ', élimination' }[c.tone] }));
   if (q.type === 'pick') q.options.forEach((o, i) => { if (o.cell) cells.push({ r: o.cell[0], x: o.cell[1], pick: 'pick:' + i, tone: 'aim', aria: o.text }); });
   if (q.type === 'reveal') cells.push({ r: q.cell[0], x: q.cell[1], pick: 'reveal', tone: 'aim', aria: 'Retourner la carte' });
@@ -475,7 +477,7 @@ function panel(q, me, any, veil) {
   if (kind === 'reveal') { ask = q.ask; act = `<button class="cardpick" data-act="reveal" aria-label="Retourner la carte">${cardBack(q.what)}</button>`; }
   if (kind === 'pick') { ask = q.ask; act = q.options.map((o, i) => o.about ? `<button class="choice" data-act="pick:${i}"><b>${esc(o.text)}</b>${o.about.map(t => `<span>${esc(t)}</span>`).join('')}</button>` : o.cell && q.options.length > 8 ? '' : `<button class="${o.token == null || o.token === false ? '' : 'go'}" data-act="pick:${i}">${esc(o.text)}</button>`).join(''); }
   if (kind === 'roll') { ask = q.ask; act = `<button class="go throw" data-act="roll">${q.dice.length > 1 ? 'Lancer les dés' : 'Lancer le dé'}</button>`; }
-  if (kind === 'assign') { dice = q.dice; ask = pl.kind === 'meute' ? (q.wheel ? 'Roue libre : choisis un dé à dépenser et une moto qui avance d’une case.' : 'Choisis un dé et une moto. Tu pourras en ajouter une deuxième.') : q.wheel ? 'Roue libre : choisis un dé à dépenser et un véhicule qui avance d’une case.' : 'Choisis un dé et le véhicule qui le reçoit.'; }
+  if (kind === 'assign') { dice = q.dice; ask = pl.kind === 'camion' ? 'Choisis un dé pour ton camion : 1 ou 2 donne 1 point, 3 ou 4 donne 2, 5 ou 6 donne 3.' : pl.kind === 'meute' ? (q.wheel ? 'Roue libre : choisis un dé à dépenser et une moto qui avance d’une case.' : 'Choisis un dé et une moto. Tu pourras en ajouter une deuxième.') : q.wheel ? 'Roue libre : choisis un dé à dépenser et un véhicule qui avance d’une case.' : 'Choisis un dé et le véhicule qui le reçoit.'; }
   if (kind === 'order') {
     const o = sel.order && q.orders[sel.order];
     ask = !o ? 'Veux-tu donner un ordre avant de rouler ?' : sel.die == null ? ORDER[sel.order] + ' : choisis le dé à dépenser.' : sel.order === 'frappe' ? 'Touche la case où poser ton drone. En jaune, il aura un adversaire en ligne de mire.' : 'Touche ce que tu veux retirer.';
@@ -490,8 +492,8 @@ function panel(q, me, any, veil) {
     if (q.stop) act = `<button class="go" data-act="stop">${esc(q.stop)}</button>`;
   }
   if (kind === 'bonus') { key = ways(q); ask = 'Bonus de route : avance encore de ' + q.n + (q.n > 1 ? ' cases' : ' case') + ', ou arrête-toi là.'; act = '<button class="go" data-act="yes">Prendre le bonus</button><button data-act="no">S’arrêter là</button>'; }
-  if (kind === 'shoot') { ask = q.pack ? 'Une de tes motos peut tirer.' : q.piece == null ? 'Ton drone peut tirer.' : 'Tu peux tirer.'; act = q.targets.map((id, i) => { const p = byId(id); return `<button class="${p.owner === me ? '' : 'go'}" data-act="target:${id}">Tirer sur ${esc(nameOf(p))} (${q.odds[i]} sur 6)</button>`; }).join('') + '<button data-act="none">Ne pas tirer</button>'; }
-  if (kind === 'reroll') { const p = byId(q.pushed); ask = cap(nameOf(p)) + ' va être poussé' + ('EB'.includes(p.size) ? 'e' : '') + ' vers l’' + DIRS[q.dir] + '. ' + (q.why ? q.why + ' peut' : 'Tu as le plus gros véhicule : tu peux') + ' exiger une relance.'; act = '<button class="go" data-act="yes">Relancer</button><button data-act="no">Garder ce résultat</button>'; }
+  if (kind === 'shoot') { ask = q.rocket ? 'Roquette : choisis ta cible.' : q.pack ? (pl.kind === 'camion' ? 'Une section de ton camion peut tirer.' : 'Une de tes motos peut tirer.') : q.piece == null ? 'Ton drone peut tirer.' : 'Tu peux tirer.'; act = q.targets.map((id, i) => { const p = byId(id); return `<button class="${p.owner === me ? '' : 'go'}" data-act="target:${id}">Tirer sur ${esc(nameOf(p))} (${q.odds[i]} sur 6)</button>`; }).join('') + '<button data-act="none">Ne pas tirer</button>'; }
+  if (kind === 'reroll') { const p = byId(q.pushed); ask = cap(nameOf(p)) + ' va être poussé' + ('EBUC'.includes(p.size) ? 'e' : '') + ' vers l’' + DIRS[q.dir] + '. ' + (q.why ? q.why + ' peut' : 'Tu as le plus gros véhicule : tu peux') + ' exiger une relance.'; act = '<button class="go" data-act="yes">Relancer</button><button data-act="no">Garder ce résultat</button>'; }
   if (!q) {
     if (v.over) { ask = v.over.text; act = '<button class="go" data-act="again">Nouvelle partie</button>'; }
     else if (veil) { ask = v.players[any.player].name + ' fait un choix secret. Les autres ne regardent pas !'; act = `<button class="go" data-act="me:${any.player}">Je suis ${esc(v.players[any.player].name)}</button>`; }
@@ -505,7 +507,7 @@ function panel(q, me, any, veil) {
     const fix = kind === 'order' && sel.order === 'reparation' && sel.die != null && p;
     const tag = can ? 'button' : 'div';
     return `<${tag} class="card c${me} ${p ? '' : 'gone'} ${p && sel.piece === p.id ? 'on' : ''} ${spent(p) ? 'spent-car' : ''}" ${can ? `data-act="piece:${p.id}"` : ''}><span class="pic">${picture(s, me)}${given(p)}</span><b>${name}</b>
-    <span>${!p ? s === 'B' ? 'Perdue' : 'Éliminé' : p.dmg.length > 1 ? 'Hors service' : (p.waiting ? 'Au départ' : 'En ' + spot(p.r, p.x))}</span>${spent(p) ? '<span class="over">A joué</span>' : ''}
+    <span>${!p ? 'BUC'.includes(s) ? 'Perdue' : 'Éliminé' : down(p) ? 'Hors service' : (p.waiting ? 'Au départ' : 'En ' + spot(p.r, p.x))}</span>${spent(p) ? '<span class="over">A joué</span>' : ''}
     ${p && p.card ? `<span class="upg ${p.card.used ? 'tilt' : ''}">${CARDS[p.card.id][0]}</span>` : ''}${p && p.shield ? '<span class="upg shield">Bouclier</span>' : ''}
     ${p ? ['fire', 'acid'].filter(k => p[k]).map(k => fix ? `<button class="dmg" data-act="fix:${p.id},${k}">${{ fire: 'Éteindre le feu', acid: 'Nettoyer la corrosion' }[k]}</button>` : `<span class="dmg ill-${k}">${{ fire: 'En feu', acid: 'Corrodé' }[k]}</span>`).join('') : ''}
     ${p ? p.dmg.map((t, j) => fix ? `<button class="dmg" data-act="fix:${p.id},${j}">Retirer ${DAMAGE_NAME[t.type]}</button>` : `<span class="dmg">${DAMAGE_NAME[t.type]}</span>`).join('') : ''}</${tag}>`;
@@ -514,7 +516,7 @@ function panel(q, me, any, veil) {
   const endPod = !q && v.over ? podiumHtml(v) : '';
   $('panel').innerHTML = `<div class="ask">${esc(ask)}</div>${legend ? `<div class="legend">${legend}</div>` : ''}${act ? `<div class="line">${act}</div>` : ''}${endPod}
   <div class="line" aria-label="Dés">${pl.dice.map((d, i) => d.used ? `<span class="spent"><span class="face" role="img" aria-label="Dé ${d.v}">${pips(d.v)}</span>${ORDER[d.used] || KIND[d.used] || d.used}</span>` : `<button class="face ${sel.die === i ? 'on' : ''}" data-act="die:${i}" aria-label="Dé ${d.v}" ${dice.includes(i) ? '' : 'disabled'}>${pips(d.v)}</button>`).join('')}</div>
-  <div class="cards ${pl.kind === 'meute' ? 'five' : ''}">${cards}</div>${kit(pl)}`;
+  <div class="cards ${({ meute: 'five', camion: 'rig' })[pl.kind] || ''}">${cards}</div>${kit(pl)}`;
   if (old) { const b = $('panel').querySelector(`[data-act="${CSS.escape(old)}"]`); if (b) b.focus({ preventScroll: true }); }
 }
 $('panel').onclick = e => { const b = e.target.closest('[data-act]'); if (b && !b.disabled) pick(b.dataset.act); };

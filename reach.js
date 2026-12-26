@@ -10,14 +10,26 @@ const { step, ARC, COST } = root.Convois;
     end est faux si le véhicule doit encore avancer après cette case, path liste des étapes { r, x, pts } et 'bonus'. */
 function reach(v, q, terrain) {
   const me = v.pieces.find(p => p.id === q.piece), mv = v.mv, limit = v.base + 30, bonus = q.type === 'bonus', road = mv.bonusRoad || v.road;
-  const card = n => !!me.card && me.card.id === n && !me.card.used && me.dmg.length < 2, studs = card(4), tracks = card(3) || !!mv.cases, moto = me.size === 'B', high = card(5);
-  const best = new Map(), seen = new Map(), todo = [{ r: me.r, x: me.x, waiting: me.waiting, pts: bonus ? road : mv.pts, ghost: mv.ghost, back: q.type === 'move' && !!mv.back, road: mv.road && !me.dmg.some(t => t.type === 'pneu'), skid: mv.skid, used: bonus || !!mv.bonus, extra: bonus, risk: false, w: 0, path: bonus ? ['bonus'] : [] }];
+  const card = n => !!me.card && me.card.id === n && !me.card.used && me.dmg.length < 2, studs = card(4), tracks = card(3) || !!mv.cases, moto = me.size === 'B', truck = 'TUC'.includes(me.size), high = card(5);
+  const best = new Map(), seen = new Map(), todo = [{ r: me.r, x: me.x, waiting: me.waiting, pts: bonus ? road : mv.pts, ghost: mv.ghost, back: q.type === 'move' && !!mv.back, road: mv.road && !me.dmg.some(t => t.type === 'pneu'), skid: mv.skid, rubble: mv.rubble || 0, used: bonus || !!mv.bonus, extra: bonus, risk: false, w: 0, path: bonus ? ['bonus'] : [] }];
   const rank = s => (s.dead ? 3 : s.risk ? 2 : s.extra ? 1 : 0);
   for (let s; (s = todo.shift());) {
     const cells = s.waiting ? [0, 1, 2, 3, 4, 5].map(r => [r, v.base]) : ARC.map(d => step(s.r, s.x, d)).filter(c => c[0] >= 0 && c[0] <= 5);
     if (s.back) for (const d of [2, 3, 4]) { const c = step(s.r, s.x, d); if (c[0] >= 0 && c[0] <= 5 && c[1] >= v.base) cells.push(c); }
     for (const [r, x] of cells) {
       const n = { ...s, r, x, waiting: false, back: false }, out = x >= limit, t = out ? null : terrain(v, r, x), token = v.tokens[r + ',' + x];
+      if (truck) {   // le camion écrase tout et ne s'arrête jamais
+        const wall = t === '#', bare = token && token !== '?';
+        if (wall && !s.rubble) continue;
+        n.pts = s.pts - 1; n.path = [...s.path, { r, x, pts: n.pts }]; n.rubble -= wall; n.end = out || !n.pts;
+        const crash = v.pieces.some(p => !p.waiting && p.r === r && p.x === x && p.size !== 'E');
+        if (wall || token === '?' || crash || (out && !v.last) || (!bare && (t === '*' || t === 'x'))) { n.risk = true; n.w += wall || token === '?' ? 10 : 5; }
+        const old = best.get(r + ',' + x), worth = a => rank(a) * 1000 + a.w * 10 - a.pts;
+        if (old && worth(old) <= worth(n)) continue;
+        best.set(r + ',' + x, n);
+        if (!n.end) todo.push(n);
+        continue;
+      }
       if (t === '#') continue;
       n.pts = mv.wheel ? 0 : Math.max(0, s.pts - (tracks ? 1 : COST[t] || 1));
       n.path = [...s.path, { r, x, pts: n.pts }];

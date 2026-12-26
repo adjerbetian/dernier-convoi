@@ -24,7 +24,7 @@ function sit({ pieces, dice, rolls = [], plates = ['1A', '4B', '2A'], tokens = {
   g.draw = deck => deck === S.damage && dmgs.length ? dmgs.shift() : draw(deck);
   g.gen = (function* () { try { yield* g.takeTurn(S.players[0]); g.endTurn(S.players[0]); } catch (e) { if (!g.over) throw e; } })();
   g.advance();
-  g.end0 = () => { assert.equal(g.request, null); assert.equal(rolls.length, 0, 'dés non lancés'); done++; };
+  g.end0 = () => { assert.equal(g.request, null, 'encore une demande'); assert.equal(rolls.length, 0, 'dés non lancés'); done++; };
   g.go = (...ds) => { for (const d of ds) g.answer({ option: d }); }; // 0 avant-gauche, 1 avant, 2 avant-droite
   return g;
 }
@@ -292,5 +292,61 @@ g = D({ mods: ['meute', 'routes'], plates: ['1A', '7A', '4B'], pieces: [[0, 1, 1
 g = D({ mods: ['meute', 'routes'], plates: ['1A', '7A', '4B'], pieces: [[0, 1, 11], [1, 5, 11], away], rolls: [['cascade', 2], ['cascade', 4]] }); ride(g); g.go(1); pickOn(g, '4 cases'); assert.deepEqual(pos(g, 0), [1, 16, true]); g.end0();
 // Une seule moto encore là suffit à rester en jeu, et une moto qui passe la ligne gagne
 g = D({ dice: [1, 5, 5, 5], pieces: [[0, 2, 29], away], last: true }); ride(g); g.go(1); assert.equal(g.over.how, 'course'); g.end0();
+
+/* ---------- module C : le Mastodonte ---------- */
+// Joueur A : tracteur 0, tourelle 1, citerne 2 ; joueur B : S 3, M 4, L 5
+const C3 = o => sit({ mods: ['camion'], kinds: ['camion', 'convoi'], dice: [1, 5, 5, 5], ...o }), rigs = [[0, 2, 13], [1, 2, 12], [2, 2, 11]];
+const sends = (g, piece, order = null) => { g.answer({ die: 0, piece }); if (g.request && g.request.type === 'order') g.answer(order ? { order, die: g.request.orders[order].dice[0] } : { order: null }); };
+const truck = (g, order = null, die = 0) => { g.answer({ die, piece: 0 }); if (g.request && g.request.type === 'order') g.answer(order ? { order, die: g.request.orders[order].dice[0] } : { order: null }); };
+// Un 5 donne 3 points, les remorques prennent la case quittée, pas de bonus ; la tourelle entre après le tracteur
+g = C3({ dice: [5, 5, 5, 5], pieces: [...rigs, far] }); truck(g); assert.equal(way(g, 2, 16).tone, 'go'); g.go(1, 0, 1); assert.deepEqual([0, 1, 2].map(i => pos(g, i)), [[1, 15, true], [1, 14, true], [2, 14, true]]); g.end0();
+g = C3({ dice: [3, 5, 5, 5], pieces: [[0, 2, 0], far] }); Object.assign(P(g, 0), { waiting: true, r: 0, x: -1 }); for (const i of [1, 2]) Object.assign(P(g, i), { alive: true, waiting: true }); truck(g); g.go(2, 1); assert.deepEqual([pos(g, 0), pos(g, 1), P(g, 2).waiting], [[2, 1, true], [2, 0, true], true]); g.end0();
+// Case infranchissable : un dégât, la case devient du bas-côté, et le camion continue
+g = C3({ dice: [3, 5, 5, 5], pieces: [[0, 5, 17], [1, 5, 16], far], dmg: [{ type: 'explosion' }] }); truck(g); assert.equal(way(g, 5, 18).tone, 'risk'); g.go(1, 1); assert.equal(P(g, 0).dmg.length, 1); assert.equal(g.terrain(5, 18), '.'); assert.deepEqual([pos(g, 0), pos(g, 1)], [[5, 19, true], [5, 18, true]]); g.end0();
+// Sans marqueur Décombres, l'obstacle n'est plus proposé
+g = C3({ pieces: [[0, 5, 17], far] }); for (let i = 0; i < 8; i++) g.S.rubble['0,' + i] = true; truck(g); assert(!g.request.options.some(o => o.terrain === '#')); assert.equal(way(g, 5, 18), undefined); done++;
+// Mine : un dégât. Huile : rien. Épave : retirée. Drone : rendu
+g = C3({ dice: [5, 5, 5, 5], pieces: [...rigs, far], tokens: { '2,14': 'mine', '2,15': 'huile', '2,16': 'epave' }, dmg: [{ type: 'sonne' }] }); truck(g); g.go(1, 1, 1); assert.deepEqual([pos(g, 0), P(g, 0).dmg.length, Object.keys(g.S.tokens).length], [[2, 16, true], 1, 0]); assert(!g.S.pieces.some(p => p.alive && p.size === 'E')); g.end0();
+g = C3({ pieces: [...rigs, far] }); g.S.players[1].drone = { r: 2, x: 14 }; truck(g); g.go(1); assert.equal(g.S.players[1].drone, null); g.end0();
+g = C3({ pieces: [...rigs, far] }); g.S.pieces.push({ id: 6, owner: -1, size: 'E', r: 2, x: 14, waiting: false, alive: true, dmg: [], stop: 0 }); truck(g); assert.equal(way(g, 2, 14).tone, 'go'); g.go(1); assert.equal(P(g, 6).alive, false); assert.deepEqual(pos(g, 0), [2, 14, true]); g.end0();
+// Citerne : un dégât au tracteur et à la section voisine, le camion continue
+g = C3({ dice: [3, 5, 5, 5], mods: ['camion', 'routes'], pieces: [...rigs, far], tokens: { '2,14': 'citerne' }, dmg: [{ type: 'bosse' }, { type: 'bosse' }] }); truck(g); g.go(1, 1); assert.deepEqual([0, 1, 2].map(i => P(g, i).dmg.length), [1, 1, 0]); assert.equal(P(g, 0).x, 15); g.end0();
+// Tremplin imprimé ignoré, même de travers ; nappe en feu écrasée ; brasier imprimé : le camion prend feu
+g = C3({ mods: ['camion', 'routes'], plates: ['1A', '7A', '4B'], pieces: [[0, 1, 11], far] }); truck(g); g.go(1); assert.deepEqual(pos(g, 0), [1, 12, true]); g.end0();
+g = C3({ mods: ['camion', 'routes'], pieces: [...rigs, far], tokens: { '2,14': 'nappe' } }); truck(g); g.go(1); assert(!P(g, 0).fire); g.end0();
+g = C3({ mods: ['camion', 'routes'], plates: ['1A', '7B', '4B'], pieces: [[0, 1, 11], far] }); truck(g); g.go(1); assert(P(g, 0).fire); g.end0();
+// Le tracteur percute : direction seule, jamais vers une section, relance du camion, et il poursuit
+g = C3({ dice: [3, 5, 5, 5], pieces: [...rigs, [5, 2, 14]], rolls: [['direction', 3], ['direction', 0], ['direction', 1]] }); truck(g); g.go(1); assert.deepEqual([g.request.type, g.request.player, g.request.dir], ['reroll', 0, 0]); g.answer({ yes: true }); assert.deepEqual(pos(g, 5), [3, 14, true]); assert.equal(g.request.type, 'move'); g.go(1); assert.deepEqual(pos(g, 0), [2, 15, true]); g.answer({ target: null }); g.end0();
+// Un véhicule entre sur une section : il est poussé, le camion ne bouge pas, et c'est le camion qui peut relancer
+const vs = o => sit({ mods: ['camion', ...(o.mods || [])], kinds: ['convoi', 'camion'], dice: [1, 5, 5, 5], ...o, mods: ['camion', ...(o.mods || [])] }), rigB = [[3, 2, 14], [4, 2, 13], [5, 2, 12]];
+g = vs({ pieces: [[2, 2, 11], ...rigB], rolls: [['direction', 0], ['direction', 4]] }); sends(g, 2); g.go(1); assert.deepEqual([g.request.type, g.request.player], ['reroll', 1]); g.answer({ yes: false }); assert.deepEqual([pos(g, 2), pos(g, 5)], [[1, 11, true], [2, 12, true]]); g.answer({ target: null }); g.end0();
+// Dérapage traverse une section
+g = vs({ dice: [2, 3, 5, 5], pieces: [[0, 1, 11], ...rigB] }); sends(g, 0, 'derapage'); g.go(2, 2); assert.equal(P(g, 0).alive, true); assert.deepEqual(pos(g, 0).slice(0, 2), [3, 12]); done++;
+// Ancre sans effet contre le camion, Harpon : dégât normal
+g = vs({ mods: ['cartes'], cards: { 2: 19 }, pieces: [[2, 2, 11], ...rigB], rolls: [['direction', 4]] }); sends(g, 2); g.go(1); assert.equal(g.request.type, 'reroll'); g.answer({ yes: false }); g.answer({ target: null }); g.end0();
+g = vs({ mods: ['cartes'], cards: { 2: 12 }, pieces: [[2, 2, 10], ...rigB], rolls: [['tir', 'P']], dmg: [{ type: 'embardee', dir: 0 }] }); sends(g, 2); g.go(1); g.answer({ yes: false }); assert.deepEqual([g.request.targets, g.request.odds], [[5], [4]]); g.answer({ target: 5 }); assert.deepEqual([pos(g, 5), P(g, 5).dmg.length], [[2, 12, true], 1]); g.end0();
+// Remorque détruite : elle et celles qui suivent sont perdues, une épave reste ; tracteur détruit au troisième dégât
+g = vs({ pieces: [[2, 3, 11], [3, 2, 15], [4, 2, 14, 1], [5, 2, 13]], rolls: [['tir', 'P']] }); sends(g, 2); g.go(1); g.answer({ yes: false }); assert.deepEqual(g.request.targets, [5]); g.answer({ target: null }); done++;
+g = vs({ pieces: [[2, 3, 12], [3, 2, 15], [4, 2, 14, 1], [5, 2, 13]], rolls: [['tir', 'P']] }); sends(g, 2); g.go(1); g.answer({ yes: false }); assert.deepEqual(g.request.targets, [4]); g.answer({ target: 4 }); assert.deepEqual([3, 4, 5].map(i => P(g, i).alive), [true, false, false]); assert.equal(g.at(2, 14).size, 'E'); assert.equal(g.at(2, 13), undefined); g.end0();
+g = vs({ pieces: [[2, 2, 12], [3, 2, 14, 2], [4, 3, 14], [5, 3, 15]], rolls: [['tir', 'P']] }); sends(g, 2); g.go(1); g.answer({ yes: false }); g.answer({ target: 3 }); assert.equal(g.over.winner, 0); g.end0();
+// Tir : une seule section, chacune ses cases, jamais les siennes
+g = C3({ pieces: [...rigs, [3, 2, 15], [4, 1, 13], [5, 2, 11 - 1]], rolls: [['tir', 'M']], dmg: [{ type: 'bosse' }] }); P(g, 5).x = 10; truck(g); g.go(1); assert.deepEqual([...g.request.targets].sort(), [3, 4]); g.answer({ target: 4 }); assert.equal(P(g, 4).dmg.length, 1); g.end0();
+g = C3({ pieces: [...rigs, [5, 2, 11]] }); P(g, 2).x = 11; P(g, 5).x = 10; g.answer({ die: 0, piece: 0 }); g.answer({ order: null }); g.go(1); assert.equal(g.request, null); done++;
+// Roquette à trois cases, Plein gaz, Largage, Atelier
+g = C3({ pieces: [...rigs, [4, 2, 16], [5, 2, 18]], dice: [1, 5, 6, 6], rolls: [['tir', 'M']], dmg: [{ type: 'bosse' }] }); truck(g, 'roquette'); assert.deepEqual(g.request.targets, [4]); g.answer({ target: 4 }); assert.equal(P(g, 4).dmg.length, 1); done++;
+g = C3({ pieces: [...rigs, far], dice: [1, 2, 6, 6] }); truck(g, 'gaz'); assert.equal(g.S.mv.pts, 3); g.go(1, 1, 1); g.end0();
+g = C3({ pieces: [...rigs, [3, 1, 10], [4, 2, 14]], dice: [1, 3, 6, 6], dmg: [{ type: 'bosse' }] }); truck(g, 'largage'); assert.deepEqual([P(g, 3).dmg.length, P(g, 4).dmg.length, P(g, 1).dmg.length, P(g, 2).alive, g.at(2, 11).size], [1, 0, 0, false, 'E']); done++;
+g = C3({ pieces: [[0, 2, 13, 1], [1, 2, 12, 1], [2, 2, 11], far], dice: [1, 6, 6, 6] }); truck(g, 'atelier'); pickOn(g, 'Bosse de la tourelle'); assert.deepEqual([0, 1].map(i => P(g, i).dmg.length), [1, 0]); g.go(1); g.end0();
+// Feu : un seul pour tout le camion, la brûlure touche le tracteur ; corrosion : un point de moins, jamais moins d'un
+g = C3({ mods: ['camion', 'routes'], pieces: [...rigs, far], fire: [0], rolls: [['brasier', 'brulure']], dmg: [{ type: 'pneu' }] }); truck(g); assert.equal(P(g, 0).dmg.length, 1); assert.equal(P(g, 0).x, 13); g.end0();
+g = C3({ mods: ['camion', 'routes'], pieces: [...rigs, far], dice: [3, 5, 5, 5], acid: [0] }); truck(g); assert.equal(g.S.mv.pts, 1); g.go(1); g.end0();
+// Fuite sur une remorque : le camion est corrodé, pas la case. Éclats : les sections sont ignorées
+g = vs({ mods: ['routes'], pieces: [[2, 2, 10], ...rigB], rolls: [['tir', 'P']], dmg: [{ type: 'fuite' }] }); sends(g, 2); g.go(1); g.answer({ yes: false }); g.answer({ target: 5 }); assert(P(g, 3).acid && !P(g, 5).acid); assert.deepEqual(g.S.acid, {}); g.end0();
+g = vs({ pieces: [[2, 2, 10], [0, 2, 17], ...rigB], rolls: [['tir', 'P'], ['direction', 0]], dmg: [{ type: 'eclats' }, { type: 'bosse' }] }); sends(g, 2); g.go(1); g.answer({ yes: false }); g.answer({ target: 5 }); assert.equal(P(g, 0).dmg.length, 1); g.end0();
+// Défilement : une remorque laissée derrière est perdue ; le tracteur qui passe la ligne gagne
+g = C3({ pieces: [[0, 2, 29], [1, 2, 28], [2, 2, 9], far] }); truck(g); g.go(1); assert.deepEqual([0, 1, 2].map(i => P(g, i).alive), [true, true, false]); done++;
+g = C3({ pieces: [[0, 2, 29], [1, 2, 28], far], last: true }); truck(g); g.go(1); assert.equal(g.over.how, 'course'); g.end0();
+// Trois tours, sans roue libre
+g = C3({ pieces: [...rigs, far] }); P(g, 0).played = true; assert.deepEqual([g.request.wheel, g.request.pieces], [false, [0]]); done++;
 
 console.log(done + ' situations conformes aux règles');
