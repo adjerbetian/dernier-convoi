@@ -6,7 +6,7 @@
 <meta name="claude:search" content="Jeu de course et de combat motorisé au tour par tour, pour 2 à 4 joueurs, Chacun mène trois véhicules et un drone sur une route en hexagones qui défile, avec dés, tirs, collisions et jetons cachés. Une vue par joueur pour le téléphone et une vue plateau pour la télé. Interface en français, désert en 3D vu en biais, véhicules de ferraille aux contours épais façon bande dessinée.">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Semi+Condensed:wght@600;700&family=Bowlby+One&display=swap">
-<link rel="stylesheet" href="style.css?v=22">
+<link rel="stylesheet" href="style.css?v=23">
 </head>
 <body>
 <div id="home-bg" aria-hidden="true" hidden></div>
@@ -18,6 +18,7 @@
     <button class="go" id="enter" type="button">Rejoindre une partie</button>
   </div>
   <form id="setup" hidden>
+    <div id="garage-wrap" hidden><div id="garage" aria-hidden="true"></div><div id="garage-bar"></div></div>
     <fieldset><legend>Joueurs</legend><div id="seats"></div><button id="add-seat" type="button">Ajouter un joueur</button></fieldset>
     <fieldset><legend>Extensions</legend><div id="mods"></div></fieldset>
     <label class="row" for="start">Plateau de départ
@@ -44,17 +45,20 @@
     <label for="viewpick">Vue</label><select id="viewpick"></select>
     <span id="round"></span><span id="peers"></span>
     <button id="cam-btn" type="button" title="Angle de caméra" aria-label="Changer d’angle de caméra">🎥</button>
+    <button id="snd-btn" type="button" title="Son" aria-label="Activer ou couper le son">🔊</button>
     <button id="invite" hidden>Inviter</button>
     <button id="full" type="button" aria-label="Plein écran" title="Plein écran" hidden><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/></svg></button>
     <button id="help-btn">Aide</button>
     <button id="quit">Quitter</button>
   </header>
   <div id="news" role="status" aria-live="polite"></div>
+  <div id="telemetry" aria-hidden="true" hidden></div>
   <div id="board"></div>
   <div id="dice" aria-hidden="true" hidden></div>
   <div id="alert" aria-hidden="true" hidden></div>
   <div id="fx-layer" aria-hidden="true"></div>
   <section id="panel" aria-label="Tour en cours"></section>
+  <div id="react-bar" aria-label="Klaxon et réactions" hidden></div>
   <section id="crews" aria-label="Convois"></section>
   <details id="journal"><summary>Journal</summary><button id="copy-log" type="button">Copier le journal</button><ol id="log"></ol></details>
 </div>
@@ -83,18 +87,18 @@
   <form method="dialog"><button class="go">Fermer</button></form></dialog>
 
 <script src="qrcode.js"></script>
-<script src="engine.js?v=22"></script>
-<script src="dice.js?v=22"></script>
-<script src="cards.js?v=22"></script>
-<script src="reach.js?v=22"></script>
-<script src="bot.js?v=22"></script>
-<script src="room.js?v=22"></script>
-<script src="board.js?v=22"></script>
+<script src="engine.js?v=23"></script>
+<script src="dice.js?v=23"></script>
+<script src="cards.js?v=23"></script>
+<script src="reach.js?v=23"></script>
+<script src="bot.js?v=23"></script>
+<script src="room.js?v=23"></script>
+<script src="board.js?v=23"></script>
 <script src="three.min.js"></script>
-<script src="board3d.js?v=22"></script>
-<script src="config.js?v=22"></script>
-<script src="migration.js?v=22"></script>
-<script src="cloud.js?v=22"></script>
-<script src="app.js?v=22"></script>
+<script src="board3d.js?v=23"></script>
+<script src="config.js?v=23"></script>
+<script src="migration.js?v=23"></script>
+<script src="cloud.js?v=23"></script>
+<script src="app.js?v=23"></script>
 </body>
 </html>

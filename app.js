@@ -1,7 +1,8 @@
 /* L'écran : une vue joueur (téléphone), une vue plateau (télé), et les commandes du tour. */
 {
 'use strict';
-const { ROOM, CREW, ROWS, DIRS, KIND, of, DAMAGE_NAME, MODS, TEAMS, CHIEFS, CARDS, ordersOf, ARC, step } = Convois, { Room, MS } = ConvoisRoom, { Cloud, OLDEST, follow: announced } = ConvoisCloud, { back: cardBack, flip } = ConvoisCards, { throwDice, flat, pips, say } = ConvoisDice, { reach } = ConvoisReach, { Board, Board3D, HomeDemo, CAR, terrain, portrait } = ConvoisBoard;
+const { ROOM, CREW, ROWS, DIRS, KIND, of, DAMAGE_NAME, MODS, TEAMS, CHIEFS, CARDS, ordersOf, ARC, step } = Convois, { Room, MS } = ConvoisRoom, { Cloud, OLDEST, follow: announced } = ConvoisCloud, { back: cardBack, flip, chiefPortrait, chiefPunchline, upgradeIcon, upgradeKind, upgradeLabel } = ConvoisCards, { throwDice, flat, pips, say } = ConvoisDice, { reach } = ConvoisReach, { Board, Board3D, HomeDemo, GarageDemo, CAR, terrain, portrait } = ConvoisBoard;
+const Sound = window.ConvoisSound || null;
 const $ = id => document.getElementById(id);
 const esc = s => String(s).replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
 const ORDER = { frappe: 'Frappe', turbo: 'Turbo', derapage: 'Dérapage', reparation: 'Réparation', ralliement: 'Ralliement', abordage: 'Abordage', renfort: 'Renfort', roquette: 'Roquette', gaz: 'Plein gaz', largage: 'Largage', atelier: 'Atelier' };
@@ -29,19 +30,33 @@ function fit(last = -1) {
   for (let i = seats.length - 1; i >= 0 && teams.filter(t => t === 'convoi').length > CONVOYS; i--) if (teams[i] === 'convoi' && i !== last) teams[i] = open.find(t => !teams.includes(t));
 }
 $('start').value = store.get('start') || ''; $('code').value = store.get('typed') || '';
+let garageDemo = null, garageSeat = 0;
+function syncGarage() {
+  if (garageSeat >= seats.length) garageSeat = 0;
+  const bar = $('garage-bar');
+  if (bar) bar.innerHTML = seats.map((n, i) => `<button type="button" class="c${i} ${i === garageSeat ? 'on' : ''}" data-gseat="${i}">${esc(n.trim() || COLORS[i])}${extra().length ? ' · ' + TEAMS[teams[i] || 'convoi'].name : ''}</button>`).join('');
+  if (garageDemo) garageDemo.setLineup(teams[garageSeat] || 'convoi', garageSeat);
+}
+if ($('garage-bar')) $('garage-bar').onclick = e => {
+  const b = e.target.closest('[data-gseat]'); if (!b) return;
+  garageSeat = +b.dataset.gseat; syncGarage();
+  const tk = teams[garageSeat] || 'convoi';
+  if (Sound) Sound.engine(tk === 'meute' ? 'B' : tk === 'camion' ? 'T' : 'M');
+};
 /** Liste des joueurs : deux au départ, un nom vide prend celui de la couleur. */
 function setup() {
   fit();
   $('seats').innerHTML = seats.map((name, i) => `<div class="seat c${i}"><i></i><input id="name${i}" aria-label="Nom du joueur ${i + 1}" placeholder="${COLORS[i]}" maxlength="14" autocomplete="off" value="${esc(name)}">${extra().length ? `<select id="team${i}" aria-label="Équipe du joueur ${i + 1}">${['convoi', ...extra()].map(t => `<option value="${t}" ${teams[i] === t ? 'selected' : ''}>${TEAMS[t].name}</option>`).join('')}</select>` : ''}${seats.length > MIN ? `<button type="button" data-drop="${i}" aria-label="Retirer le joueur ${i + 1}">✕</button>` : ''}</div>`).join('');
   $('add-seat').hidden = seats.length >= CONVOYS + extra().length;
   $('mods').innerHTML = Object.entries(MODS).filter(([, m]) => !m.of || mods.includes(m.of)).map(([k, m]) => `<label class="mod ${m.of ? 'sub' : ''}"><input type="checkbox" value="${k}" ${mods.includes(k) ? 'checked' : ''}><span><b>${m.name}</b>${m.about}</span></label>`).join('');
+  syncGarage();
 }
 function keep() { store.set('joueurs', seats); store.set('start', $('start').value); store.set('mods', mods); store.set('equipes', teams); }
-$('seats').onchange = e => { const i = +e.target.id.slice(4); if (!e.target.id.startsWith('team')) return; teams[i] = e.target.value; fit(i); keep(); setup(); $('team' + i).focus(); };
-$('seats').oninput = e => { if (e.target.id.startsWith('name')) seats[+e.target.id.slice(4)] = e.target.value; keep(); };
+$('seats').onchange = e => { const i = +e.target.id.slice(4); if (!e.target.id.startsWith('team')) return; teams[i] = e.target.value; garageSeat = i; fit(i); keep(); setup(); $('team' + i).focus(); };
+$('seats').oninput = e => { if (e.target.id.startsWith('name')) { seats[+e.target.id.slice(4)] = e.target.value; syncGarage(); } keep(); };
 $('seats').onclick = e => { const b = e.target.closest('[data-drop]'); if (b) { seats.splice(+b.dataset.drop, 1); teams.splice(+b.dataset.drop, 1); keep(); setup(); } };
-$('add-seat').onclick = () => { seats.push(''); keep(); setup(); $('name' + (seats.length - 1)).focus(); };
-$('mods').onchange = e => { const k = e.target.value; mods = mods.filter(m => m !== k && (e.target.checked || MODS[m].of !== k)); if (e.target.checked) { mods.push(k); const t = Object.keys(TEAMS).find(t => TEAMS[t].mod === k); if (t) { fit(); const i = teams.lastIndexOf('convoi'); teams[i] = t; } } setup(); keep(); $('mods').querySelector(`[value="${k}"]`).focus(); };
+$('add-seat').onclick = () => { seats.push(''); garageSeat = seats.length - 1; keep(); setup(); $('name' + (seats.length - 1)).focus(); };
+$('mods').onchange = e => { const k = e.target.value; mods = mods.filter(m => m !== k && (e.target.checked || MODS[m].of !== k)); if (e.target.checked) { mods.push(k); const t = Object.keys(TEAMS).find(t => TEAMS[t].mod === k); if (t) { fit(); const i = teams.lastIndexOf('convoi'); teams[i] = t; garageSeat = i; } } setup(); keep(); $('mods').querySelector(`[value="${k}"]`).focus(); };
 $('start').onchange = keep; $('code').oninput = () => store.set('typed', $('code').value);
 setup();
 const random = () => crypto.getRandomValues(new Uint32Array(1))[0];
@@ -76,16 +91,24 @@ for (const b of document.querySelectorAll('#home .back')) b.onclick = () => { lo
 $('join').onsubmit = e => { e.preventDefault(); const c = $('code').value.trim().toUpperCase(); if (/^[A-Z]{4,6}$/.test(c)) location.hash = c; else home('Le code compte quatre à six lettres.'); };
 const post = (u, b) => fetch(u, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(b) }).then(r => r.json());
 
-let homeDemo = null, photoFinish = '';
+let homeDemo = null, photoFinish = '', comicFrames = {}, radio = { miss: 0, lead: -1, line: '' }, lastTurnKey = '', justAssigned = null;
+function resetMatchFx() {
+  photoFinish = ''; comicFrames = {}; radio = { miss: 0, lead: -1, line: '' }; lastTurnKey = ''; justAssigned = null;
+  document.body.classList.remove('storm');
+  if ($('telemetry')) $('telemetry').hidden = true;
+  if ($('react-bar')) $('react-bar').hidden = true;
+}
 function home(error = '') {
   if (link) link.close();
-  link = null; epoch++; photoFinish = ''; document.body.classList.remove('storm');
+  link = null; epoch++; resetMatchFx();
   $('dice').hidden = $('alert').hidden = true; if ($('fx-layer')) $('fx-layer').innerHTML = ''; if (lock) { lock.release().catch(() => {}); lock = null; }
   $('home').hidden = false; $('game').hidden = true; $('home-error').textContent = error;
   if (!homeDemo && HomeDemo && $('home-bg')) { try { homeDemo = new HomeDemo($('home-bg')); } catch { /* sans WebGL */ } }
   if (homeDemo) homeDemo.setActive(true);
   const at = location.hash.slice(1);
   $('setup').hidden = at !== '/creer'; $('join').hidden = at !== '/rejoindre'; $('pick').hidden = !$('setup').hidden || !$('join').hidden;
+  if (at === '/creer' && !garageDemo && GarageDemo && $('garage')) { try { garageDemo = new GarageDemo($('garage')); } catch { /* sans WebGL */ } }
+  if (garageDemo) { garageDemo.setActive(at === '/creer'); if ($('garage-wrap')) $('garage-wrap').hidden = at !== '/creer'; if (at === '/creer') syncGarage(); }
   $('resume').hidden = !last(); $('by-code').hidden = !(urls || direct); $('no-link').hidden = !!(urls || direct);
 }
 /* Page rafraîchie : la partie se rejoue depuis la mémoire du téléphone, et ceci remet l'écran comme il était. */
@@ -99,7 +122,8 @@ document.addEventListener('visibilitychange', () => { if (document.hidden) remem
 function open(l) {
   if (link) link.close();
   if (homeDemo) homeDemo.setActive(false);
-  link = l; epoch++; photoFinish = ''; document.body.classList.remove('storm');
+  if (garageDemo) garageDemo.setActive(false);
+  link = l; epoch++; resetMatchFx();
   $('dice').hidden = $('alert').hidden = true; if ($('fx-layer')) $('fx-layer').innerHTML = ''; msg = shown = note = centered = common = trip = ran = back2 = null; queue = []; busy = false; sel = {};
   viewMode = store.get('view') || 'auto';
   again = store.get('page'); store.set('page', null); if (again && again.code !== (l.code || '')) again = null;
@@ -216,7 +240,8 @@ async function run() {
       } else $('dice').hidden = true;
       if (e.text) { const l = { ...e, player: e.view.active, round: e.view.round }; full.push(l); $('log').insertAdjacentHTML('afterbegin', line(l)); note = e; }
       if (e.kind === 'round') common = null; else if (e.dice && special(e.dice)) common = e.dice;
-      shown = e.view; paint(null, e); board.burst(e); fxStamp(e);
+      updateRadio(e);
+      shown = e.view; paint(null, e); board.burst(e); playEventSfx(e); fxStamp(e); captureComic(e);
       if (warn && e.kind === 'crash') alertBox(e, warn, ms);
       if (warn && e.kind === 'shot') { $('dice').hidden = true; alertBox(e, { hurt: warn.hurt, title: e.hit ? 'Touché !' : 'Raté !', sub: '' }, ms, e.hit ? 'hit' : 'miss'); }
       await new Promise(r => setTimeout(r, ms));
@@ -236,6 +261,14 @@ async function run() {
   if (back && back.n === msg.n) sel = back.sel;
   if (rewind() || drive()) return;   // trajet ou annulation en cours : pas besoin de redemander
   paint(msg.request);
+  const qNow = msg.request, mySeat = seat();
+  if (qNow && mySeat != null && qNow.player === mySeat && !msg.bots[mySeat]) {
+    const tk = msg.n + ':' + qNow.player + ':' + qNow.type;
+    if (tk !== lastTurnKey && (qNow.type === 'assign' || qNow.type === 'roll' || qNow.type === 'pick')) {
+      lastTurnKey = tk;
+      if (Sound) { Sound.turn(); Sound.vibe('turn'); }
+    }
+  }
   if (back) { if (board.gl) board.pan = back.pan; $('journal').open = back.journal; scrollTo(0, back.y); if (back.box === 'invite-box') $('invite').click(); else if (back.box) $(back.box).showModal(); }
 }
 
@@ -320,8 +353,118 @@ if ($('cam-btn')) {
     $('cam-btn').onclick = () => { ci = (ci + 1) % CAMS.length; applyCam(); };
   }
 }
-/* ---------- effets visuels BD (lignes de vitesse, flash, tampon, podium, photo-finish) ---------- */
+/* ---------- bouton Son (#1) ---------- */
+if ($('snd-btn')) {
+  if (!Sound) $('snd-btn').hidden = true;
+  else {
+    const applySnd = () => {
+      const on = Sound.isOn();
+      $('snd-btn').textContent = on ? '🔊' : '🔇';
+      $('snd-btn').classList.toggle('muted', !on);
+      $('snd-btn').title = on ? 'Couper le son' : 'Activer le son';
+      $('snd-btn').setAttribute('aria-label', $('snd-btn').title);
+    };
+    applySnd();
+    $('snd-btn').onclick = () => { const on = Sound.toggle(); applySnd(); if (on) Sound.click(); };
+  }
+}
+/* ---------- effets visuels BD, audio procédural, Radio Pirate, Planche BD 4 cases & Klaxon ---------- */
 const calmFx = matchMedia('(prefers-reduced-motion: reduce)');
+let lastMoveSfx = 0, nextRocketSfx = false;
+function playEventSfx(e) {
+  if (!Sound) return;
+  const txt = e.text || '';
+  if (e.kind === 'move') {
+    const now = performance.now();
+    if (now - lastMoveSfx > 280) {
+      lastMoveSfx = now;
+      const p = e.piece != null && e.view && e.view.pieces.find(x => x.id === e.piece);
+      Sound.engine(p ? p.size : 'M');
+    }
+  } else if (e.kind === 'order') {
+    if (txt.startsWith('Roquette')) nextRocketSfx = true;
+    Sound.order(txt);
+  } else if (e.kind === 'bonus') {
+    Sound.order('Bonus');
+  } else if (e.kind === 'shot') {
+    Sound.shot(!!e.hit, nextRocketSfx); nextRocketSfx = false;
+    if (e.hit) Sound.vibe('hit');
+  } else if (e.kind === 'crash') {
+    Sound.crash(); Sound.vibe('hit');
+  } else if (e.kind === 'damage') {
+    const big = e.card && e.card.type === 'explosion';
+    Sound.boom(big); Sound.vibe(big ? 'boom' : 'hit');
+  } else if (e.kind === 'kill') {
+    Sound.boom(true); Sound.vibe('boom');
+  } else if (e.kind === 'fire') {
+    Sound.card('incendie');
+  } else if (e.kind === 'acid') {
+    Sound.card('toxique');
+  } else if (e.kind === 'out') {
+    Sound.out(); Sound.vibe('boom');
+  } else if (e.kind === 'win') {
+    Sound.win(); Sound.vibe('turn');
+  }
+}
+function updateRadio(e) {
+  const txt = e.text || '', v = e.view;
+  if (!v) return;
+  const pl = v.players[v.active];
+  if (e.kind === 'shot') {
+    if (e.hit) radio.miss = 0;
+    else {
+      radio.miss++;
+      if (radio.miss >= 3) radio.line = 'Trois tirs dans le sable ! On règle les viseurs, les gars !';
+    }
+  } else if (e.kind === 'kill') {
+    if (/propre drone/i.test(txt)) radio.line = 'Auto-sabotage ! Quelqu’un a oublié où il avait garé son drone !';
+    else if (/sacrifiée/i.test(txt)) radio.line = 'Kamikaze sur deux roues ! La Meute ne connaît pas la peur !';
+    else radio.line = 'Un tas de ferraille fumant de plus sur l’asphalte !';
+  } else if (e.kind === 'crash' && txt.startsWith('Abordage')) {
+    radio.line = 'Abordage plein gaz ! Ça va laisser des traces sur la carrosserie !';
+  } else if (e.kind === 'order') {
+    if (txt.includes('pulvérise')) radio.line = 'Le Mastodonte fait du gravier ! Plus rien ne l’arrête !';
+    else if (txt.startsWith('Largage')) radio.line = 'Remorque larguée ! Attention aux éclats derrière !';
+    else if (pl && pl.chief && CHIEFS[pl.chief] && txt.startsWith(CHIEFS[pl.chief].title)) {
+      radio.line = pl.name + ' sort la botte secrète de ' + CHIEFS[pl.chief].name + ' !';
+    }
+  } else if (e.kind === 'dice' && txt.includes('s’envole')) {
+    radio.line = 'Décollage immédiat ! Pas besoin de piste dans le désert !';
+  } else if (e.kind === 'scroll') {
+    radio.line = v.last ? 'Dernier plateau ! La tempête se déchaîne, sprint final !' : 'La tempête avale l’arrière-garde ! Accélérez ou périssez !';
+  } else if (e.kind === 'out') {
+    radio.line = 'Un convoi mord la poussière ! Qui sera le prochain ?';
+  } else if (e.kind === 'win' && v.over) {
+    radio.line = 'Et c’est plié ! ' + v.players[v.over.winner].name + ' règne sur le désert !';
+  } else if (e.kind === 'move' && v.round >= 2) {
+    let best = -1, lead = -1;
+    for (const p of v.pieces) if (!p.waiting && p.owner >= 0 && p.x > best) { best = p.x; lead = p.owner; }
+    if (lead >= 0 && radio.lead >= 0 && lead !== radio.lead) radio.line = 'Changement en tête ! ' + v.players[lead].name + ' prend les commandes !';
+    if (lead >= 0) radio.lead = lead;
+  }
+}
+function captureComic(e) {
+  if (!board.snapshot) return;
+  const grab = (slot, capText, prio = 1) => {
+    if (comicFrames[slot] && comicFrames[slot].prio >= prio) return;
+    const src = board.snapshot();
+    if (src) comicFrames[slot] = { src, cap: capText, prio };
+  };
+  if (e.kind === 'move' && !comicFrames.start && e.view && e.view.pieces.some(p => !p.waiting && p.owner >= 0)) {
+    grab('start', '1. DÉPART', 1);
+  } else if (e.kind === 'kill') {
+    grab('crash', '2. GROS K.O. !', 3);
+  } else if (e.kind === 'damage' && e.card && e.card.type === 'explosion') {
+    grab('crash', '2. KABOOM !', 2);
+  } else if (e.kind === 'crash') {
+    grab('crash', '2. GROS CHOC !', 1);
+  } else if (e.kind === 'shot') {
+    grab('shot', e.hit ? '3. TIR AU BUT !' : '3. DUEL AU FEU !', e.hit ? 2 : 1);
+  } else if (e.kind === 'win') {
+    const src = photoFinish || board.snapshot();
+    if (src) { photoFinish = src; comicFrames.finish = { src, cap: '4. ARRIVÉE !', prio: 3 }; }
+  }
+}
 function fxOverlay(cls, html, ms) {
   const host = $('fx-layer'); if (!host || calmFx.matches) return;
   const el = document.createElement('div'); el.className = cls + ' go'; if (html) el.innerHTML = html;
@@ -340,28 +483,65 @@ function fxStamp(e) {
   else if (e.kind === 'win') {
     if (!photoFinish && board.snapshot) photoFinish = board.snapshot();
     fxOverlay('fx-stamp c' + (e.view.over ? e.view.over.winner : 0), 'Victoire !<small>' + esc(e.text) + '</small>', 1500);
+  } else if ((e.kind === 'order' || e.kind === 'dice') && e.text && e.view) {
+    const pl = e.view.players[e.view.active], c = pl && pl.chief && CHIEFS[pl.chief];
+    if (c && e.text.startsWith(c.title)) {
+      fxOverlay('fx-punch c' + pl.id, `${chiefPortrait(pl.chief, pl.id)}<div><b>${esc(c.name)} · ${esc(c.title)}</b><span>« ${esc(chiefPunchline(pl.chief))} »</span></div>`, 1900);
+    }
   }
 }
+function comicList() {
+  const order = ['start', 'crash', 'shot', 'finish'];
+  return order.map(k => comicFrames[k]).filter(Boolean);
+}
 function savePhotoFinish(v) {
-  if (!photoFinish) return;
-  const img = new Image();
-  img.onload = () => {
-    const cv = document.createElement('canvas'); cv.width = 1200; cv.height = 760;
+  const frames = comicList();
+  if (frames.length < 2) {
+    if (!photoFinish) return;
+    const img = new Image();
+    img.onload = () => {
+      const cv = document.createElement('canvas'); cv.width = 1200; cv.height = 760;
+      const g = cv.getContext('2d'), w = v.over ? v.players[v.over.winner] : null;
+      g.fillStyle = '#fff4dc'; g.fillRect(0, 0, cv.width, cv.height);
+      g.strokeStyle = '#17121f'; g.lineWidth = 18; g.strokeRect(18, 18, cv.width - 36, cv.height - 36);
+      g.drawImage(img, 42, 118, cv.width - 84, cv.height - 196);
+      g.lineWidth = 8; g.strokeRect(42, 118, cv.width - 84, cv.height - 196);
+      g.fillStyle = ['#e8412e', '#2b8fd0', '#f7c21c', '#8f55c0', '#2f9e4f', '#e56aa8'][v.over ? v.over.winner : 0] || '#ffd21f';
+      g.fillRect(42, 42, cv.width - 84, 64); g.strokeRect(42, 42, cv.width - 84, 64);
+      g.fillStyle = v.over && (v.over.winner === 2 || v.over.winner === 5) ? '#17121f' : '#ffffff';
+      g.font = '400 34px "Bowlby One",Impact,sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+      g.fillText('FIN DU CONVOI — VICTOIRE DE ' + (w ? w.name.toUpperCase() : ''), cv.width / 2, 76);
+      g.fillStyle = '#17121f'; g.font = '700 24px "Barlow Semi Condensed",sans-serif';
+      g.fillText(v.over ? v.over.text : 'Dernier Convoi', cv.width / 2, cv.height - 46);
+      const a = document.createElement('a'); a.download = 'dernier-convoi-victoire.png'; a.href = cv.toDataURL('image/png'); a.click();
+    };
+    img.src = photoFinish;
+    return;
+  }
+  Promise.all(frames.map(f => new Promise(res => { const im = new Image(); im.onload = () => res({ im, cap: f.cap }); im.onerror = () => res(null); im.src = f.src; }))).then(loaded => {
+    const ok = loaded.filter(Boolean); if (!ok.length) return;
+    const cv = document.createElement('canvas'); cv.width = 1280; cv.height = 920;
     const g = cv.getContext('2d'), w = v.over ? v.players[v.over.winner] : null;
     g.fillStyle = '#fff4dc'; g.fillRect(0, 0, cv.width, cv.height);
-    g.strokeStyle = '#17121f'; g.lineWidth = 18; g.strokeRect(18, 18, cv.width - 36, cv.height - 36);
-    g.drawImage(img, 42, 118, cv.width - 84, cv.height - 196);
-    g.lineWidth = 8; g.strokeRect(42, 118, cv.width - 84, cv.height - 196);
+    g.strokeStyle = '#17121f'; g.lineWidth = 16; g.strokeRect(16, 16, cv.width - 32, cv.height - 32);
     g.fillStyle = ['#e8412e', '#2b8fd0', '#f7c21c', '#8f55c0', '#2f9e4f', '#e56aa8'][v.over ? v.over.winner : 0] || '#ffd21f';
-    g.fillRect(42, 42, cv.width - 84, 64); g.strokeRect(42, 42, cv.width - 84, 64);
+    g.fillRect(36, 36, cv.width - 72, 68); g.lineWidth = 7; g.strokeRect(36, 36, cv.width - 72, 68);
     g.fillStyle = v.over && (v.over.winner === 2 || v.over.winner === 5) ? '#17121f' : '#ffffff';
     g.font = '400 34px "Bowlby One",Impact,sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
-    g.fillText('FIN DU CONVOI — VICTOIRE DE ' + (w ? w.name.toUpperCase() : ''), cv.width / 2, 76);
-    g.fillStyle = '#17121f'; g.font = '700 24px "Barlow Semi Condensed",sans-serif';
-    g.fillText(v.over ? v.over.text : 'Dernier Convoi', cv.width / 2, cv.height - 46);
-    const a = document.createElement('a'); a.download = 'dernier-convoi-victoire.png'; a.href = cv.toDataURL('image/png'); a.click();
-  };
-  img.src = photoFinish;
+    g.fillText('DERNIER CONVOI — PLANCHE DE ' + (w ? w.name.toUpperCase() : 'LA COURSE'), cv.width / 2, 72);
+    const cols = 2, rows = Math.ceil(ok.length / 2), pad = 20, cw = (cv.width - 72 - pad) / cols, ch = (cv.height - 196 - (rows > 1 ? pad : 0)) / rows;
+    ok.forEach((p, idx) => {
+      const col = idx % 2, row = Math.floor(idx / 2), x = 36 + col * (cw + pad), y = 122 + row * (ch + pad);
+      g.drawImage(p.im, x, y, cw, ch);
+      g.lineWidth = 7; g.strokeStyle = '#17121f'; g.strokeRect(x, y, cw, ch);
+      g.fillStyle = '#ffd21f'; g.fillRect(x + 12, y + 12, 230, 36); g.lineWidth = 4; g.strokeRect(x + 12, y + 12, 230, 36);
+      g.fillStyle = '#17121f'; g.font = '400 18px "Bowlby One",Impact,sans-serif'; g.textAlign = 'left'; g.textBaseline = 'middle';
+      g.fillText(p.cap, x + 22, y + 31);
+    });
+    g.fillStyle = '#17121f'; g.font = '700 24px "Barlow Semi Condensed",sans-serif'; g.textAlign = 'center';
+    g.fillText(v.over ? v.over.text : 'Dernier Convoi', cv.width / 2, cv.height - 40);
+    const a = document.createElement('a'); a.download = 'dernier-convoi-planche-bd.png'; a.href = cv.toDataURL('image/png'); a.click();
+  });
 }
 function podiumHtml(v) {
   const n = v.players.length, cnt = () => Array(n).fill(0);
@@ -389,11 +569,81 @@ function podiumHtml(v) {
     best(slip, 'Roi de la glisse', 'dérapage(s) boue/huile'),
     best(nitro, 'Accro au nitro', 'boost(s)'),
   ].filter(Boolean).slice(0, 4);
-  if (!photoFinish && board.snapshot) photoFinish = board.snapshot();
-  const win = v.over && v.players[v.over.winner];
-  const pf = photoFinish && win ? `<div class="photo-finish c${win.id}"><div class="pf-cap">Fin du convoi — Victoire ${esc(of(win.name))} !</div><img class="pf-img" alt="Vignette de fin de partie" src="${photoFinish}"><div class="pf-bar"><span>${esc(v.over.text)}</span><button type="button" data-act="save-pf">Enregistrer la vignette</button></div></div>` : '';
+  if (!photoFinish && board.snapshot) { photoFinish = board.snapshot(); if (!comicFrames.finish && photoFinish) comicFrames.finish = { src: photoFinish, cap: '4. ARRIVÉE !', prio: 3 }; }
+  const win = v.over && v.players[v.over.winner], frames = comicList();
+  const body = frames.length >= 2
+    ? `<div class="comic-strip">${frames.map(f => `<div class="comic-cell"><img alt="${esc(f.cap)}" src="${f.src}"><span>${esc(f.cap)}</span></div>`).join('')}</div>`
+    : `<img class="pf-img" alt="Vignette de fin de partie" src="${photoFinish}">`;
+  const btnText = frames.length >= 2 ? 'Enregistrer la planche BD' : 'Enregistrer la vignette';
+  const pf = (photoFinish || frames.length) && win ? `<div class="photo-finish c${win.id}"><div class="pf-cap">Fin du convoi — Victoire ${esc(of(win.name))} !</div>${body}<div class="pf-bar"><span>${esc(v.over.text)}</span><button type="button" data-act="save-pf">${btnText}</button></div></div>` : '';
   const pod = list.length ? `<div class="podium"><div class="podium-title">Palmarès du désert</div><div class="awards">${list.map(a => `<div class="award c${a.i}"><b>${a.title}</b><span>${esc(a.desc)}</span></div>`).join('')}</div></div>` : '';
   return pf + pod;
+}
+/* ---------- Barre de course « Télémétrie Live » sur la vue Télé (#4) ---------- */
+function renderTelemetry(v, tv) {
+  const el = $('telemetry'); if (!el) return;
+  if (!tv || !v || !v.round) { el.hidden = true; return; }
+  el.hidden = false;
+  const total = Math.max(50, v.base + 30);
+  const stormPct = Math.min(82, (v.base / total) * 100);
+  const pos = v.players.map(pl => {
+    const cars = v.pieces.filter(p => p.owner === pl.id && !p.waiting);
+    const maxX = cars.length ? Math.max(...cars.map(p => p.x)) : v.base;
+    const minX = cars.length ? Math.min(...cars.map(p => p.x)) : v.base;
+    return { pl, maxX, minX, alive: pl.alive, onRoad: cars.length > 0 };
+  });
+  const alivePos = pos.filter(p => p.alive);
+  const topX = alivePos.length ? Math.max(...alivePos.map(p => p.maxX)) : v.base;
+  const leader = alivePos.find(p => p.maxX === topX && p.onRoad);
+  const doomZone = !v.last && topX >= v.base + 22;
+  const doomed = doomZone ? alivePos.filter(p => p.onRoad && p.minX < v.base + 10) : [];
+  const pipsHtml = alivePos.map(({ pl, maxX, minX, onRoad }) => {
+    const pct = Math.max(3, Math.min(97, ((maxX + 0.5) / total) * 100));
+    const isLead = leader && leader.pl.id === pl.id, isDoom = doomZone && onRoad && minX < v.base + 10;
+    return `<span class="tele-pip c${pl.id} ${isLead ? 'lead' : ''} ${isDoom ? 'doom' : ''}" style="left:${pct.toFixed(1)}%" title="${esc(pl.name)}">${esc(pl.name[0].toUpperCase())}</span>`;
+  }).join('');
+  const leftTag = leader ? `<span class="tele-badge lead">🏁 En tête : ${esc(leader.pl.name)}</span>` : '<span>Départ de la course</span>';
+  const rightTag = doomed.length ? `<span class="tele-badge doom">⚠️ Danger tempête : ${esc(doomed.map(d => d.pl.name).join(', '))}</span>` : `<span>${v.last ? '🔥 Dernier plateau !' : 'Arrivée · 50 cases'}</span>`;
+  el.innerHTML = `<div class="tele-meta">${leftTag}${rightTag}</div><div class="tele-track"><div class="tele-storm" style="width:${stormPct.toFixed(1)}%"></div><div class="tele-fin"></div>${pipsHtml}</div>`;
+}
+/* ---------- Réactions BD & Klaxon (#10) ---------- */
+const REACTS = [['honk', '📯', 'TUT-TUT!'], ['rip', '💀', 'R.I.P.'], ['sniper', '🎯', 'SNIPER!'], ['miss', '🤡', 'RATÉ!']];
+const reactChan = typeof BroadcastChannel !== 'undefined' ? new BroadcastChannel('convois-react') : null;
+function showReact(playerId, kind) {
+  const r = REACTS.find(x => x[0] === kind); if (!r) return;
+  if (Sound) Sound.react(kind, playerId);
+  const pl = shown && shown.players[playerId];
+  const label = r[1] + ' ' + r[2];
+  const card = $('crews') && $('crews').querySelector('.crew.c' + playerId);
+  if (card) {
+    const old = card.querySelector('.crew-bubble'); if (old) old.remove();
+    const b = document.createElement('div'); b.className = 'crew-bubble'; b.textContent = label;
+    card.append(b); setTimeout(() => b.remove(), 1850);
+  } else {
+    fxOverlay('fx-stamp c' + playerId, label + (pl ? '<small>' + esc(pl.name) + '</small>' : ''), 1150);
+  }
+}
+function sendReact(kind) {
+  if (!shown) return;
+  const me = seat();
+  const pid = me != null ? me : shown.active;
+  showReact(pid, kind);
+  if (reactChan) try { reactChan.postMessage({ code: link && link.code || 'local', pid, kind }); } catch { /* noop */ }
+}
+if (reactChan) reactChan.onmessage = ev => {
+  const d = ev.data || {};
+  if (shown && d.code === (link && link.code || 'local')) showReact(d.pid, d.kind);
+};
+window.ConvoisReact = showReact;
+function renderReactBar() {
+  const bar = $('react-bar'); if (!bar) return;
+  if (!shown || shown.over) { bar.hidden = true; return; }
+  bar.hidden = false;
+  if (!bar.dataset.init) {
+    bar.dataset.init = '1';
+    bar.innerHTML = '<span class="react-lbl">Ambiance</span>' + REACTS.map(([k, ic, txt]) => `<button type="button" data-react="${k}" title="${txt}">${ic} ${k === 'honk' ? 'Klaxon' : txt}</button>`).join('');
+    bar.onclick = e => { const b = e.target.closest('[data-react]'); if (b) sendReact(b.dataset.react); };
+  }
 }
 const picture = (size, owner) => board.gl ? `<img alt="" src="${portrait(board.gl, size, owner)}">` : `<svg viewBox="-32 -20 64 40" class="c${owner}" aria-hidden="true">${CAR[size]}</svg>`;
 const cap = s => s[0].toUpperCase() + s.slice(1);
@@ -422,8 +672,10 @@ function paint(q, e) {
   const focus = v.mv ? v.mv.id : q && q.piece != null ? q.piece : sel.piece;
   board.draw(v, { ...marks, focus });
   news(q, e, me);
+  renderTelemetry(v, tv);
   $('panel').hidden = tv; $('panel').className = tv ? '' : 'c' + star;
   if (!tv) panel(can ? q : null, star, q, veil);
+  renderReactBar();
   const host = $('fx-layer'), tvPod = host && host.querySelector('.tv-podium');
   if (tv && v.over && !busy) {
     const ph = podiumHtml(v);
@@ -443,6 +695,7 @@ function news(q, e, me) {
   else {
     html = '<span>' + esc(waiting(q)) + '</span>';
   }
+  if (me === null && radio.line) html += `<span class="pirate"><b>📻 Radio Pirate</b> ${esc(radio.line)}</span>`;
   const changed = html !== lastNews; lastNews = html;
   n.className = 'c' + who;
   n.innerHTML = html;
@@ -466,14 +719,14 @@ function kit(pl) {
   const c = CHIEFS[pl.chief], cars = shown.pieces.filter(p => p.owner === pl.id && p.card);
   if (!c && !cars.length) return '';
   const use = ({ card }) => (card.used ? ' Déjà servi cette manche.' : CARDS[card.id][2] ? ' Une fois par ' + CARDS[card.id][2] + '.' : '');
-  return `<details class="kit" ${kitOpen ? 'open' : ''}><summary>${c ? esc(c.name) + ', ' + esc(c.role) : 'Améliorations'}</summary>${c ? `<p><b>Atout.</b> ${esc(c.perk)}</p><p><b>${esc(c.title)} (${span(c.dice[c.special])}).</b> ${esc(c.about)}</p>` : ''}${cars.map(p => `<p><b>${KIND[p.size]}, ${esc(CARDS[p.card.id][0])}.</b> ${esc(CARDS[p.card.id][1] + use(p))}</p>`).join('')}</details>`;
+  return `<details class="kit" ${kitOpen ? 'open' : ''}><summary>${c ? chiefPortrait(pl.chief, pl.id) + '<span>' + esc(c.name) + ', ' + esc(c.role) + '</span>' : 'Améliorations'}</summary>${c ? `<p><b>Atout.</b> ${esc(c.perk)}</p><p><b>${esc(c.title)} (${span(c.dice[c.special])}).</b> ${esc(c.about)}</p>` : ''}${cars.map(p => `<p><span class="upg u-${upgradeKind(p.card.id)} ${p.card.used ? 'tilt' : ''}">${upgradeIcon(p.card.id)}${KIND[p.size]} · ${esc(CARDS[p.card.id][0])}</span> ${esc(CARDS[p.card.id][1] + use(p))}</p>`).join('')}</details>`;
 }
 $('panel').addEventListener('toggle', e => { if (e.target.isConnected && e.target.open !== kitOpen) { kitOpen = e.target.open; store.set('fiche', kitOpen); } }, true);
 function crew(p, q) {
   const all = roster(p);
   const state = x => !x ? (p.kind === 'meute' ? '✕' : 'éliminé') : x.waiting ? 'au départ' : down(x) ? 'hors service' : spot(x.r, x.x) + (x.dmg.length ? ', ' + x.dmg.length + (x.dmg.length > 1 ? ' dégâts' : ' dégât') : '') + ills(x);
-  return `<div class="crew c${p.id} ${q && q.player === p.id ? 'now' : ''} ${p.alive ? '' : 'out'}"><h3>${esc(p.name)}${p.alive ? '' : ', éliminé'}</h3>${p.chief ? `<div class="boss">${esc(CHIEFS[p.chief].name)}</div>` : ''}
-  <div class="trio n${all.length}">${all.map(([k, name, x]) => `<span class="${x ? spent(x) ? 'spent-car' : '' : 'no'}"><span class="pic">${picture(k, p.id)}${given(x)}</span><span class="st"><b>${name}</b>${state(x)}${x && x.card ? `<i class="upg ${x.card.used ? 'tilt' : ''}">${CARDS[x.card.id][0]}</i>` : ''}</span></span>`).join('')}</div>
+  return `<div class="crew c${p.id} ${q && q.player === p.id ? 'now' : ''} ${p.alive ? '' : 'out'}"><h3>${esc(p.name)}${p.alive ? '' : ', éliminé'}</h3>${p.chief ? `<div class="boss">${chiefPortrait(p.chief, p.id)}<span>${esc(CHIEFS[p.chief].name)}</span></div>` : ''}
+  <div class="trio n${all.length}">${all.map(([k, name, x]) => `<span class="${x ? spent(x) ? 'spent-car' : '' : 'no'}"><span class="pic">${picture(k, p.id)}${given(x)}</span><span class="st"><b>${name}</b>${state(x)}${x && x.card ? `<i class="upg u-${upgradeKind(x.card.id)} ${x.card.used ? 'tilt' : ''}">${upgradeIcon(x.card.id)}${CARDS[x.card.id][0]}</i>` : ''}</span></span>`).join('')}</div>
   <div class="list">${all.map(([k, name, x]) => (k === 'B' ? 'Moto ' : '') + name + ' : ' + state(x) + (x && x.die ? ', dé ' + x.die : '') + (x && x.card ? ', ' + CARDS[x.card.id][0] : '') + (spent(x) ? ', a joué' : '')).join('<br>')}</div>
   <div class="mini">${p.dice.map(d => `<span class="face ${d.used ? 'u' : ''}" role="img" aria-label="${d.v}">${pips(d.v)}</span>`).join('')}</div></div>`;
 }
@@ -530,7 +783,18 @@ function panel(q, me, any, veil) {
   const pl = shown.players[me], v = shown, kind = q && q.type;
   let ask = '', act = '', dice = [], key = [];
   if (kind === 'reveal') { ask = q.ask; act = `<button class="cardpick" data-act="reveal" aria-label="Retourner la carte">${cardBack(q.what)}</button>`; }
-  if (kind === 'pick') { ask = q.ask; act = q.options.map((o, i) => o.about ? `<button class="choice" data-act="pick:${i}"><b>${esc(o.text)}</b>${o.about.map(t => `<span>${esc(t)}</span>`).join('')}</button>` : o.cell && q.options.length > 8 ? '' : `<button class="${o.token == null || o.token === false ? '' : 'go'}" data-act="pick:${i}">${esc(o.text)}</button>`).join(''); }
+  if (kind === 'pick') {
+    ask = q.ask;
+    act = q.options.map((o, i) => {
+      if (o.about && typeof o.token === 'string' && CHIEFS[o.token]) {
+        return `<button class="choice choice-chief" data-act="pick:${i}">${chiefPortrait(o.token, me)}<b>${esc(o.text)}</b>${o.about.map(t => `<span>${esc(t)}</span>`).join('')}</button>`;
+      }
+      if (o.about && typeof o.token === 'number' && CARDS[o.token]) {
+        return `<button class="choice choice-tarot u-${upgradeKind(o.token)}" data-act="pick:${i}"><span class="tarot-badge">${upgradeIcon(o.token)}</span><b>${esc(o.text)}<i class="tarot-tag">${upgradeLabel(o.token)}</i></b>${o.about.map(t => `<span>${esc(t)}</span>`).join('')}</button>`;
+      }
+      return o.about ? `<button class="choice" data-act="pick:${i}"><b>${esc(o.text)}</b>${o.about.map(t => `<span>${esc(t)}</span>`).join('')}</button>` : o.cell && q.options.length > 8 ? '' : `<button class="${o.token == null || o.token === false ? '' : 'go'}" data-act="pick:${i}">${esc(o.text)}</button>`;
+    }).join('');
+  }
   if (kind === 'roll') { ask = q.ask; act = `<button class="go throw" data-act="roll">${q.dice.length > 1 ? 'Lancer les dés' : 'Lancer le dé'}</button>`; }
   if (kind === 'assign') { dice = q.dice; ask = pl.kind === 'camion' ? 'Choisis un dé pour ton camion : 1 ou 2 donne 1 point, 3 ou 4 donne 2, 5 ou 6 donne 3.' : pl.kind === 'meute' ? (q.wheel ? 'Roue libre : choisis un dé à dépenser et une moto qui avance d’une case.' : 'Choisis un dé et une moto. Tu pourras en ajouter une deuxième.') : q.wheel ? 'Roue libre : choisis un dé à dépenser et un véhicule qui avance d’une case.' : 'Choisis un dé et le véhicule qui le reçoit.'; }
   if (kind === 'order') {
@@ -561,12 +825,13 @@ function panel(q, me, any, veil) {
     const can = kind === 'assign' && p && q.pieces.includes(p.id);
     const fix = kind === 'order' && sel.order === 'reparation' && sel.die != null && p;
     const tag = can ? 'button' : 'div';
-    return `<${tag} class="card c${me} ${p ? '' : 'gone'} ${p && sel.piece === p.id ? 'on' : ''} ${spent(p) ? 'spent-car' : ''}" ${can ? `data-act="piece:${p.id}"` : ''}><span class="pic">${picture(s, me)}${given(p)}</span><b>${name}</b>
+    return `<${tag} class="card c${me} ${p ? '' : 'gone'} ${p && sel.piece === p.id ? 'on' : ''} ${p && justAssigned === p.id ? 'just-assigned' : ''} ${spent(p) ? 'spent-car' : ''}" ${can ? `data-act="piece:${p.id}"` : ''}><span class="pic">${picture(s, me)}${given(p)}</span><b>${name}</b>
     <span>${!p ? 'BUC'.includes(s) ? 'Perdue' : 'Éliminé' : down(p) ? 'Hors service' : (p.waiting ? 'Au départ' : 'En ' + spot(p.r, p.x))}</span>${spent(p) ? '<span class="over">A joué</span>' : ''}
-    ${p && p.card ? `<span class="upg ${p.card.used ? 'tilt' : ''}">${CARDS[p.card.id][0]}</span>` : ''}${p && p.shield ? '<span class="upg shield">Bouclier</span>' : ''}
+    ${p && p.card ? `<span class="upg u-${upgradeKind(p.card.id)} ${p.card.used ? 'tilt' : ''}">${upgradeIcon(p.card.id)}${CARDS[p.card.id][0]}</span>` : ''}${p && p.shield ? '<span class="upg shield">Bouclier</span>' : ''}
     ${p ? ['fire', 'acid'].filter(k => p[k]).map(k => fix ? `<button class="dmg" data-act="fix:${p.id},${k}">${{ fire: 'Éteindre le feu', acid: 'Nettoyer la corrosion' }[k]}</button>` : `<span class="dmg ill-${k}">${{ fire: 'En feu', acid: 'Corrodé' }[k]}</span>`).join('') : ''}
     ${p ? p.dmg.map((t, j) => fix ? `<button class="dmg" data-act="fix:${p.id},${j}">Retirer ${DAMAGE_NAME[t.type]}</button>` : `<span class="dmg">${DAMAGE_NAME[t.type]}</span>`).join('') : ''}</${tag}>`;
   }).join('');
+  justAssigned = null;
   const old = document.activeElement && document.activeElement.dataset ? document.activeElement.dataset.act : null;
   const endPod = !q && v.over ? podiumHtml(v) : '';
   $('panel').innerHTML = `<div class="ask">${esc(ask)}</div>${legend ? `<div class="legend">${legend}</div>` : ''}${act ? `<div class="line">${act}</div>` : ''}${endPod}
@@ -584,6 +849,7 @@ function pick(what) {
   if (k === 'me') { unveiled = +arg; if (link.code) doer(unveiled); return paint(act()); }
   const q = act();
   if (!q || msg.bots[q.player] || q.player !== seat()) return;
+  if (Sound) { Sound.click(); Sound.vibe('tap'); }
   const n = msg.n, send = a => { doer(q.player); link.answer(n, a); };
   if (k === 'undo') { trip = null; back2 = ran && ran.to === n ? ran.from : n - 1; ran = null; return link.undo(n); }
   if (k === 'way') { const w = ways(q)[+arg]; if (!w) return; trip = { player: q.player, piece: q.piece, n, path: [...w.path], at: null }; ran = { from: n, to: n }; doer(q.player); drive(); return; }
@@ -593,7 +859,7 @@ function pick(what) {
   if (k === 'die') sel.die = +arg;
   if (q.type === 'assign') {
     if (k === 'piece') sel.piece = +arg;
-    if (sel.die != null && sel.piece != null) return send({ die: sel.die, piece: sel.piece });
+    if (sel.die != null && sel.piece != null) { justAssigned = sel.piece; return send({ die: sel.die, piece: sel.piece }); }
   } else if (q.type === 'order') {
     if (k === 'none') return send({ order: null });
     if (k === 'order') { const o = q.orders[arg]; sel = sel.order === arg ? {} : { order: arg, die: o.dice.length === 1 ? o.dice[0] : null }; }
