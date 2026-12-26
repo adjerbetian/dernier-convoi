@@ -6,7 +6,7 @@ Sans Internet, sur le même Wi-Fi : `node server.js` sur un ordinateur (Node.js 
 
 - `cloud.js` : le partage de la partie entre appareils, coup par coup. Augmenter `VERSION` quand les règles du jeu ou les coups changent.
 - `engine.js` : les règles, sans affichage. `bot.js` : l'adversaire ordinateur. `room.js` : une partie et ses écrans.
-- `reach.js` : les cases accessibles et le chemin pour y aller. `dice.js` (dés qui roulent), `board3d.js` : la route en 3D (three.js 0.147, licence MIT, fourni) ; ses couleurs sont dans `THEME` et ses véhicules dans `MODELS`. `style.css` : l'interface. `board.js` : vue du dessus de secours, sans WebGL. `app.js` : les vues et les commandes.
+- `reach.js` : les cases accessibles et le chemin pour y aller. `cards.js` (cartes à retourner), `dice.js` (dés qui roulent), `board3d.js` : la route en 3D (three.js 0.147, licence MIT, fourni) ; ses couleurs sont dans `THEME` et ses véhicules dans `MODELS`. `style.css` : l'interface. `board.js` : vue du dessus de secours, sans WebGL. `app.js` : les vues et les commandes.
 - `node scenarios.js` vérifie des situations précises, `node test.js 200` simule des parties entières.
 - `qrcode.js` : qrcode-generator 1.4.4, Kazuhiko Arase, licence MIT.
 

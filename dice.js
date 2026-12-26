@@ -1,7 +1,8 @@
 /* Les dés qui roulent : des cubes en CSS 3D, posés par-dessus la route. Chaque cube porte les six vraies faces de son dé. */
 (function (root) {
 'use strict';
-const { DICE, DIRS } = root.Convois;
+const { DICE, DIRS, KIND } = root.Convois;
+const sizes = (v, sep) => [...v].map(k => KIND[k]).join(sep);   // S, M, L
 const PIPS = { 1: [4], 2: [0, 8], 3: [0, 4, 8], 4: [0, 2, 6, 8], 5: [0, 2, 4, 6, 8], 6: [0, 2, 3, 5, 6, 8] };
 const pips = n => PIPS[n].map(k => `<i style="grid-area:${Math.floor(k / 3) + 1}/${k % 3 + 1}"></i>`).join('');
 // Où est posée chaque face du cube, et la rotation du cube qui l'amène devant.
@@ -9,11 +10,11 @@ const SIDE = [[0, 0], [0, 90], [90, 0], [-90, 0], [0, -90], [0, 180]];
 const FACE = {
   mouvement: v => `<span class="pp">${pips(v)}</span>`,
   route: v => `<b>${v}</b>`, cascade: v => `<b>${v}</b>`,
-  tir: v => (v ? `<b class="s${v.length}">${[...v].join(' ')}</b>` : ''),
+  tir: v => (v ? `<b class="s${v.length}">${sizes(v, ' ')}</b>` : '<em>raté</em>'),
   collision: v => `<em>${v}</em>`,
   direction: v => `<b class="arrow" style="transform:rotate(${v * 60}deg)">➜</b>`,
 };
-const say = ([kind, v]) => (kind === 'direction' ? DIRS[v] : v === '' ? 'vide' : v);
+const say = ([kind, v]) => (kind === 'direction' ? DIRS[v] : kind === 'tir' ? (v ? sizes(v, ' ') : 'raté') : v);
 
 /** Un dé à plat, dans une ligne de texte. */
 function flat(d) { return `<span class="die d-${d[0]}" role="img" aria-label="${say(d)}">${FACE[d[0]](d[1])}</span>`; }
@@ -42,5 +43,5 @@ function throwDice(box, dice, owner, ms) {
       { transform: 'none' }], { duration: time });
   });
 }
-root.ConvoisDice = { throwDice, flat, pips };
+root.ConvoisDice = { throwDice, flat, pips, say };
 })(window);

@@ -1,7 +1,7 @@
 /* L'écran : une vue joueur (téléphone), une vue plateau (télé), et les commandes du tour. */
 {
 'use strict';
-const { ROWS, DIRS, KIND, DAMAGE_NAME, ARC, step } = Convois, { Room, MS } = ConvoisRoom, { Cloud, VERSION } = ConvoisCloud, { throwDice, flat, pips } = ConvoisDice, { reach } = ConvoisReach, { Board, Board3D, CAR, terrain, portrait } = ConvoisBoard;
+const { ROWS, DIRS, KIND, DAMAGE_NAME, ARC, step } = Convois, { Room, MS } = ConvoisRoom, { Cloud, OLDEST } = ConvoisCloud, { back: cardBack, flip } = ConvoisCards, { throwDice, flat, pips, say } = ConvoisDice, { reach } = ConvoisReach, { Board, Board3D, CAR, terrain, portrait } = ConvoisBoard;
 const $ = id => document.getElementById(id);
 const esc = s => String(s).replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
 const ORDER = { frappe: 'Frappe', turbo: 'Turbo', derapage: 'Dérapage', reparation: 'Réparation' };
@@ -31,14 +31,10 @@ function table() {
 const random = () => crypto.getRandomValues(new Uint32Array(1))[0];
 // Une page Claude interdit de joindre la base : là, on joue sur un seul appareil.
 const direct = !window.claude && !!window.CONVOIS_DB;
-{ // partie commencée avec la version précédente, sans base
-  const m = store.get('mesh');
-  if (m) { if (m.v === VERSION && !m.over && !store.get('partie')) store.set('partie', { v: m.v, code: m.code, saved: { cfg: m.saved.cfg, bots: m.saved.bots }, log: m.saved.answers.map(a => JSON.stringify(a)), over: false }); store.set('mesh', null); }
-}
 $('setup').onsubmit = async e => {
   e.preventDefault();
   const t = table();
-  if (!urls) return create({ cfg: { names: t.names, seed: random(), start: t.start }, bots: t.bots });
+  if (!urls) return create({ cfg: { names: t.names, cards: true, seed: random(), start: t.start }, bots: t.bots });
   try {
     const r = await post('/api/new', t);
     if (r.error) home(r.error); else location.hash = r.code;
@@ -54,7 +50,7 @@ function create(saved) {
 function last() {
   const kept = store.get('partie'), save = store.get('save'), code = store.get('last');
   if (urls) return code && (() => { location.hash = code; });
-  if (direct) return kept && kept.v === VERSION && !kept.over && (() => { location.hash = kept.code; });
+  if (direct) return kept && kept.v >= OLDEST && !kept.over && (() => { location.hash = kept.code; });
   return save && (() => local(save));
 }
 $('resume').onclick = () => { try { last()(); } catch { store.set('save', null); home('Cette partie ne peut plus être reprise.'); } };
@@ -107,7 +103,7 @@ function remote(code) {
 /** Partie partagée par la base Firebase (cloud.js) : tous les appareils jouent à égalité. */
 function together(code) {
   const kept = store.get('partie');
-  if (!born && kept && kept.code === code && kept.v !== VERSION) { store.set('partie', null); history.replaceState(null, '', '#'); return home('Les règles du jeu ont été mises à jour : cette partie ne peut plus être reprise.'); }
+  if (!born && kept && kept.code === code && !(kept.v >= OLDEST)) { store.set('partie', null); history.replaceState(null, '', '#'); return home('Les règles du jeu ont été mises à jour : cette partie ne peut plus être reprise.'); }
   const start = born || (kept && kept.code === code ? kept : null);
   born = null;
   const tell = why => { if (why) hint(why); };
@@ -154,15 +150,20 @@ async function run() {
         await new Promise(r => setTimeout(r, ms * 0.55));
         if (mine !== epoch) return;
         ms *= 0.45;
+      } else if (e.card) {   // la carte se retourne, puis agit
+        place(); flip($('dice'), e.card, ms * 0.4);
+        await new Promise(r => setTimeout(r, ms * 0.4));
+        if (mine !== epoch) return;
+        ms *= 0.6;
       } else $('dice').hidden = true;
-      if (e.text) { const li = document.createElement('li'); li.textContent = e.text; $('log').prepend(li); note = e; }
+      if (e.text) { const l = { ...e, player: e.view.active, round: e.view.round }; full.push(l); $('log').insertAdjacentHTML('afterbegin', line(l)); note = e; }
       if (e.kind === 'round') common = null; else if (e.dice && special(e.dice)) common = e.dice;
       shown = e.view; paint(null, e); board.burst(e);
       await new Promise(r => setTimeout(r, ms));
     }
     if (mine !== epoch) return;
     if (m.log) {   // écran qui arrive, page rafraîchie ou coup annulé : on remet le journal et les derniers dés
-      $('log').innerHTML = m.log.slice(-300).reverse().map(l => '<li>' + esc(l.text) + '</li>').join('');
+      full = [...m.log]; $('log').innerHTML = full.map(line).reverse().join('');
       note = m.log[m.log.length - 1] || null;
       const now = m.log.slice(m.log.map(l => l.kind).lastIndexOf('round') + 1).filter(l => l.dice && special(l.dice));
       common = now.length ? now[now.length - 1].dice : null;
@@ -186,6 +187,7 @@ const ways = q => reach(shown, q, terrain);
 /** Fait le pas suivant du trajet. S'arrête à la première surprise : jeton révélé, choc, points perdus. */
 function drive() {
   const q = msg.request, go = trip && trip.path[0], p = go && byId(trip.piece);
+  if (go && q && q.type === 'reveal' && q.piece === trip.piece && msg.n === trip.n) { trip.n++; return false; }   // la carte d'abord, le trajet reprend si elle est sans effet
   if (!go || !q || msg.n !== trip.n || q.player !== trip.player || q.piece !== trip.piece || (trip.at && (p.r !== trip.at.r || p.x !== trip.at.x || shown.mv.pts !== trip.at.pts))) { trip = null; return false; }
   const option = q.type === 'move' && go !== 'bonus' ? q.options.findIndex(o => o.r === go.r && o.x === go.x) : -1;
   if (option < 0 && !(q.type === 'bonus' && go === 'bonus')) { trip = null; return false; }
@@ -199,11 +201,24 @@ function rewind() {
   back2 = null; return false;
 }
 
+/* ---------- journal ---------- */
+let full = [];      // tout ce qui s'est passé depuis le début
+const thrown = l => (l.dice ? ' [' + l.dice.map(say).join(', ') + ']' : '');
+const line = l => `<li class="c${l.player}${l.kind === 'round' ? ' new' : ''}">${esc(l.text + thrown(l))}</li>`;
+$('copy-log').onclick = async () => {
+  const text = 'Dernier Convoi' + (link && link.code ? ', partie ' + link.code : '') + '\n' + full.map(l => (l.kind === 'round' ? '\n' : '') + l.text + thrown(l)).join('\n');
+  try { await navigator.clipboard.writeText(text); $('copy-log').textContent = 'Journal copié'; } catch { $('copy-log').textContent = 'Copie impossible ici'; }
+  setTimeout(() => { $('copy-log').textContent = 'Copier le journal'; }, 2000);
+};
+
 /** Place les dés au-dessus de la partie visible de la route. */
 function rolling(e, ms) {
+  place();
+  throwDice($('dice'), e.dice, e.roller == null ? shown ? shown.active : 0 : e.roller, ms);
+}
+function place() {
   const b = $('board').getBoundingClientRect(), top = Math.max(0, b.top), bottom = Math.min(innerHeight, b.bottom), seen = bottom - top > 130;
   $('dice').style.top = (seen ? top : 0) + 'px'; $('dice').style.height = (seen ? bottom - top : Math.min(260, innerHeight)) + 'px';
-  throwDice($('dice'), e.dice, e.roller == null ? shown ? shown.active : 0 : e.roller, ms);
 }
 
 /* ---------- vues ---------- */
@@ -251,7 +266,7 @@ function news(q, e, me) {
   const n = $('news'), who = e ? shown.active : q ? q.player : shown.over ? shown.over.winner : shown.active;
   n.className = 'c' + who;
   if (e || !q) { const s = e && !e.text ? note : e || note; n.innerHTML = (s && s.dice ? s.dice.map(flat).join('') : '') + '<span>' + esc(shown.over && !e ? shown.over.text : s ? s.text : '') + '</span>'; return; }
-  const wait = { assign: 'choisit un dé et un véhicule', order: 'peut donner un ordre', move: 'se déplace', bonus: 'peut prendre le bonus de route', shoot: 'peut tirer', reroll: 'peut exiger une relance', roll: q.dice && q.dice.length > 1 ? 'lance les dés' : 'lance un dé' }[q.type];
+  const wait = { assign: 'choisit un dé et un véhicule', order: 'peut donner un ordre', move: 'se déplace', bonus: 'peut prendre le bonus de route', shoot: 'peut tirer', reroll: 'peut exiger une relance', reveal: q.what === 'danger' ? 'retourne la carte danger' : 'retourne la carte dégât', roll: q.dice && q.dice.length > 1 ? 'lance les dés' : 'lance un dé' }[q.type];
   n.textContent = shown.players[q.player].name + ' ' + wait + '.';
 }
 /** Vue plateau : ce qui est commun à tous, entre les joueurs. */
@@ -263,7 +278,7 @@ function crew(p, q) {
   const ps = shown.pieces.filter(x => x.owner === p.id), all = ['L', 'M', 'P'].map(k => [k, ps.find(y => y.size === k)]);
   const state = x => !x ? 'éliminé' : x.waiting ? 'au départ' : x.dmg.length > 1 ? 'hors service' : spot(x.r, x.x) + (x.dmg.length ? ', 1 dégât' : '');
   return `<div class="crew c${p.id} ${q && q.player === p.id ? 'now' : ''} ${p.alive ? '' : 'out'}"><h3>${esc(p.name)}${p.alive ? '' : ', éliminé'}</h3>
-  <div class="trio">${all.map(([k, x]) => `<span class="${x ? '' : 'no'}">${picture(k, p.id)}${state(x)}</span>`).join('')}</div>
+  <div class="trio">${all.map(([k, x]) => `<span class="${x ? '' : 'no'}">${picture(k, p.id)}<span class="st"><b>${KIND[k]}</b>${state(x)}</span></span>`).join('')}</div>
   <div class="list">${all.map(([k, x]) => cap(KIND[k]) + ' : ' + state(x)).join('<br>')}</div>
   <div class="mini">${p.dice.map(d => `<span class="face ${d.used ? 'u' : ''}" role="img" aria-label="${d.v}">${pips(d.v)}</span>`).join('')}</div></div>`;
 }
@@ -288,6 +303,7 @@ function choices(q) {
   if (q.type === 'assign') live.push(...q.pieces);
   if (q.type === 'move') q.options.forEach((o, i) => { if (o.terrain === '#') cells.push({ r: o.r, x: o.x, pick: 'opt:' + i, tone: 'bad', label: '✕', aria: moveName(q, o) }); });
   if (q.type === 'move' || q.type === 'bonus') ways(q).forEach((c, i) => cells.push({ r: c.r, x: c.x, pick: 'way:' + i, tone: c.tone, dim: !c.end, label: c.tone === 'bad' ? '✕' : '', aria: 'Rouler jusqu’en ' + spot(c.r, c.x) + { go: '', plus: ', avec le bonus de route', risk: ', trajet risqué', bad: ', sous un drone' }[c.tone] }));
+  if (q.type === 'reveal') cells.push({ r: q.cell[0], x: q.cell[1], pick: 'reveal', tone: 'aim', aria: 'Retourner la carte' });
   if (q.type === 'shoot') q.targets.forEach(id => { const p = byId(id); cells.push({ r: p.r, x: p.x, pick: 'target:' + id, tone: 'aim', label: ODDS[p.size] + '/6', aria: 'Tirer sur ' + nameOf(p) }); live.push(id); });
   if (q.type === 'reroll') { const bad = q.to[0] < 0 || q.to[0] > 5 || q.to[1] < shown.base || terrain(shown, ...q.to) === '#'; if (q.to[0] >= 0 && q.to[0] <= 5) cells.push({ r: q.to[0], x: q.to[1], tone: bad ? 'bad' : 'aim' }); }
   if (q.type === 'order' && sel.order === 'frappe' && sel.die != null)
@@ -307,6 +323,7 @@ function moveName(q, o) {
 function panel(q, me, any) {
   const pl = shown.players[me], v = shown, kind = q && q.type;
   let ask = '', act = '', dice = [], key = [];
+  if (kind === 'reveal') { ask = q.ask; act = `<button class="cardpick" data-act="reveal" aria-label="Retourner la carte">${cardBack(q.what)}</button>`; }
   if (kind === 'roll') { ask = q.ask; act = `<button class="go throw" data-act="roll">${q.dice.length > 1 ? 'Lancer les dés' : 'Lancer le dé'}</button>`; }
   if (kind === 'assign') { dice = q.dice; ask = q.wheel ? 'Roue libre : choisis un dé à dépenser et un véhicule qui avance d’une case.' : 'Choisis un dé et le véhicule qui le reçoit.'; }
   if (kind === 'order') {
@@ -356,6 +373,7 @@ function pick(what) {
   if (k === 'undo') { trip = null; back2 = ran && ran.to === n ? ran.from : n - 1; ran = null; return link.undo(n); }
   if (k === 'way') { const w = ways(q)[+arg]; if (!w) return; trip = { player: q.player, piece: q.piece, n, path: [...w.path], at: null }; ran = { from: n, to: n }; drive(); return; }
   if (k === 'roll') return q.type === 'roll' && send({ roll: true });
+  if (k === 'reveal') return q.type === 'reveal' && send({ reveal: true });
   if (k === 'die') sel.die = +arg;
   if (q.type === 'assign') {
     if (k === 'piece') sel.piece = +arg;

@@ -4,7 +4,7 @@ const { Game } = globalThis.Convois, assert = require('assert');
 let done = 0;
 /** Partie à 2, manche 2, plateaux connus, véhicules posés à la main. */
 function sit({ pieces, dice, rolls = [], plates = ['1A', '4B', '2A'], tokens = {}, dmg = [], road = 2, last = false, n = 2, round = 2 }) {
-  const g = new Game({ names: ['A', 'B', 'C', 'D'].slice(0, n), seed: 5, quiet: true }), S = g.S;
+  const g = new Game({ names: ['A', 'B', 'C', 'D'].slice(0, n), seed: 5, cards: true, quiet: true }), S = g.S;
   S.plates = plates.map((face, i) => ({ face, base: i * 10 }));
   S.danger.out = []; S.tokens = {};
   for (const k in tokens) S.tokens[k] = { type: tokens[k], up: false };
@@ -14,7 +14,8 @@ function sit({ pieces, dice, rolls = [], plates = ['1A', '4B', '2A'], tokens = {
   S.players.forEach(p => { p.dice = dice.map(v => ({ v, used: null })); });
   g.roll = die => { assert(rolls.length, 'dé inattendu : ' + die); const [d, v] = rolls.shift(); assert.equal(die, d); return v; };
   const next = g.advance.bind(g);   // les dés sont imposés : chaque lancer demandé part tout seul
-  g.advance = a => { next(a); while (g.request && g.request.type === 'roll') { assert.equal(g.refuse(g.request, {}), 'Il faut lancer les dés'); next({ roll: true }); } };
+  g.shown = [];
+  g.advance = a => { next(a); while (g.request && ['roll', 'reveal'].includes(g.request.type)) { if (g.request.type === 'reveal') { g.shown.push([g.request.what, g.request.player]); assert(g.refuse(g.request, {})); next({ reveal: true }); continue; } assert.equal(g.refuse(g.request, {}), 'Il faut lancer les dés'); next({ roll: true }); } };
   const dmgs = [...dmg], draw = g.draw.bind(g);
   g.draw = deck => deck === S.damage && dmgs.length ? dmgs.shift() : draw(deck);
   g.gen = (function* () { try { yield* g.takeTurn(S.players[0]); g.endTurn(S.players[0]); } catch (e) { if (!g.over) throw e; } })();
@@ -94,4 +95,9 @@ g = sit({ pieces: [[0, 2, 11], [3, 2, 13]], dice: [1, 6, 6, 6] });
 P(g, 0).played = true; g.gen = g.takeTurn(g.S.players[0]); g.advance(); assert(g.request.wheel); g.answer({ die: 1, piece: 0 }); assert.equal(g.request.type, 'move'); g.go(1); assert.equal(g.request.type, 'shoot'); done++;
 g = sit({ round: 1, pieces: [[0, 2, 11], [3, 2, 13]], dice: [1, 6, 6, 5] });
 g.answer({ die: 0, piece: 0 }); g.answer({ order: null }); g.go(1); g.answer({ yes: false }); g.end0();
+// Poussé sur un danger après une collision : son propriétaire le retourne, et il agit
+g = sit({ pieces: [[0, 2, 13], [3, 2, 14], [4, 5, 2]], dice: [3, 6, 6, 6], tokens: { '2,15': 'mine' }, dmg: [{ type: 'bosse' }], rolls: [['collision', 'dessous'], ['direction', 0]] });
+g.answer({ die: 0, piece: 0 }); g.answer({ order: null }); g.go(1); assert.deepEqual(g.shown, [['danger', 1], ['degat', 1]]); assert.equal(P(g, 3).dmg.length, 1); assert.equal(g.S.tokens['2,15'], undefined); g.answer({ target: null }); g.end0();
+g = sit({ pieces: [[0, 2, 13], [3, 2, 14], [4, 5, 2]], dice: [3, 6, 6, 6], tokens: { '2,15': 'boue' }, rolls: [['collision', 'dessous'], ['direction', 0]] });
+g.answer({ die: 0, piece: 0 }); g.answer({ order: null }); g.go(1); assert.deepEqual(g.shown, [['danger', 1]]); assert.equal(g.terrain(2, 15), '~'); assert.deepEqual(pos(g, 3), [2, 15, true]); g.answer({ target: null }); g.end0();
 console.log(done + ' situations conformes aux règles');

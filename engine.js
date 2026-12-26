@@ -9,7 +9,7 @@ const DIRS = ['avant', 'avant-droite', 'arrière-droite', 'arrière', 'arrière-
 const ARC = [5, 0, 1];
 const ROWS = 'ABCDEF';
 const SIZE = { L: 1, E: 1, M: 2, P: 3 };
-const KIND = { L: 'léger', M: 'moyen', P: 'lourd', E: 'épave' };
+const KIND = { L: 'S', M: 'M', P: 'L', E: 'épave' };   // affichage : S petit, M moyen, L gros ; les codes L, M, P (léger, moyen, lourd) restent internes
 const DICE = {
   mouvement: [1, 2, 3, 4, 5, 6],
   route: [1, 1, 2, 2, 3, 3],
@@ -87,6 +87,7 @@ class Game {
   refuse(q, a) {
     if (!a || typeof a !== 'object') return 'Réponse vide';
     if (q.type === 'roll') return a.roll === true ? '' : 'Il faut lancer les dés';
+    if (q.type === 'reveal') return a.reveal === true ? '' : 'Il faut retourner la carte';
     const S = this.S;
     if (q.type === 'assign') {
       if (!q.dice.includes(a.die)) return 'Dé indisponible';
@@ -124,7 +125,7 @@ class Game {
     });
   }
   say(kind, text, extra) {
-    if (text) this.log.push({ kind, text, dice: extra && extra.dice });
+    if (text) this.log.push({ kind, text, player: this.S.active, round: this.S.round, dice: extra && extra.dice });
     if (!this.quiet) this.events.push({ kind, text, ...extra, view: this.view() });
   }
 
@@ -142,10 +143,15 @@ class Game {
     yield { type: 'roll', player, dice, ask, ...extra };
     return dice.map(d => this.roll(d));
   }
+  /** Attend que le joueur concerné retourne une carte : what vaut danger ou degat. Les parties commencées avant cette règle (cfg.cards absent) s'en passent. */
+  *turnOver(p, what, ask, cell) {
+    if (!this.cfg.cards) return;
+    yield { type: 'reveal', player: this.keeper(p), what, piece: p.id, cell, ask };
+  }
+  keeper(p) { const own = this.S.players[p.owner]; return own && own.alive ? own.id : this.S.active; }
   /** Les dés qui décident du sort d'une pièce : son propriétaire les lance, le joueur actif pour une épave. */
   *fate(p, dice, ask) {
-    const own = this.S.players[p.owner];
-    return yield* this.toss(own && own.alive ? own.id : this.S.active, dice, ask, { piece: p.id });
+    return yield* this.toss(this.keeper(p), dice, ask, { piece: p.id });
   }
   shuffle(a) {
     for (let i = a.length - 1; i > 0; i--) { const j = this.rnd(i + 1); [a[i], a[j]] = [a[j], a[i]]; }
@@ -373,8 +379,9 @@ class Game {
     if (tk) {
       const fresh = !tk.up;
       if (fresh) {
+        yield* this.turnOver(p, 'danger', this.Name(p) + ' arrive sur un danger. Retourne la carte !', [r, x]);
         tk.up = true; this.info++;
-        this.say('token', DANGER_NAME[tk.type] + ' révélée en ' + this.where(r, x) + '.', { cell: [r, x], token: tk.type });
+        this.say('token', DANGER_NAME[tk.type] + ' révélée en ' + this.where(r, x) + '.', { cell: [r, x], token: tk.type, card: { kind: 'danger', type: tk.type } });
       }
       if (tk.type === 'mine' || tk.type === 'epave') { delete S.tokens[key]; S.danger.out.push({ type: tk.type }); }
       if (tk.type === 'boue' && fresh && vol && mv && mv.pts > 0) mv.pts--;
@@ -409,7 +416,7 @@ class Game {
     const dice = ['collision', 'direction'], cast = found => {
       [who, dir] = found;
       const hit = who === 'dessus' ? p : o;
-      this.say('dice', this.Name(hit) + ' est poussé vers l’' + DIRS[dir] + '.', { piece: hit.id, dice: [['collision', who], ['direction', dir]] });
+      this.say('dice', this.Name(hit) + ' est poussé' + (hit.size === 'E' ? 'e' : '') + ' vers l’' + DIRS[dir] + '.', { piece: hit.id, dice: [['collision', who], ['direction', dir]] });
     };
     this.say('crash', 'Collision : ' + this.name(p) + ' percute ' + this.name(o) + '.', { cell: [p.r, p.x] });
     cast(yield* this.fate(p, dice, 'Collision ! Qui est poussé, et vers où ?'));
@@ -432,7 +439,7 @@ class Game {
     const a = yield { type: 'shoot', player: pl.id, piece, from: [r, x], targets };
     if (a.target == null) return;
     const t = this.S.pieces[a.target], face = this.roll('tir'), hit = face.includes(t.size === 'E' ? 'L' : t.size);
-    this.say('shot', (hit ? 'Touché : ' : 'Raté : ') + this.name(t) + (hit ? ' subit un dégât.' : ' s’en sort.'), { from: [r, x], cell: [t.r, t.x], hit, dice: [['tir', face]] });
+    this.say('shot', (hit ? 'Touché : ' : 'Raté : ') + this.name(t) + (hit ? ' subit un dégât' : ' s’en sort') + ' (le dé touche ' + ({ '': 'personne', P: 'les L', MP: 'les M et L', LMP: 'toutes les tailles' })[face] + ').', { from: [r, x], cell: [t.r, t.x], hit, dice: [['tir', face]] });
     if (hit) yield* this.damage(t);
   }
 
@@ -442,9 +449,10 @@ class Game {
     this.halt(p);
     if (p.size === 'E') return this.kill(p, 'est détruite');
     if (p.dmg.length >= 2) return this.kill(p, 'était déjà hors service et explose');
+    yield* this.turnOver(p, 'degat', this.Name(p) + ' est touché. Retourne la carte dégât !', [p.r, p.x]);
     const t = this.draw(S.damage);
     p.dmg.push(t);
-    this.say('damage', this.Name(p) + ' : ' + DAMAGE_NAME[t.type] + (t.type === 'embardee' ? ' vers l’' + DIRS[t.dir] : '') + (p.dmg.length === 2 ? '. Hors service !' : '.'), { piece: p.id, cell: [p.r, p.x] });
+    this.say('damage', this.Name(p) + ' : ' + DAMAGE_NAME[t.type] + (t.type === 'embardee' ? ' vers l’' + DIRS[t.dir] : '') + (p.dmg.length === 2 ? '. Hors service !' : '.'), { piece: p.id, cell: [p.r, p.x], card: { kind: 'degat', type: t.type, dir: t.dir } });
     if (t.type === 'embardee') yield* this.goTo(p, ...step(p.r, p.x, t.dir), false);
     else if (t.type === 'eclats') {
       const [d] = yield* this.fate(p, ['direction'], 'Éclats : dans quelle direction partent-ils ?');

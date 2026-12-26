@@ -8,7 +8,7 @@ const { Room } = globalThis.ConvoisRoom;
 const PORT = +process.env.PORT || 3000;
 const STORE = process.env.STORE || path.join(__dirname, 'parties.json');
 const FILES = { '/': 'index.html', '/index.html': 'index.html' };
-for (const f of ['style.css', 'engine.js', 'dice.js', 'reach.js', 'bot.js', 'room.js', 'board.js', 'three.min.js', 'board3d.js', 'config.js', 'cloud.js', 'app.js', 'qrcode.js']) FILES['/' + f] = f;
+for (const f of ['style.css', 'engine.js', 'dice.js', 'cards.js', 'reach.js', 'bot.js', 'room.js', 'board.js', 'three.min.js', 'board3d.js', 'config.js', 'cloud.js', 'app.js', 'qrcode.js']) FILES['/' + f] = f;
 const TYPE = { html: 'text/html', css: 'text/css', js: 'text/javascript' };
 const MAX_ROOMS = 300, KEEP = 14 * 864e5;
 
@@ -43,7 +43,7 @@ function config(b) {
   const names = Array.isArray(b.names) ? b.names.slice(0, 4).map((n, i) => String(n).replace(/\s+/g, ' ').trim().slice(0, 14) || 'Joueur ' + (i + 1)) : [];
   if (names.length < 2) return null;
   const bots = names.map((_, i) => !!(b.bots && b.bots[i]));
-  return { bots, cfg: { names, seed: crypto.randomInt(2 ** 32), start: b.start === 'A' || b.start === 'B' ? b.start : null } };
+  return { bots, cfg: { names, cards: true, seed: crypto.randomInt(2 ** 32), start: b.start === 'A' || b.start === 'B' ? b.start : null } };
 }
 const body = req => new Promise((ok, no) => {
   let s = ''; req.setEncoding('utf8');

@@ -32,6 +32,7 @@ function path(g, r, x, pts, depth, wait) {
 function choose(g) {
   const q = g.request, S = g.S, me = q.player;
   if (q.type === 'roll') return { roll: true };
+  if (q.type === 'reveal') return { reveal: true };
   if (q.type === 'assign') {
     let best = null;
     for (const die of q.dice) for (const piece of q.pieces) {

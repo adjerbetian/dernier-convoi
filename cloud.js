@@ -6,7 +6,9 @@
 (function (root) {
 'use strict';
 const { Room } = root.ConvoisRoom;
-const VERSION = 2;          // à augmenter quand les règles du jeu ou les coups changent
+const VERSION = 3;          // à augmenter quand les règles du jeu ou les coups changent
+const OLDEST = 2;           // plus ancienne version de partie encore lisible (2 : sans cartes à retourner)
+const made = cfg => (cfg.cards ? 3 : 2);
 const UNDO = 'annule', SILENCE = 45000, FEW = 12;
 
 class Cloud {
@@ -90,7 +92,7 @@ class Cloud {
       return this.room ? this.push() : this.hooks.missing('missing');
     }
     let start; try { start = JSON.parse(data.debut); } catch { start = {}; }
-    if (start.v !== VERSION) { this.status(true); return this.hooks.missing('old'); }
+    if (!(start.v >= OLDEST && start.v <= VERSION)) { this.status(true); return this.hooks.missing('old'); }
     const theirs = []; for (let i = 0; data.coups && typeof data.coups[i] === 'string'; i++) theirs.push(data.coups[i]);
     const same = this.room && this.room.cfg.seed === start.cfg.seed, k = Math.min(theirs.length, this.log.length);
     const agree = same && theirs.slice(0, k).every((e, i) => e === this.log[i]);
@@ -113,7 +115,7 @@ class Cloud {
       while (!this.closed && (!this.posted || this.sure < this.log.length)) {
         let r;
         if (!this.posted) {
-          r = await this.write('PUT', '/debut', JSON.stringify({ v: VERSION, cfg: this.room.cfg, bots: this.room.bots }));
+          r = await this.write('PUT', '/debut', JSON.stringify({ v: made(this.room.cfg), cfg: this.room.cfg, bots: this.room.bots }));
           if (r.ok) { this.posted = true; this.status(true); }
         } else {
           const from = this.sure, to = Math.min(this.log.length, from + 100), lot = {};
@@ -131,5 +133,5 @@ class Cloud {
     document.removeEventListener('visibilitychange', this.onShow); removeEventListener('online', this.onShow);
   }
 }
-root.ConvoisCloud = { Cloud, VERSION };
+root.ConvoisCloud = { Cloud, VERSION, OLDEST };
 })(window);
