@@ -16,7 +16,8 @@ const errors = [], bad = t => { errors.push(t); console.log('✗ ' + t); };
     await c.addInitScript(() => { window.requestAnimationFrame = f => setTimeout(() => f(performance.now()), 300); });
     const p = await c.newPage(); p.setDefaultTimeout(20000);
     p.on('pageerror', e => bad(name + ' : ' + e.message));
-    p.on('response', r => { if (r.status() >= 400 && r.url().startsWith(URL)) bad(name + ' : ' + r.url().slice(URL.length) + ' → ' + r.status()); });
+    // 409 : appui arrivé trop tard, refusé normalement
+    p.on('response', r => { if (r.status() >= 400 && r.status() !== 409 && r.url().startsWith(URL)) bad(name + ' : ' + r.url().slice(URL.length) + ' → ' + r.status()); });
     await p.goto(URL + at);
     p.nm = name; p.look = async step => {
       const w = await p.evaluate(() => document.documentElement.scrollWidth - innerWidth);
