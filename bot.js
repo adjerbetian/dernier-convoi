@@ -1,7 +1,7 @@
 /* Adversaire ordinateur. Il ne regarde que ce qu'un joueur peut voir : jamais le contenu des jetons cachés. */
 (function (root) {
 'use strict';
-const { step, ARC } = root.Convois;
+const { step, ARC, COST } = root.Convois;
 
 function danger(g, r, x, last) {
   const S = g.S;
@@ -9,6 +9,8 @@ function danger(g, r, x, last) {
   if (x >= g.end()) return S.last ? 500 : 4;
   const t = g.terrain(r, x), k = S.tokens[r + ',' + x];
   if (t === '#') return -60;
+  if (t === '*' || t === 'x') return -4;
+  if (t === '>') return -2;
   let s = 0;
   if (g.at(r, x)) s -= 7;
   if (k && !k.up) s -= 2.5;
@@ -22,7 +24,7 @@ function path(g, r, x, pts, depth, wait) {
   const cells = wait ? [0, 1, 2, 3, 4, 5].map(q => [q, g.S.base]) : ARC.map(d => step(r, x, d)).filter(c => c[0] >= 0 && c[0] <= 5);
   let best = [-1e9, 0];
   cells.forEach(([a, b], i) => {
-    const mud = g.terrain(a, b) === '~', left = pts - (mud ? 2 : 1), end = left <= 0 || depth <= 1;
+    const mud = COST[g.terrain(a, b)] > 1, left = pts - (mud ? 2 : 1), end = left <= 0 || depth <= 1;
     let s = danger(g, a, b, left <= 0) + (b + (a % 2) / 2 - (wait ? g.S.base : x + (r % 2) / 2)) - (mud ? 0.5 : 0);
     if (s > -40 && s < 400 && b < g.end() && !end) s += path(g, a, b, left, depth - 1)[0];
     if (s > best[0]) best = [s, i];
@@ -33,6 +35,7 @@ function choose(g) {
   const q = g.request, S = g.S, me = q.player;
   if (q.type === 'roll') return { roll: true };
   if (q.type === 'reveal') return { reveal: true };
+  if (q.type === 'pick') return { pick: 0 };
   if (q.type === 'assign') {
     let best = null;
     for (const die of q.dice) for (const piece of q.pieces) {
@@ -48,7 +51,7 @@ function choose(g) {
     const o = q.orders, v = S.pieces[q.piece];
     if (o.reparation) {
       const ps = o.reparation.pieces.map(i => S.pieces[i]).sort((a, b) => b.dmg.length - a.dmg.length);
-      return { order: 'reparation', die: o.reparation.dice[0], piece: ps[0].id, token: 0 };
+      return { order: 'reparation', die: o.reparation.dice[0], piece: ps[0].id, token: ps[0].dmg.length ? 0 : ps[0].fire ? 'fire' : 'acid' };
     }
     if (o.frappe) {
       let best = null;

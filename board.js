@@ -2,7 +2,7 @@
    que se branchera le style graphique choisi. */
 (function (root) {
 'use strict';
-const { PLATES, ROWS } = root.Convois;
+const { GROUND, PLATES, ROWS } = root.Convois;
 const R = 34, W = Math.sqrt(3) * R, H = 1.5 * R, TOP = 30;
 const cx = (r, x) => (x + (r & 1) / 2 + 0.5) * W, cy = r => TOP + R + r * H;
 const hex = k => [0, 1, 2, 3, 4, 5].map(i => { const a = Math.PI / 6 + i * Math.PI / 3; return (R * k * Math.cos(a)).toFixed(1) + ',' + (R * k * Math.sin(a)).toFixed(1); }).join(' ');
@@ -18,20 +18,21 @@ const CAR = {
 };
 const DRONE = '<path class="arm" d="M-11-11L11 11M11-11L-11 11"/><circle class="rotor" cx="-11" cy="-11" r="6"/><circle class="rotor" cx="11" cy="-11" r="6"/><circle class="rotor" cx="-11" cy="11" r="6"/><circle class="rotor" cx="11" cy="11" r="6"/><circle class="core" r="7"/>';
 const TOKEN = {
+  nappe: '', toxique: '', tremplin: '', citerne: '', caisse: '',
   '?': '<path class="hidden-token" d="M0-17L18 14H-18z"/><path class="tk" d="M-2.5-7h5l-1 11h-3z"/><circle class="tk" cy="8.5" r="2.3"/>',
   huile: '<path class="oil" d="M-20 2c0-12 12-15 19-12s17 0 18 9-9 9-14 14-23 1-23-11z"/><path class="oil2" d="M-10-2c3-5 9-6 13-4"/>',
   mine: '', epave: '', boue: '', route: '',
 };
-const cls = { '=': 'road', '.': 'side', '~': 'mud', '#': 'rock' };
-const DECO = { '=': '', '.': '', '~': '<path class="blob" d="M-14 5q5-7 11-2t13-3M-10-8q6-5 12 0"/>', '#': '<path class="stone" d="M-18 11l3-19 12-9 14 6 7 14-6 11-16 4z"/><path class="stone2" d="M-3-17l14 6 7 14-14-3z"/>' };
+const cls = { '*': 'blaze', x: 'acid', '>': 'ramp', '=': 'road', '.': 'side', '~': 'mud', '#': 'rock' };
+const DECO = { '*': '<path class="flame" d="M0-16c2 8 12 11 12 21a12 12 0 0 1-24 0c0-6 4-8 5-13 3 2 4 4 4 6 3-4 4-9 3-14z"/>', x: '<path class="slime" d="M-14 5q5-7 11-2t13-3M-10-8q6-5 12 0"/><circle class="slime2" cx="-5" cy="10" r="3"/><circle class="slime2" cx="9" cy="-9" r="4"/>', '>': '<path class="chev" d="M-12-12L-1 0-12 12M1-12L12 0 1 12"/>', '=': '', '.': '', '~': '<path class="blob" d="M-14 5q5-7 11-2t13-3M-10-8q6-5 12 0"/>', '#': '<path class="stone" d="M-18 11l3-19 12-9 14 6 7 14-6 11-16 4z"/><path class="stone2" d="M-3-17l14 6 7 14-14-3z"/>' };
 
 function terrain(v, r, x) {
   const t = v.tokens[r + ',' + x];
-  if (t === 'boue') return '~';
-  if (t === 'route') return '=';
   const pl = v.plates[Math.floor((x - v.base) / 10)];
   if (!pl || r < 0 || r > 5) return null;
   const c = PLATES[pl.face][r + 1][x - pl.base];
+  if (v.acid && v.acid[r + ',' + x] && c !== '#') return 'x';
+  if (GROUND[t]) return GROUND[t];
   return c === '?' ? '=' : c === '!' ? '.' : c >= '2' && c <= '4' ? (r === 0 || r === 5 ? '.' : '=') : c;
 }
 
@@ -50,7 +51,7 @@ class Board {
     const full = (31.6) * W, hgt = cy(5) + R + 6;
     this.svg.setAttribute('viewBox', `0 0 ${full.toFixed(0)} ${hgt.toFixed(0)}`);
     this.g('world').setAttribute('transform', `translate(${(-v.base * W).toFixed(1)} 0)`);
-    const sig = JSON.stringify([v.plates, v.tokens, v.last]);
+    const sig = JSON.stringify([v.plates, v.tokens, v.acid, v.last]);
     if (sig !== this.sig) {
       this.sig = sig;
       let s = '';

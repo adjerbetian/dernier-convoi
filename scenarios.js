@@ -3,13 +3,15 @@ require('./engine.js');
 const { Game } = globalThis.Convois, assert = require('assert');
 let done = 0;
 /** Partie à 2, manche 2, plateaux connus, véhicules posés à la main. */
-function sit({ pieces, dice, rolls = [], plates = ['1A', '4B', '2A'], tokens = {}, dmg = [], road = 2, last = false, n = 2, round = 2 }) {
-  const g = new Game({ names: ['A', 'B', 'C', 'D'].slice(0, n), seed: 5, cards: true, quiet: true }), S = g.S;
+function sit({ pieces, dice, rolls = [], plates = ['1A', '4B', '2A'], tokens = {}, dmg = [], road = 2, last = false, n = 2, round = 2, mods, fire = [], acid = [] }) {
+  const g = new Game({ names: ['A', 'B', 'C', 'D'].slice(0, n), seed: 5, cards: true, quiet: true, mods }), S = g.S;
   S.plates = plates.map((face, i) => ({ face, base: i * 10 }));
   S.danger.out = []; S.tokens = {};
   for (const k in tokens) S.tokens[k] = { type: tokens[k], up: false };
   S.pieces.forEach(p => { p.alive = false; });
   for (const [id, r, x, d = 0] of pieces) { const p = S.pieces[id]; p.alive = true; p.waiting = false; p.r = r; p.x = x; p.dmg = Array(d).fill().map(() => ({ type: 'bosse' })); }
+  for (const id of fire) P(g, id).fire = true;
+  for (const id of acid) P(g, id).acid = true;
   S.round = round; S.road = road; S.last = last; S.active = 0;
   S.players.forEach(p => { p.dice = dice.map(v => ({ v, used: null })); });
   g.roll = die => { assert(rolls.length, 'dé inattendu : ' + die); const [d, v] = rolls.shift(); assert.equal(die, d); return v; };
@@ -100,4 +102,70 @@ g = sit({ pieces: [[0, 2, 13], [3, 2, 14], [4, 5, 2]], dice: [3, 6, 6, 6], token
 g.answer({ die: 0, piece: 0 }); g.answer({ order: null }); g.go(1); assert.deepEqual(g.shown, [['danger', 1], ['degat', 1]]); assert.equal(P(g, 3).dmg.length, 1); assert.equal(g.S.tokens['2,15'], undefined); g.answer({ target: null }); g.end0();
 g = sit({ pieces: [[0, 2, 13], [3, 2, 14], [4, 5, 2]], dice: [3, 6, 6, 6], tokens: { '2,15': 'boue' }, rolls: [['collision', 'dessous'], ['direction', 0]] });
 g.answer({ die: 0, piece: 0 }); g.answer({ order: null }); g.go(1); assert.deepEqual(g.shown, [['danger', 1]]); assert.equal(g.terrain(2, 15), '~'); assert.deepEqual(pos(g, 3), [2, 15, true]); g.answer({ target: null }); g.end0();
+
+/* ---------- module A : Routes infernales ---------- */
+const A = o => sit({ plates: ['1A', '7A', '4B'], mods: ['routes'], ...o }), far = [3, 5, 2];
+const roll = (g, die = 0, piece = 0) => { g.answer({ die, piece }); if (g.request && g.request.type === 'order') g.answer({ order: null }); };
+// Tremplin de face : le saut est gratuit, on survole les rochers et on continue avec ses points
+g = A({ pieces: [[0, 1, 11], far], dice: [3, 5, 5, 5], rolls: [['cascade', 4]] });
+roll(g); g.go(1); assert.deepEqual(pos(g, 0), [1, 16, true]); assert.equal(g.S.mv.pts, 2); g.go(1, 1); assert.deepEqual(pos(g, 0), [1, 18, true]); g.end0();
+// Saut trop court : on retombe sur un rocher
+g = A({ pieces: [[0, 1, 11], [1, 5, 11], far], dice: [3, 5, 5, 5], rolls: [['cascade', 2]] });
+roll(g); g.go(1); assert.equal(P(g, 0).alive, false); g.end0();
+// Tremplin de travers : un dégât, le véhicule reste sur la case et s'arrête
+g = A({ pieces: [[0, 0, 12], far], dice: [3, 5, 5, 5], dmg: [{ type: 'bosse' }] });
+roll(g); g.go(1); assert.deepEqual(pos(g, 0), [1, 12, true]); assert.equal(P(g, 0).dmg.length, 1); g.end0();
+// Retomber sur un véhicule : il prend un dégât ; s'il quitte la case, pas de collision
+g = A({ pieces: [[0, 1, 11], [3, 1, 16]], dice: [1, 5, 5, 5], rolls: [['cascade', 4]], dmg: [{ type: 'embardee', dir: 1 }] });
+roll(g); g.go(1); assert.deepEqual(pos(g, 0), [1, 16, true]); assert.deepEqual(pos(g, 3), [2, 17, true]);
+assert.deepEqual(g.request.targets, [3]); g.answer({ target: null }); g.end0();
+// S'il y reste, la collision a lieu
+g = A({ pieces: [[0, 1, 11], [3, 1, 16]], dice: [1, 5, 5, 5], rolls: [['cascade', 4], ['collision', 'dessus'], ['direction', 0]], dmg: [{ type: 'bosse' }] });
+roll(g); g.go(1); assert.deepEqual(pos(g, 0), [1, 17, true]); assert.equal(P(g, 3).dmg.length, 1); g.end0();
+// Pousser vers l'avant sur un tremplin fait sauter
+g = A({ pieces: [[0, 1, 10], [3, 1, 11]], dice: [1, 5, 5, 5], rolls: [['collision', 'dessous'], ['direction', 0], ['cascade', 4]] });
+roll(g); g.go(1); assert.deepEqual(pos(g, 3), [1, 16, true]); assert.deepEqual(pos(g, 0), [1, 11, true]); g.end0();
+// Un saut au-delà du plateau de tête fait défiler la route, atterrissage sur la case exacte
+g = A({ plates: ['1A', '4B', '9B'], pieces: [[0, 1, 26], [3, 1, 15]], dice: [1, 5, 5, 5], rolls: [['cascade', 4]] });
+g.S.deck = ['4B', '2A']; roll(g); g.go(1); assert.deepEqual(pos(g, 0), [1, 31, true]); assert.equal(g.S.base, 10); g.end0();
+// Brasier : prend feu, perd le bonus
+g = A({ plates: ['1A', '7B', '4B'], pieces: [[0, 1, 11], far], dice: [1, 5, 5, 5] });
+roll(g); g.go(1); assert.equal(P(g, 0).fire, true); g.end0();
+// Dé de brasier : Panique donne un point, et la corrosion en retire un ensuite
+g = A({ plates: ['1A', '4B', '7A'], pieces: [[0, 1, 10], far], dice: [2, 5, 5, 5], rolls: [['brasier', 'panique']], fire: [0], acid: [0] });
+roll(g); assert.equal(g.S.mv.pts, 2); g.go(1, 1); g.answer({ yes: false }); assert.equal(P(g, 0).fire, true); g.end0();
+// Fournaise : deux points ; corrosion seule : jamais moins d'un point
+g = A({ plates: ['1A', '4B', '7A'], pieces: [[0, 1, 10], far], dice: [1, 5, 5, 5], rolls: [['brasier', 'fournaise']], fire: [0] });
+roll(g); assert.equal(g.S.mv.pts, 3); g.go(1, 1, 1); g.answer({ yes: false }); g.end0();
+g = A({ plates: ['1A', '4B', '7A'], pieces: [[0, 1, 10], far], dice: [1, 5, 5, 5], acid: [0] });
+roll(g); assert.equal(g.S.mv.pts, 1); g.go(1); g.answer({ yes: false }); g.end0();
+// Brûlure : un dégât, pas de déplacement, mais le tir reste possible
+g = A({ plates: ['1A', '4B', '7A'], pieces: [[0, 1, 10], [3, 1, 11]], dice: [4, 5, 5, 5], rolls: [['brasier', 'brulure']], fire: [0], dmg: [{ type: 'bosse' }] });
+roll(g); assert.deepEqual(pos(g, 0), [1, 10, true]); assert.equal(g.request.type, 'shoot'); g.answer({ target: null }); g.end0();
+// La boue ordinaire éteint le feu
+g = A({ plates: ['1A', '7A', '4B'], pieces: [[0, 4, 13], far], dice: [3, 5, 5, 5], rolls: [['brasier', 'panique']], fire: [0] });
+roll(g); g.go(1, 1); assert.equal(P(g, 0).fire, false); g.go(1); g.end0();
+// Collision : le feu se transmet avant les dés
+g = A({ plates: ['1A', '4B', '7A'], pieces: [[0, 1, 10], [3, 1, 11]], dice: [1, 5, 5, 5], rolls: [['collision', 'dessous'], ['direction', 0]], fire: [3] });
+roll(g); g.go(1); assert.equal(P(g, 0).fire, true); g.answer({ target: null }); g.end0();
+// Réparation : retire le feu à la place d'un dégât
+g = A({ plates: ['1A', '4B', '7A'], pieces: [[0, 1, 10], far], dice: [1, 6, 5, 5], fire: [0] });
+g.answer({ die: 0, piece: 0 }); assert.deepEqual(g.request.orders.reparation.pieces, [0]); g.answer({ order: 'reparation', die: 1, piece: 0, token: 'fire' }); assert.equal(P(g, 0).fire, false); g.go(1); g.answer({ yes: false }); g.end0();
+// Flaque toxique : corrodé, sans coût supplémentaire à la révélation, puis la case coûte 2
+g = A({ plates: ['1A', '4B', '7A'], pieces: [[0, 1, 14], far], dice: [3, 5, 5, 5], tokens: { '1,15': 'toxique' } });
+roll(g); g.go(1); assert.equal(g.S.mv.pts, 2); assert.equal(P(g, 0).acid, true); assert.equal(g.terrain(1, 15), 'x'); g.go(1, 1); g.end0();
+// Citerne : le véhicule et ses voisins, dans l'ordre, épaves comprises
+g = A({ plates: ['1A', '4B', '7A'], pieces: [[0, 1, 14], [3, 1, 16], [4, 0, 15]], dice: [3, 5, 5, 5], tokens: { '1,15': 'citerne' }, dmg: [{ type: 'bosse' }, { type: 'pneu' }, { type: 'bosse' }] });
+roll(g); g.go(1); assert.deepEqual([0, 3, 4].map(i => P(g, i).dmg.map(t => t.type).join()), ['bosse', 'pneu', 'bosse']); g.answer({ target: null }); g.end0();
+// Caisse de pièces : au choix, puis le trajet continue
+g = A({ plates: ['1A', '4B', '7A'], pieces: [[0, 1, 14, 1], far], dice: [1, 5, 5, 5], tokens: { '1,15': 'caisse' } });
+roll(g); g.go(1); assert.equal(P(g, 0).dmg.length, 0); g.answer({ yes: false }); g.end0();
+g = A({ plates: ['1A', '4B', '7A'], pieces: [[0, 1, 14, 1], far], dice: [3, 5, 5, 5], tokens: { '1,15': 'caisse' }, acid: [0] });
+roll(g); g.go(1); assert.equal(g.request.type, 'pick'); g.answer({ pick: 1 }); assert.equal(P(g, 0).acid, false); assert.equal(P(g, 0).dmg.length, 1); g.go(1); g.answer({ yes: false }); g.end0();
+// Pneu crevé : pas de bonus de route. Fuite corrosive : la case devient toxique
+g = A({ plates: ['1A', '4B', '7A'], pieces: [[0, 1, 10], far], dice: [2, 5, 5, 5] }); P(g, 0).dmg = [{ type: 'pneu' }];
+roll(g); g.go(1, 1); g.end0();
+g = A({ plates: ['1A', '4B', '7A'], pieces: [[0, 1, 14], far], dice: [3, 5, 5, 5], tokens: { '1,15': 'mine' }, dmg: [{ type: 'fuite' }] });
+roll(g); g.go(1); assert.equal(P(g, 0).acid, true); assert.equal(g.terrain(1, 15), 'x'); g.end0();
+
 console.log(done + ' situations conformes aux règles');

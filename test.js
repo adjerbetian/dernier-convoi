@@ -14,14 +14,15 @@ function check(g) {
   for (const p of S.pieces) if (p.alive && !p.waiting) {
     const k = p.r + ',' + p.x;
     const over = S.mv && [p.id, seen[k]?.id].includes(S.mv.id);
-    if (seen[k] && !['reroll', 'roll', 'reveal'].includes(g.request?.type)) assert(over && S.mv.pts > 0, 'deux pièces en ' + k);
+    if (seen[k] && !['reroll', 'roll', 'reveal', 'pick'].includes(g.request?.type)) assert(over && S.mv.pts > 0, 'deux pièces en ' + k);
     seen[k] = p;
     assert(p.x >= S.base && p.x < g.end() + (g.over ? 1 : 0), 'hors route'); assert(p.r >= 0 && p.r < 6);
     if (p.x < g.end()) assert(g.terrain(p.r, p.x) !== '#');
     assert(p.dmg.length <= 2);
   }
-  assert.equal(S.damage.pile.length + S.damage.out.length + S.pieces.reduce((a, p) => a + p.dmg.length, 0), 24);
-  assert.equal(S.danger.pile.length + S.danger.out.length + Object.keys(S.tokens).length, 28);
+  assert.equal(S.damage.pile.length + S.damage.out.length + S.pieces.reduce((a, p) => a + p.dmg.length, 0), g.has('routes') ? 32 : 24);
+  assert.equal(S.danger.pile.length + S.danger.out.length + Object.keys(S.tokens).length, g.has('routes') ? 44 : 28);
+  assert(S.pieces.filter(p => p.fire).length <= 16 && g.acids() <= 12); assert(!S.pieces.some(p => !p.alive && (p.fire || p.acid || p.air)));
   assert.equal(S.deck.length, 2); assert(S.pieces.filter(p => p.alive && p.size === 'E').length <= 5);
 }
 /** Trajets d'un seul appui : une case verte ou blanche est atteinte exactement comme annoncé, sans surprise ni choc. */
@@ -47,12 +48,13 @@ function any(g) {
   const q = g.request, S = g.S;
   if (q.type === 'roll') return { roll: true };
   if (q.type === 'reveal') return { reveal: true };
+  if (q.type === 'pick') return { pick: R(q.options.length) };
   if (q.type === 'assign') return { die: pick(q.dice), piece: pick(q.pieces) };
   if (q.type === 'order') {
     const o = pick([null, ...Object.keys(q.orders)]); if (!o) return { order: null };
     const a = { order: o, die: pick(q.orders[o].dice) };
     if (o === 'frappe') do { a.r = R(6); a.x = S.base + R(30); } while (!g.isFree(a.r, a.x));
-    if (o === 'reparation') { a.piece = pick(q.orders[o].pieces); a.token = R(S.pieces[a.piece].dmg.length); }
+    if (o === 'reparation') { a.piece = pick(q.orders[o].pieces); const p = S.pieces[a.piece]; a.token = pick([...p.dmg.keys(), ...['fire', 'acid'].filter(k => p[k])]); }
     return a;
   }
   if (q.type === 'move') { const ok = q.options.map((o, i) => i).filter(i => q.options[i].terrain !== '#'); return { option: ok.length && R(9) ? pick(ok) : R(q.options.length) }; }
@@ -64,7 +66,7 @@ for (const [name, ai] of [['hasard', any], ['ordinateur', globalThis.ConvoisBot.
   const st = { course: 0, survie: 0 }; let rounds = 0, ans = 0, types = {};
   const N = +process.argv[2] || 2000;
   for (let s = 0; s < N; s++) {
-    const g = new Game({ names: ['a', 'b', 'c', 'd'].slice(0, n), seed: s * 7919 + n, cards: s % 4 > 0, quiet: true });
+    const g = new Game({ names: ['a', 'b', 'c', 'd'].slice(0, n), seed: s * 7919 + n, cards: s % 4 > 0, quiet: true, mods: [[], [], ['routes'], ['routes', 'brutale']][s % 4] });
     let i = 0;
     while (g.request) { types[g.request.type] = (types[g.request.type] || 0) + 1; if (!(ai === any && /move|bonus/.test(g.request.type) && drive(g))) g.answer(ai(g)); check(g); if (++i > 5000) throw Error('sans fin ' + s); }
     st[g.over.how]++; rounds += g.S.round; ans += i;

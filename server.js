@@ -42,8 +42,8 @@ function newCode() {
 function config(b) {
   const names = Array.isArray(b.names) ? b.names.slice(0, 4).map((n, i) => String(n).replace(/\s+/g, ' ').trim().slice(0, 14) || 'Joueur ' + (i + 1)) : [];
   if (names.length < 2) return null;
-  const bots = names.map((_, i) => !!(b.bots && b.bots[i]));
-  return { bots, cfg: { names, cards: true, seed: crypto.randomInt(2 ** 32), start: b.start === 'A' || b.start === 'B' ? b.start : null } };
+  const bots = names.map((_, i) => !!(b.bots && b.bots[i])), mods = Array.isArray(b.mods) ? b.mods.filter(m => Object.hasOwn(globalThis.Convois.MODS, m)) : [];
+  return { bots, cfg: { names, cards: true, mods, seed: crypto.randomInt(2 ** 32), start: b.start === 'A' || b.start === 'B' ? b.start : null } };
 }
 const body = req => new Promise((ok, no) => {
   let s = ''; req.setEncoding('utf8');
