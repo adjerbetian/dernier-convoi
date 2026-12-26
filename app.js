@@ -1,7 +1,7 @@
 /* L'écran : une vue joueur (téléphone), une vue plateau (télé), et les commandes du tour. */
 {
 'use strict';
-const { ROWS, DIRS, KIND, DAMAGE_NAME, ARC, step } = Convois, { Room, MS } = ConvoisRoom, { Cloud, OLDEST } = ConvoisCloud, { back: cardBack, flip } = ConvoisCards, { throwDice, flat, pips, say } = ConvoisDice, { reach } = ConvoisReach, { Board, Board3D, CAR, terrain, portrait } = ConvoisBoard;
+const { ROWS, DIRS, KIND, of, DAMAGE_NAME, ARC, step } = Convois, { Room, MS } = ConvoisRoom, { Cloud, OLDEST } = ConvoisCloud, { back: cardBack, flip } = ConvoisCards, { throwDice, flat, pips, say } = ConvoisDice, { reach } = ConvoisReach, { Board, Board3D, CAR, terrain, portrait } = ConvoisBoard;
 const $ = id => document.getElementById(id);
 const esc = s => String(s).replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
 const ORDER = { frappe: 'Frappe', turbo: 'Turbo', derapage: 'Dérapage', reparation: 'Réparation' };
@@ -62,7 +62,7 @@ const post = (u, b) => fetch(u, { method: 'POST', headers: { 'content-type': 'ap
 
 function home(error = '') {
   if (link) link.close();
-  link = null; epoch++; $('dice').hidden = true; if (lock) { lock.release().catch(() => {}); lock = null; }
+  link = null; epoch++; $('dice').hidden = $('alert').hidden = true; if (lock) { lock.release().catch(() => {}); lock = null; }
   $('home').hidden = false; $('game').hidden = true; $('home-error').textContent = error;
   const at = location.hash.slice(1);
   $('setup').hidden = at !== '/creer'; $('join').hidden = at !== '/rejoindre'; $('pick').hidden = !$('setup').hidden || !$('join').hidden;
@@ -78,7 +78,7 @@ addEventListener('pagehide', remember);
 document.addEventListener('visibilitychange', () => { if (document.hidden) remember(); });
 function open(l) {
   if (link) link.close();
-  link = l; epoch++; $('dice').hidden = true; msg = shown = note = centered = common = trip = ran = back2 = null; queue = []; busy = false; sel = {};
+  link = l; epoch++; $('dice').hidden = $('alert').hidden = true; msg = shown = note = centered = common = trip = ran = back2 = null; queue = []; busy = false; sel = {};
   viewMode = store.get('view') || 'auto';
   again = store.get('page'); store.set('page', null); if (again && again.code !== (l.code || '')) again = null;
   $('home').hidden = true; $('game').hidden = false; $('peers').textContent = ''; awake(); $('invite').hidden = !l.code; $('log').innerHTML = '';
@@ -133,6 +133,34 @@ document.addEventListener('visibilitychange', awake);
 const special = dice => !/mouvement|route/.test(dice[0][0]);
 const hint = t => { $('news').textContent = t; };
 
+/* ---------- alertes en grand : collision et tir ---------- */
+/** Le joueur de cet appareil : celui de la vue choisie, sinon le seul qui a joué ici. null pour le plateau ou un téléphone partagé. */
+function self() {
+  if (/^\d$/.test(viewMode)) return +viewMode;
+  const d = store.get('doers');
+  return viewMode === 'auto' && link && link.code && d && d.code === link.code && d.ids.length === 1 ? d.ids[0] : null;
+}
+function doer(id) {
+  const d = store.get('doers'), ids = d && d.code === (link.code || '') ? d.ids : [];
+  if (!ids.includes(id)) store.set('doers', { code: link.code || '', ids: [...ids, id] });
+}
+/** Titre et sous-titre d'une collision ou d'un tir, selon la personne qui regarde. hurt : c'est elle qui est visée. */
+function alarm(e) {
+  const me = self(), who = i => (i < 0 ? 'Une épave' : shown.players[i].name), size = KIND[e.size], crash = e.kind === 'crash';
+  const hurt = me != null && e.to === me && e.by !== me, mine = me != null && e.by === me;
+  const target = e.to < 0 ? 'une épave' : e.to === e.by ? 'son propre ' + size : 'le ' + size + ' ' + of(who(e.to));
+  if (hurt) return { hurt, title: who(e.by) + (crash ? ' te rentre dedans !' : ' te tire dessus !'), sub: 'Ton ' + size + (crash ? ' est percuté' : ' est visé') };
+  if (mine) return { title: crash ? 'Collision !' : 'Feu !', sub: (crash ? 'Tu percutes ' : 'Tu tires sur ') + target.replace('son propre', 'ton propre') };
+  return { title: crash ? 'Collision !' : 'Tir !', sub: who(e.by) + (crash ? ' percute ' : ' tire sur ') + target };
+}
+function alertBox(e, a, ms, cls = '') {
+  const box = $('alert');
+  box.className = `on-${e.kind} c${e.by} ${a.hurt ? 'hurt' : ''} ${cls}`; box.style.setProperty('--ms', ms + 'ms');
+  box.innerHTML = `<div class="glow"></div><div class="band"><b>${esc(a.title.replace(/ !/g, '\u00a0!'))}</b>${a.sub ? `<span>${esc(a.sub)}</span>` : ''}</div>`;
+  box.hidden = false;
+  if (a.hurt && ms >= 300 && navigator.vibrate) navigator.vibrate(cls === 'miss' ? 60 : [120, 60, 240]);
+}
+
 /* ---------- lecture des événements ---------- */
 function receive(m) { queue.push(m); if (!busy) run(); }
 async function run() {
@@ -144,6 +172,14 @@ async function run() {
     for (const e of m.events) {
       if (mine !== epoch) return;
       let ms = MS[e.kind] / (queue.length > 3 ? 4 : 1);
+      const warn = e.by != null && shown && (e.kind === 'crash' || e.kind === 'shot') ? alarm(e) : null;
+      $('alert').hidden = true;
+      if (warn && e.kind === 'shot') {   // l'alerte d'abord, le dé de tir ensuite
+        $('dice').hidden = true; alertBox(e, warn, ms * 0.42); paint(null, { text: warn.title + ' ' + warn.sub + '.' });
+        await new Promise(r => setTimeout(r, ms * 0.42));
+        if (mine !== epoch) return;
+        ms *= 0.58; $('alert').hidden = true;
+      }
       if (e.dice) {   // les dés roulent d'abord, le résultat et ses effets viennent ensuite
         if (shown) { note = { text: e.dice.length > 1 ? 'Les dés roulent…' : 'Le dé roule…' }; paint(null, note); }
         rolling(e, ms * 0.55);
@@ -159,6 +195,8 @@ async function run() {
       if (e.text) { const l = { ...e, player: e.view.active, round: e.view.round }; full.push(l); $('log').insertAdjacentHTML('afterbegin', line(l)); note = e; }
       if (e.kind === 'round') common = null; else if (e.dice && special(e.dice)) common = e.dice;
       shown = e.view; paint(null, e); board.burst(e);
+      if (warn && e.kind === 'crash') alertBox(e, warn, ms);
+      if (warn && e.kind === 'shot') { $('dice').hidden = true; alertBox(e, { hurt: warn.hurt, title: e.hit ? 'Touché !' : 'Raté !', sub: '' }, ms, e.hit ? 'hit' : 'miss'); }
       await new Promise(r => setTimeout(r, ms));
     }
     if (mine !== epoch) return;
@@ -170,7 +208,7 @@ async function run() {
     }
     msg = m; shown = m.view;
   }
-  busy = false; $('dice').hidden = true;
+  busy = false; $('dice').hidden = $('alert').hidden = true;
   if (msg.request && msg.request.type === 'assign' && msg.request.pieces.length === 1) sel.piece = msg.request.pieces[0];
   const back = again; again = null;
   if (back && back.n === msg.n) sel = back.sel;
@@ -238,14 +276,14 @@ let board;
 try { if (!Board3D) throw 0; board = new Board3D($('board'), pick); $('game').classList.add('three-on'); } catch { board = new Board($('board'), pick); }   // sans WebGL : vue du dessus
 const picture = (size, owner) => board.gl ? `<img alt="" src="${portrait(board.gl, size, owner)}">` : `<svg viewBox="-32 -20 64 40" class="c${owner}" aria-hidden="true">${CAR[size]}</svg>`;
 const cap = s => s[0].toUpperCase() + s.slice(1);
-const nameOf = p => p.size === 'E' ? 'épave' : KIND[p.size] + ' de ' + shown.players[p.owner].name;
+const nameOf = p => p.size === 'E' ? 'épave' : KIND[p.size] + ' ' + of(shown.players[p.owner].name);
 const spot = (r, x) => ROWS[r] + (x % 10 + 1);
 const byId = id => shown.pieces.find(p => p.id === id);
 function paint(q, e) {
   const v = shown, me = seat(), tv = me === null;
   document.body.classList.toggle('tv', tv);
   document.body.classList.toggle('behind', !!board.behind && board.behind());   // l'avant de la route est en haut de l'écran
-  const opts = [['auto', 'Tour en cours'], ...v.players.map(p => [String(p.id), 'Vue de ' + p.name]), ['plateau', 'Plateau (télé)']];
+  const opts = [['auto', 'Tour en cours'], ...v.players.map(p => [String(p.id), 'Vue ' + of(p.name)]), ['plateau', 'Plateau (télé)']];
   const html = opts.map(([a, b]) => `<option value="${a}">${esc(b)}</option>`).join('');
   if ($('viewpick').dataset.h !== html) { $('viewpick').innerHTML = html; $('viewpick').dataset.h = html; }
   $('viewpick').value = opts.some(o => o[0] === viewMode) ? viewMode : 'auto';
@@ -342,7 +380,7 @@ function panel(q, me, any) {
   if (kind === 'reroll') { const p = byId(q.pushed); ask = cap(p.size === 'E' ? 'l’épave' : 'le ' + nameOf(p)) + ' va être poussé vers l’' + DIRS[q.dir] + '. Tu as le plus gros véhicule : exiger une relance ?'; act = '<button class="go" data-act="yes">Relancer</button><button data-act="no">Garder ce résultat</button>'; }
   if (!q) {
     if (v.over) { ask = v.over.text; act = '<button class="go" data-act="again">Nouvelle partie</button>'; }
-    else if (any && !msg.bots[any.player] && any.player !== me) { ask = 'C’est à ' + v.players[any.player].name + ' de décider.'; act = `<button data-act="see:${any.player}">Passer à la vue de ${esc(v.players[any.player].name)}</button>`; }
+    else if (any && !msg.bots[any.player] && any.player !== me) { ask = 'C’est à ' + v.players[any.player].name + ' de décider.'; act = `<button data-act="see:${any.player}">Passer à la vue ${esc(of(v.players[any.player].name))}</button>`; }
     else ask = pl.name;
   }
   if (q && msg.undo) act += '<button data-act="undo">Annuler</button>';
@@ -369,9 +407,9 @@ function pick(what) {
   if (k === 'see') { if (viewMode !== 'auto') { viewMode = arg; store.set('view', arg); centered = null; } return paint(act()); }
   const q = act();
   if (!q || msg.bots[q.player] || q.player !== seat()) return;
-  const n = msg.n, send = a => link.answer(n, a);
+  const n = msg.n, send = a => { doer(q.player); link.answer(n, a); };
   if (k === 'undo') { trip = null; back2 = ran && ran.to === n ? ran.from : n - 1; ran = null; return link.undo(n); }
-  if (k === 'way') { const w = ways(q)[+arg]; if (!w) return; trip = { player: q.player, piece: q.piece, n, path: [...w.path], at: null }; ran = { from: n, to: n }; drive(); return; }
+  if (k === 'way') { const w = ways(q)[+arg]; if (!w) return; trip = { player: q.player, piece: q.piece, n, path: [...w.path], at: null }; ran = { from: n, to: n }; doer(q.player); drive(); return; }
   if (k === 'roll') return q.type === 'roll' && send({ roll: true });
   if (k === 'reveal') return q.type === 'reveal' && send({ reveal: true });
   if (k === 'die') sel.die = +arg;

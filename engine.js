@@ -10,6 +10,8 @@ const ARC = [5, 0, 1];
 const ROWS = 'ABCDEF';
 const SIZE = { L: 1, E: 1, M: 2, P: 3 };
 const KIND = { L: 'S', M: 'M', P: 'L', E: 'épave' };   // affichage : S petit, M moyen, L gros ; les codes L, M, P (léger, moyen, lourd) restent internes
+/** « de Rouge », mais « d’Alexandre ». */
+const of = name => (/^[aeiouyàâäéèêëîïôöùûüœæ]/i.test(name) ? 'd’' : 'de ') + name;
 const DICE = {
   mouvement: [1, 2, 3, 4, 5, 6],
   route: [1, 1, 2, 2, 3, 3],
@@ -198,7 +200,7 @@ class Game {
     return ROWS[r] + (((x % 10) + 10) % 10 + 1) + (pl ? ' (' + PLATES[pl.face][0] + ')' : '');
   }
   name(p) {
-    return p.size === 'E' ? 'l’épave' : 'le ' + KIND[p.size] + ' de ' + this.S.players[p.owner].name;
+    return p.size === 'E' ? 'l’épave' : 'le ' + KIND[p.size] + ' ' + of(this.S.players[p.owner].name);
   }
   Name(p) { const n = this.name(p); return n[0].toUpperCase() + n.slice(1); }
 
@@ -336,7 +338,7 @@ class Game {
       this.say('order', 'Réparation : ' + DAMAGE_NAME[t.type] + ' retiré, ' + this.name(p) + (was ? ' est remis à neuf.' : ' repart.'), { piece: p.id });
     } else {
       pl.drone = { r: a.r, x: a.x };
-      this.say('order', 'Frappe : le drone de ' + pl.name + ' se pose en ' + this.where(a.r, a.x) + '.', { cell: [a.r, a.x] });
+      this.say('order', 'Frappe : le drone ' + of(pl.name) + ' se pose en ' + this.where(a.r, a.x) + '.', { cell: [a.r, a.x] });
       yield* this.shoot(pl, a.r, a.x, null);
     }
     return res;
@@ -418,7 +420,7 @@ class Game {
       const hit = who === 'dessus' ? p : o;
       this.say('dice', this.Name(hit) + ' est poussé' + (hit.size === 'E' ? 'e' : '') + ' vers l’' + DIRS[dir] + '.', { piece: hit.id, dice: [['collision', who], ['direction', dir]] });
     };
-    this.say('crash', 'Collision : ' + this.name(p) + ' percute ' + this.name(o) + '.', { cell: [p.r, p.x] });
+    this.say('crash', 'Collision : ' + this.name(p) + ' percute ' + this.name(o) + '.', { cell: [p.r, p.x], by: p.owner, to: o.owner, size: o.size });
     cast(yield* this.fate(p, dice, 'Collision ! Qui est poussé, et vers où ?'));
     if (SIZE[p.size] !== SIZE[o.size]) {
       const big = SIZE[p.size] > SIZE[o.size] ? p : o;
@@ -439,7 +441,7 @@ class Game {
     const a = yield { type: 'shoot', player: pl.id, piece, from: [r, x], targets };
     if (a.target == null) return;
     const t = this.S.pieces[a.target], face = this.roll('tir'), hit = face.includes(t.size === 'E' ? 'L' : t.size);
-    this.say('shot', (hit ? 'Touché : ' : 'Raté : ') + this.name(t) + (hit ? ' subit un dégât' : ' s’en sort') + ' (le dé touche ' + ({ '': 'personne', P: 'les L', MP: 'les M et L', LMP: 'toutes les tailles' })[face] + ').', { from: [r, x], cell: [t.r, t.x], hit, dice: [['tir', face]] });
+    this.say('shot', (hit ? 'Touché : ' : 'Raté : ') + this.name(t) + (hit ? ' subit un dégât' : ' s’en sort') + ' (le dé touche ' + ({ '': 'personne', P: 'les L', MP: 'les M et L', LMP: 'toutes les tailles' })[face] + ').', { from: [r, x], cell: [t.r, t.x], hit, by: pl.id, to: t.owner, size: t.size, dice: [['tir', face]] });
     if (hit) yield* this.damage(t);
   }
 
@@ -516,5 +518,5 @@ class Game {
   }
 }
 
-root.Convois = { Game, DICE, PLATES, DIRS, ARC, ROWS, KIND, SIZE, step, DANGER_NAME, DAMAGE_NAME, ORDER_DICE };
+root.Convois = { of, Game, DICE, PLATES, DIRS, ARC, ROWS, KIND, SIZE, step, DANGER_NAME, DAMAGE_NAME, ORDER_DICE };
 })(typeof window === 'undefined' ? globalThis : window);
