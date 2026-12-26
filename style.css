@@ -14,7 +14,7 @@ button{cursor:pointer}button:active:not(:disabled){transform:translateY(2px)}but
 .go{background:var(--go);color:var(--go-ink);font-family:var(--title);font-weight:400;font-size:16px}
 #home{max-width:540px;margin:auto;padding:clamp(20px,5vh,56px) 16px;display:grid;gap:16px;color:#fff}
 #home p{margin:0}#home form{display:grid;gap:12px;background:var(--paper);color:var(--ink);border:var(--bd);border-radius:12px;padding:16px}
-#home .go{font-size:19px;min-height:54px}#home #resume{background:var(--c0)}#home .go.alt{background:var(--c0)}
+#home .go{font-size:19px;min-height:54px}#home #resume{background:var(--c0)}#pick,#by-code{display:grid;gap:12px}#home #new{background:var(--c0)}#home #enter{background:var(--paper);color:var(--ink)}#home .back{background:none;border-color:transparent;box-shadow:none;text-decoration:underline}
 fieldset{border:0;padding:0;margin:0}legend{font:20px var(--title);margin-bottom:8px}
 #seats{display:grid;gap:8px}.seat{display:grid;grid-template-columns:18px minmax(0,1fr) minmax(0,150px);gap:8px;align-items:center}
 .seat i{height:100%;border:var(--bd);border-radius:6px;background:var(--c)}

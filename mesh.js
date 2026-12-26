@@ -14,20 +14,22 @@ const PREFIX = 'dernier-convoi-', BEAT = 2000, LOST = 7000, STEP = 3000, DIAL = 
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 
 class Mesh {
-  /** start : { saved, term, rev } si cet appareil connaît déjà la partie. fresh : elle vient d'être créée ici. */
-  constructor(code, hooks, start, fresh) {
+  /** start : { saved, term, rev } si cet appareil connaît déjà la partie. solo : aucun autre appareil ne l'a (vrai, faux ou promesse). */
+  constructor(code, hooks, start, solo) {
     this.code = code; this.hooks = hooks; this.id = Math.random().toString(36).slice(2, 12);
     this.term = 0; this.rev = 0; this.role = 'search'; this.run = 0; this.roster = []; this.conns = new Map(); this.tv = false; this.beatAt = Date.now();
+    this.met = !!start && start.met !== false && !!start.term;   // un autre appareil a-t-il déjà eu cette partie ?
     if (start) { this.term = start.term || 0; this.adopt(start.saved, start.rev || 0); }
     this.timer = setInterval(() => this.beat(), BEAT);
     this.onHide = () => (document.hidden ? this.hide() : this.show());
     this.onLeave = () => this.leave();
     document.addEventListener('visibilitychange', this.onHide); addEventListener('pagehide', this.onLeave); addEventListener('pageshow', this.onHide);
-    this.search(fresh ? 0 : 4000);
+    // Seul à connaître la partie : on joue tout de suite, même sans Internet, et les autres pourront venir ensuite.
+    Promise.resolve(solo).then(yes => { if (this.closed) return; if (yes && this.room) this.lead(this.term + 1, null); else this.search(4000); });
   }
   name(term) { return PREFIX + this.code + (term ? '-' + term : ''); }
   options() { return { debug: 0, ...(root.CONVOIS_PEER || {}) }; }
-  status() { this.hooks.status({ role: this.role, count: this.role === 'search' ? 1 : this.roster.length }); }
+  status() { this.hooks.status({ role: this.role, count: this.role === 'search' ? 1 : this.roster.length, ready: this.role === 'follower' || (this.role === 'master' && !!this.door) }); }
 
   /* ---------- la partie ---------- */
   adopt(saved, rev) {
@@ -38,7 +40,7 @@ class Mesh {
     room.listeners.add(m => this.hooks.receive(m));
     this.hooks.receive(room.hello()); this.keep();
   }
-  keep() { this.hooks.keep({ code: this.code, term: this.term, rev: this.rev, saved: this.room.save() }); }
+  keep() { this.hooks.keep({ code: this.code, term: this.term, rev: this.rev, met: this.met, over: !!this.room.game.over, saved: this.room.save() }); }
   answer(n, a) { return this.act({ t: 'do', n, a }); }
   undo(n) { return this.act({ t: 'do', n, undo: true }); }
   act(m) {
@@ -123,7 +125,7 @@ class Mesh {
   }
   follow(c, m) {
     try { if (!this.room || m.rev >= this.rev || m.saved.cfg.seed !== this.room.cfg.seed) { this.term = m.term; this.adopt(m.saved, m.rev); } } catch { c.close(); return false; }
-    this.term = m.term; this.role = 'follower'; this.up = c; this.seen = Date.now(); this.roster = m.roster; this.keep();
+    this.term = m.term; this.role = 'follower'; this.met = true; this.up = c; this.seen = Date.now(); this.roster = m.roster; this.keep();
     c.on('data', d => { if (c === this.up) this.hear(this.read(d)); });
     c.on('close', () => { if (c === this.up) this.lost(800); });
     this.send(c, { t: 'state', tv: this.tv, away: document.hidden });
@@ -148,7 +150,7 @@ class Mesh {
     this.search(base + (i < 0 ? list.length + 1 : i) * STEP);
   }
   lead(term, seat) {
-    this.term = term; this.role = 'master'; this.probed = Date.now(); this.away = false;
+    this.term = term; this.role = 'master'; this.probed = seat ? Date.now() : 0; this.away = false;
     if (seat) this.sit(seat);
     this.room.follower = false; this.list(); this.keep(); this.hooks.receive(this.room.hello()); this.room.schedule(0);
     this.open();
@@ -157,7 +159,7 @@ class Mesh {
   async open() {   // l'entrée du QR code peut rester un moment au nom de l'ancien maître
     const run = this.run;
     while (run === this.run && this.role === 'master' && !this.closed) {
-      if (!this.door) { const r = await this.claim(this.name(0)); if (r.peer) { if (run !== this.run || this.role !== 'master' || this.closed) return r.peer.destroy(); this.door = r.peer; r.peer.on('connection', c => this.welcome(c)); r.peer.on('error', () => {}); return; } }
+      if (!this.door) { const r = await this.claim(this.name(0)); if (r.peer) { if (run !== this.run || this.role !== 'master' || this.closed) return r.peer.destroy(); this.door = r.peer; this.status(); r.peer.on('connection', c => this.welcome(c)); r.peer.on('error', () => {}); return; } }
       await sleep(3000);
     }
   }
@@ -170,7 +172,7 @@ class Mesh {
         if (this.role !== 'master') return c.close();
         if (this.conns.size >= 12) return c.close();
         Object.assign(info, { id: String(m.id).slice(0, 20), tv: !!m.tv, away: !!m.away });
-        this.conns.set(c, info); this.send(c, { t: 'welcome', term: this.term, roster: this.names(), ...sync() }); this.list();
+        this.conns.set(c, info); if (!this.met) { this.met = true; this.keep(); } this.send(c, { t: 'welcome', term: this.term, roster: this.names(), ...sync() }); this.list();
         if (m.rev > this.rev && m.seed === this.room.cfg.seed) this.send(c, { t: 'want' });   // il a vu des coups que je n'ai pas
       } else if (!this.conns.has(c)) return;
       else if (m.t === 'do') { const why = m.undo ? this.room.undo(m.n) : this.room.answer(m.n, m.a); if (why) this.send(c, { t: 'no', why }); }

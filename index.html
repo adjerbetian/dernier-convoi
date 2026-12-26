@@ -12,18 +12,27 @@
 <main id="home" hidden>
   <h1>Dernier Convoi</h1>
   <p>Mène tes trois véhicules et ton drone jusqu’à la ligne d’arrivée, ou sois le dernier à rouler.</p>
-  <button id="resume" class="go" hidden>Reprendre la partie en cours</button>
-  <form id="setup">
+  <div id="pick">
+    <button class="go" id="new" type="button">Créer une partie</button>
+    <button class="go" id="enter" type="button">Rejoindre une partie</button>
+  </div>
+  <form id="setup" hidden>
     <fieldset><legend>Joueurs</legend><div id="seats"></div></fieldset>
     <label class="row" for="start">Plateau de départ
       <select id="start"><option value="">Au hasard</option><option value="A">Esplanade</option><option value="B">Piste fendue</option></select></label>
-    <button class="go" id="play-here">Jouer sur cet appareil</button>
-    <button class="go alt" id="play-net" type="button" hidden>Jouer sur plusieurs appareils</button>
+    <button class="go">Lancer la partie</button>
+    <button class="back" type="button">Retour</button>
   </form>
   <form id="join" hidden>
-    <label class="row" for="code">Rejoindre avec un code
-      <input id="code" maxlength="6" autocomplete="off" autocapitalize="characters"></label>
-    <button class="alt">Rejoindre</button>
+    <button id="resume" class="go" type="button" hidden>Reprendre ma partie</button>
+    <div id="by-code">
+      <label class="row" for="code">Code de la partie
+        <input id="code" maxlength="6" autocomplete="off" autocapitalize="characters"></label>
+      <button class="go">Rejoindre</button>
+      <p>Le code et le QR code s’affichent sur un appareil déjà dans la partie, avec le bouton «&nbsp;Inviter&nbsp;»</p>
+    </div>
+    <p id="no-link" hidden>Ici, une partie se joue sur un seul appareil.</p>
+    <button class="back" type="button">Retour</button>
   </form>
   <p id="home-error" role="alert"></p>
 </main>
@@ -43,7 +52,7 @@
   <details id="journal"><summary>Journal</summary><ol id="log"></ol></details>
 </div>
 
-<dialog id="invite-box"><h2>Rejoindre la partie</h2><p>Code <b id="big-code"></b></p><div id="qr"></div><p id="join-url"></p><p>Ouvre ce lien sur chaque téléphone et sur la télé, puis choisis la vue.</p><form method="dialog"><button class="go">Fermer</button></form></dialog>
+<dialog id="invite-box"><h2>Rejoindre la partie</h2><p>Code <b id="big-code"></b></p><div id="qr"></div><p id="join-url"></p><p>Ouvre ce lien sur chaque téléphone et sur la télé, puis choisis la vue.</p><p id="invite-state" role="status"></p><form method="dialog"><button class="go">Fermer</button></form></dialog>
 <dialog id="help-box"><h2>Aide de jeu</h2>
   <p><b>But.</b> Faire franchir la ligne d’arrivée à un véhicule en marche, ou être le dernier convoi en course.</p>
   <p><b>Ton tour.</b> Affecte un dé à un véhicule, donne un ordre si tu veux (un par manche), avance, puis tire. Trois tours par manche. Ni tir ni Frappe à la première manche.</p>

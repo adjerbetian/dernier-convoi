@@ -26,27 +26,35 @@ function table() {
   const on = all.filter(s => s.kind < 2);
   return { names: on.map(s => s.name), bots: on.map(s => s.kind === 1), start: $('start').value };
 }
-$('setup').onsubmit = e => {
-  e.preventDefault();
-  const t = table();
-  local({ cfg: { names: t.names, seed: crypto.getRandomValues(new Uint32Array(1))[0], start: t.start }, bots: t.bots });
-};
-$('resume').onclick = () => { try { local(store.get('save')); } catch { store.set('save', null); home('Cette partie ne peut plus être reprise.'); } };
+const random = () => crypto.getRandomValues(new Uint32Array(1))[0];
 // Une page Claude interdit les liaisons directes entre appareils : là, on joue sur un seul.
 const direct = !window.claude && !!window.Peer && !!window.RTCPeerConnection;
-$('play-net').onclick = async () => {
-  if (!urls) {
-    const t = table(), pickLetter = () => 'ABCDEFGHJKMNPQRSTUVWXYZ'[crypto.getRandomValues(new Uint32Array(1))[0] % 23];
-    born = { saved: { cfg: { names: t.names, seed: crypto.getRandomValues(new Uint32Array(1))[0], start: t.start }, bots: t.bots } };
-    location.hash = Array.from({ length: 6 }, pickLetter).join('');
-    return $('invite').click();
-  }
+$('setup').onsubmit = async e => {
+  e.preventDefault();
+  const t = table();
+  if (!urls) return create({ cfg: { names: t.names, seed: random(), start: t.start }, bots: t.bots });
   try {
-    const r = await post('/api/new', table());
-    if (r.error) return home(r.error);
-    location.hash = r.code; $('invite').click();
+    const r = await post('/api/new', t);
+    if (r.error) home(r.error); else location.hash = r.code;
   } catch { home('Le serveur ne répond pas.'); }
 };
+/** Toute partie a un code dès sa création : d'autres appareils peuvent la rejoindre à tout moment. */
+function create(saved) {
+  if (!direct) return local(saved);
+  born = { saved };
+  location.hash = Array.from({ length: 6 }, () => 'ABCDEFGHJKMNPQRSTUVWXYZ'[random() % 23]).join('');
+}
+/** Ce que cet appareil peut reprendre : une fonction, ou null. */
+function last() {
+  const kept = store.get('mesh'), save = store.get('save'), code = store.get('last');
+  if (urls) return code && (() => { location.hash = code; });
+  if (direct && kept && !kept.over) return () => { location.hash = kept.code; };
+  return save && (() => { create(save); if (direct) store.set('save', null); });
+}
+$('resume').onclick = () => { try { last()(); } catch { store.set('save', null); home('Cette partie ne peut plus être reprise.'); } };
+$('new').onclick = () => { location.hash = '/creer'; };
+$('enter').onclick = () => { location.hash = '/rejoindre'; };
+for (const b of document.querySelectorAll('#home .back')) b.onclick = () => { location.hash = ''; };
 $('join').onsubmit = e => { e.preventDefault(); const c = $('code').value.trim().toUpperCase(); if (/^[A-Z]{4,6}$/.test(c)) location.hash = c; else home('Le code compte quatre à six lettres.'); };
 const post = (u, b) => fetch(u, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(b) }).then(r => r.json());
 
@@ -54,7 +62,9 @@ function home(error = '') {
   if (link) link.close();
   link = null; epoch++; if (lock) { lock.release().catch(() => {}); lock = null; }
   $('home').hidden = false; $('game').hidden = true; $('home-error').textContent = error;
-  $('resume').hidden = !store.get('save');
+  const at = location.hash.slice(1);
+  $('setup').hidden = at !== '/creer'; $('join').hidden = at !== '/rejoindre'; $('pick').hidden = !$('setup').hidden || !$('join').hidden;
+  $('resume').hidden = !last(); $('by-code').hidden = !(urls || direct); $('no-link').hidden = !!(urls || direct);
 }
 function open(l) {
   if (link) link.close();
@@ -74,28 +84,33 @@ function remote(code) {
   const es = new EventSource('/api/' + code + '/events');
   let first = true;
   const tell = (act, b) => post('/api/' + code + '/' + act, b).then(r => { if (r.error) hint(r.error); }).catch(() => hint('Connexion perdue, nouvel essai…'));
+  store.set('last', code);
   open({ code, answer: (n, a) => tell('answer', { n, a }), undo: n => tell('undo', { n }), close: () => es.close() });
   es.onmessage = e => { first = false; receive(JSON.parse(e.data)); };
-  es.onerror = () => { if (es.readyState === 2 && first) { location.hash = ''; home('Partie ' + code + ' introuvable.'); } else hint('Connexion perdue, nouvel essai…'); };
+  es.onerror = () => { if (es.readyState === 2 && first) { store.set('last', null); history.replaceState(null, '', '#/rejoindre'); home('Partie ' + code + ' introuvable.'); } else hint('Connexion perdue, nouvel essai…'); };
 }
 /** Sans serveur de jeu : un appareil mène, les autres suivent et peuvent prendre le relais (mesh.js). */
 function together(code) {
-  const kept = store.get('mesh'), start = born || (kept && kept.code === code ? kept : null), fresh = !!born;
+  const kept = store.get('mesh'), start = born || (kept && kept.code === code ? kept : null), solo = !!born || (!!start && start.met === false && unique(code));
   born = null;
-  open({ code, answer: (n, a) => tell(mesh.answer(n, a)), undo: n => tell(mesh.undo(n)), close: () => mesh.close() });
+  open({ code, answer: (n, a) => tell(mesh.answer(n, a)), undo: n => tell(mesh.undo(n)), close() { mesh.close(); if (this.free) this.free(); } });
   const tell = why => { if (why) hint(why); };
-  hint('Recherche de la partie ' + code + '…');
+  if (!born && !start) hint('Recherche de la partie ' + code + '…');
   const mesh = new Mesh(code, {
     receive, hint, keep: s => store.set('mesh', s),
-    status: s => { $('peers').textContent = s.role === 'search' ? 'Recherche des appareils…' : s.count + (s.count > 1 ? ' appareils reliés' : ' appareil relié') + (s.role === 'master' ? ', celui-ci mène' : ''); },
+    status: s => { $('peers').textContent = s.role === 'search' ? 'Recherche des appareils…' : s.count > 1 ? s.count + ' appareils reliés' + (s.role === 'master' ? ', celui-ci mène' : '') : '';
+      $('invite-state').textContent = s.ready ? s.count > 1 ? s.count + ' appareils reliés.' : 'Prêt à accueillir d’autres appareils.' : 'Connexion en cours. Il faut Internet pour accueillir d’autres appareils.'; },
     missing: () => hint('Partie ' + code + ' introuvable pour l’instant. Vérifie qu’un appareil l’a ouverte et que tu as Internet.'),
     old: () => hint('Cet appareil n’a pas la même version du jeu que les autres. Recharge la page.'),
-  }, start, fresh);
+  }, start, solo);
+  if (navigator.locks) { const mine = link; Promise.resolve(solo).then(() => { if (link === mine) navigator.locks.request('convois-' + code, { mode: 'shared' }, () => new Promise(free => { mine.free = free; if (link !== mine) free(); })).catch(() => {}); }); }
   link.mesh = mesh; mesh.setTV(viewMode === 'plateau');
 }
+/** Vrai si aucun autre onglet de ce navigateur n'a cette partie ouverte. */
+const unique = code => !navigator.locks || navigator.locks.query().then(q => !q.held.some(l => l.name === 'convois-' + code), () => true);
 function route() {
   const c = location.hash.slice(1).toUpperCase();
-  if (/^[A-Z]{4,6}$/.test(c) && (urls || direct)) { if (!link || link.code !== c) (urls ? remote : together)(c); } else if (!link || link.code) home();
+  if (/^[A-Z]{4,6}$/.test(c) && (urls || direct)) { if (!link || link.code !== c) (urls ? remote : together)(c); } else home();
 }
 addEventListener('hashchange', route);
 /** Garde l'écran allumé pendant une partie, quand l'appareil le permet. */
@@ -301,8 +316,8 @@ addEventListener('resize', () => { centered = null; if (shown) paint(act(), busy
 
 /* ---------- démarrage ---------- */
 (async () => {
-  try { const i = await (await fetch('/api/info')).json(); if (i.app !== 'convois') throw 0; urls = i.urls; $('play-net').hidden = $('join').hidden = false; $('play-net').classList.remove('alt'); }
-  catch { $('play-net').hidden = $('join').hidden = !direct; if (direct) $('play-net').classList.remove('alt'); }
+  try { const i = await (await fetch('/api/info')).json(); if (i.app !== 'convois') throw 0; urls = i.urls; }
+  catch { /* pas de serveur local : partie entre appareils, ou sur celui-ci */ }
   const boot = d => { if (d && d.save) { try { return local(d.save); } catch { /* sauvegarde d'une autre version */ } } route(); };
   const hot = window.claude && window.claude.hot;
   if (hot) { if (hot.snapshot) hot.snapshot(() => (link && link.room ? { save: link.room.save() } : {})); hot.ready ? hot.ready(boot) : boot(hot.data); } else boot();
