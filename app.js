@@ -1,7 +1,7 @@
 /* L'écran : une vue joueur (téléphone), une vue plateau (télé), et les commandes du tour. */
 {
 'use strict';
-const { ROWS, DIRS, KIND, DAMAGE_NAME, ARC, step } = Convois, { Room, MS } = ConvoisRoom, { Mesh, VERSION } = ConvoisMesh, { throwDice, flat, pips } = ConvoisDice, { Board, Board3D, CAR, terrain, portrait } = ConvoisBoard;
+const { ROWS, DIRS, KIND, DAMAGE_NAME, ARC, step } = Convois, { Room, MS } = ConvoisRoom, { Cloud, VERSION } = ConvoisCloud, { throwDice, flat, pips } = ConvoisDice, { Board, Board3D, CAR, terrain, portrait } = ConvoisBoard;
 const $ = id => document.getElementById(id);
 const esc = s => String(s).replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
 const ORDER = { frappe: 'Frappe', turbo: 'Turbo', derapage: 'Dérapage', reparation: 'Réparation' };
@@ -29,8 +29,12 @@ function table() {
   return { names: on.map(s => s.name), bots: on.map(s => s.kind === 1), start: $('start').value };
 }
 const random = () => crypto.getRandomValues(new Uint32Array(1))[0];
-// Une page Claude interdit les liaisons directes entre appareils : là, on joue sur un seul.
-const direct = !window.claude && !!window.Peer && !!window.RTCPeerConnection;
+// Une page Claude interdit de joindre la base : là, on joue sur un seul appareil.
+const direct = !window.claude && !!window.CONVOIS_DB;
+{ // partie commencée avec la version précédente, sans base
+  const m = store.get('mesh');
+  if (m) { if (m.v === VERSION && !m.over && !store.get('partie')) store.set('partie', { v: m.v, code: m.code, saved: { cfg: m.saved.cfg, bots: m.saved.bots }, log: m.saved.answers.map(a => JSON.stringify(a)), over: false }); store.set('mesh', null); }
+}
 $('setup').onsubmit = async e => {
   e.preventDefault();
   const t = table();
@@ -48,7 +52,7 @@ function create(saved) {
 }
 /** Ce que cet appareil peut reprendre : une fonction, ou null. */
 function last() {
-  const kept = store.get('mesh'), save = store.get('save'), code = store.get('last');
+  const kept = store.get('partie'), save = store.get('save'), code = store.get('last');
   if (urls) return code && (() => { location.hash = code; });
   if (direct) return kept && kept.v === VERSION && !kept.over && (() => { location.hash = kept.code; });
   return save && (() => local(save));
@@ -100,31 +104,27 @@ function remote(code) {
   es.onmessage = e => { first = false; receive(JSON.parse(e.data)); };
   es.onerror = () => { if (es.readyState === 2 && first) { store.set('last', null); history.replaceState(null, '', '#/rejoindre'); home('Partie ' + code + ' introuvable.'); } else hint('Connexion perdue, nouvel essai…'); };
 }
-/** Sans serveur de jeu : un appareil mène, les autres suivent et peuvent prendre le relais (mesh.js). */
+/** Partie partagée par la base Firebase (cloud.js) : tous les appareils jouent à égalité. */
 function together(code) {
-  const kept = store.get('mesh');
-  if (!born && kept && kept.code === code && kept.v !== VERSION) { store.set('mesh', null); history.replaceState(null, '', '#'); return home('Les règles du jeu ont été mises à jour : cette partie ne peut plus être reprise.'); }
-  const start = born || (kept && kept.code === code ? kept : null), solo = !!born || (!!start && start.met === false && unique(code));
+  const kept = store.get('partie');
+  if (!born && kept && kept.code === code && kept.v !== VERSION) { store.set('partie', null); history.replaceState(null, '', '#'); return home('Les règles du jeu ont été mises à jour : cette partie ne peut plus être reprise.'); }
+  const start = born || (kept && kept.code === code ? kept : null);
   born = null;
-  open({ code, answer: (n, a) => tell(mesh.answer(n, a)), undo: n => tell(mesh.undo(n)), close() { mesh.close(); if (this.free) this.free(); } });
   const tell = why => { if (why) hint(why); };
-  if (!born && !start) hint('Recherche de la partie ' + code + '…');
-  const mesh = new Mesh(code, {
-    receive, hint, keep: s => store.set('mesh', s),
-    status: s => { $('peers').textContent = s.role === 'search' ? 'Recherche des appareils…' : s.count > 1 ? s.count + ' appareils reliés' + (s.role === 'master' ? ', celui-ci mène' : '') : '';
-      $('invite-state').textContent = s.ready ? s.count > 1 ? s.count + ' appareils reliés.' : 'Prêt à accueillir d’autres appareils.' : 'Connexion en cours. Il faut Internet pour accueillir d’autres appareils.'; },
+  open({ code, answer: (n, a) => tell(cloud.answer(n, a)), undo: n => tell(cloud.undo(n)), close: () => cloud.close() });
+  if (!start) hint('Recherche de la partie ' + code + '…');
+  const cloud = new Cloud(window.CONVOIS_DB, code, {
+    receive, hint, keep: s => store.set('partie', s),
+    status: s => { $('peers').textContent = s.online ? '' : 'Hors ligne';
+      $('invite-state').textContent = s.ready ? 'Prêt à accueillir d’autres appareils.' : 'Connexion en cours. Il faut Internet pour accueillir d’autres appareils.'; },
     missing: why => hint({
       old: 'Cette partie utilise une autre version du jeu. Rechargez la page sur tous les appareils, puis créez une nouvelle partie.',
-      offline: 'Le service qui relie les appareils ne répond pas. Vérifie ta connexion à Internet. Nouvel essai…',
-      blocked: 'Partie ' + code + ' trouvée, mais la liaison entre vos deux appareils ne passe pas. Mettez-vous sur le même Wi-Fi. Nouvel essai…',
-      missing: 'Partie ' + code + ' introuvable pour l’instant. Vérifie le code, et que la page est ouverte sur un appareil de la partie. Nouvel essai…',
+      offline: 'Pas de connexion à Internet. Nouvel essai…',
+      missing: 'Partie ' + code + ' introuvable. Vérifie le code. Si la partie vient d’être créée sans Internet, elle apparaîtra ici dès qu’il revient.',
     }[why]),
-  }, start, solo);
-  if (navigator.locks) { const mine = link; Promise.resolve(solo).then(() => { if (link === mine) navigator.locks.request('convois-' + code, { mode: 'shared' }, () => new Promise(free => { mine.free = free; if (link !== mine) free(); })).catch(() => {}); }); }
-  link.mesh = mesh; mesh.setTV(viewMode === 'plateau');
+  }, start);
+  link.cloud = cloud;
 }
-/** Vrai si aucun autre onglet de ce navigateur n'a cette partie ouverte. */
-const unique = code => !navigator.locks || navigator.locks.query().then(q => !q.held.some(l => l.name === 'convois-' + code), () => true);
 function route() {
   const c = location.hash.slice(1).toUpperCase();
   if (/^[A-Z]{4,6}$/.test(c) && (urls || direct)) { if (!link || link.code !== c) (urls ? remote : together)(c); } else home();
@@ -195,7 +195,7 @@ function seat() {   // joueur affiché, ou null pour la vue plateau
   const human = bots.indexOf(false);
   return human >= 0 ? human : shown.active;
 }
-$('viewpick').onchange = e => { viewMode = e.target.value; store.set('view', viewMode); centered = null; if (link && link.mesh) link.mesh.setTV(viewMode === 'plateau'); e.target.blur(); if (shown) paint(act(), busy ? note : null); };
+$('viewpick').onchange = e => { viewMode = e.target.value; store.set('view', viewMode); centered = null; e.target.blur(); if (shown) paint(act(), busy ? note : null); };
 
 let board;
 try { if (!Board3D) throw 0; board = new Board3D($('board'), pick); $('game').classList.add('three-on'); } catch { board = new Board($('board'), pick); }   // sans WebGL : vue du dessus

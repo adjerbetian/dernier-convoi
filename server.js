@@ -8,7 +8,7 @@ const { Room } = globalThis.ConvoisRoom;
 const PORT = +process.env.PORT || 3000;
 const STORE = process.env.STORE || path.join(__dirname, 'parties.json');
 const FILES = { '/': 'index.html', '/index.html': 'index.html' };
-for (const f of ['style.css', 'engine.js', 'dice.js', 'bot.js', 'room.js', 'board.js', 'three.min.js', 'board3d.js', 'mesh.js', 'peerjs.min.js', 'app.js', 'qrcode.js']) FILES['/' + f] = f;
+for (const f of ['style.css', 'engine.js', 'dice.js', 'bot.js', 'room.js', 'board.js', 'three.min.js', 'board3d.js', 'config.js', 'cloud.js', 'app.js', 'qrcode.js']) FILES['/' + f] = f;
 const TYPE = { html: 'text/html', css: 'text/css', js: 'text/javascript' };
 const MAX_ROOMS = 300, KEEP = 14 * 864e5;
 

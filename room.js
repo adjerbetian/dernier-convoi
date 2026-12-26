@@ -6,8 +6,7 @@ const { Game } = root.Convois, Bot = root.ConvoisBot;
 const MS = { round: 1400, assign: 700, order: 1100, bonus: 700, move: 330, token: 1000, dice: 1900, crash: 700, shot: 2300, damage: 1300, kill: 1100, scroll: 1200, out: 1500, win: 500 };
 
 class Room {
-  constructor({ cfg, bots, answers, follower }, onChange) {
-    this.follower = !!follower;   // suit un maître : rejoue ses coups et ne fait pas jouer l'ordinateur
+  constructor({ cfg, bots, answers }, onChange) {
     this.cfg = cfg; this.bots = bots; this.onChange = onChange || (() => {});
     this.listeners = new Set();
     this.game = new Game(cfg, answers || []);
@@ -52,7 +51,7 @@ class Room {
   schedule(wait) {
     clearTimeout(this.timer);
     const q = this.game.request;
-    if (this.closed || this.follower || !q || !this.bots[q.player]) return;
+    if (this.closed || !q || !this.bots[q.player]) return;
     this.timer = setTimeout(() => {
       if (this.idle && this.idle()) { this.asleep = true; return; }
       this.answer(this.game.answers.length, Bot.choose(this.game), true);

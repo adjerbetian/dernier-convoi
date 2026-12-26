@@ -1,0 +1,21 @@
+{
+  "rules": {
+    "parties": {
+      "$code": {
+        ".read": true,
+        ".validate": "$code.matches(/^[A-Z]{6}$/)",
+        "debut": {
+          ".write": "!data.exists()",
+          ".validate": "newData.isString() && newData.val().length < 2000"
+        },
+        "coups": {
+          "$n": {
+            ".write": "!data.exists()",
+            ".validate": "$n.matches(/^[0-9]{1,4}$/) && newData.isString() && newData.val().length < 200"
+          }
+        },
+        "$autre": { ".validate": false }
+      }
+    }
+  }
+}
