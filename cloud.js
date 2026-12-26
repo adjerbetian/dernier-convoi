@@ -18,7 +18,7 @@ class Cloud {
     this.timer = setInterval(() => this.tick(), 2000);
     this.onShow = () => { if (!document.hidden && Date.now() - this.heard > 5000) this.listen(); };
     document.addEventListener('visibilitychange', this.onShow); addEventListener('online', this.onShow);
-    this.listen();
+    this.listen(); this.fetch();   // la demande simple arrive souvent avant le flux
   }
   url(path = '', more = '') { return this.base + '/parties/' + this.code + path + '.json?' + [this.query, more].filter(Boolean).join('&'); }
   status(online) { this.online = online; this.hooks.status({ online, ready: online && this.posted }); }
@@ -64,13 +64,15 @@ class Cloud {
     const quiet = Date.now() - this.heard;
     if (this.source.readyState === 2 || quiet > SILENCE) this.listen();
     else if (!this.told && quiet > 5000) this.fetch();   // réseau qui retient le flux : on demande à la place
+    else if (!document.hidden && Date.now() - (this.asked || 0) > 20000) this.fetch();   // vérification régulière
     if (this.online) this.push();
   }
   async fetch() {
-    if (this.asking) return;
-    this.asking = true;
+    if (this.asking) { this.askAgain = true; return; }   // la réponse en route peut déjà être dépassée
+    this.asking = true; this.asked = Date.now();
     try { const r = await fetch(this.url()); if (r.ok) this.settle(await r.json()); } catch { this.status(false); }
     this.asking = false;
+    if (this.askAgain && !this.closed) { this.askAgain = false; this.fetch(); }
   }
   hear({ path, data }) {
     const [, part, n] = path.split('/');
