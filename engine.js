@@ -1,4 +1,4 @@
-/* Course de convois : moteur de règles, sans affichage.
+/* Dernier Convoi : moteur de règles, sans affichage.
    Une partie = une configuration + une graine + la liste des réponses des joueurs.
    Rejouer la même liste redonne exactement la même partie (annulation, reprise, jeu en ligne).
    Les numéros de section renvoient aux règles. */

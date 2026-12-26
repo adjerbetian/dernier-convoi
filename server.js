@@ -1,4 +1,4 @@
-/* Serveur de Course de convois. Aucune dépendance : node server.js
+/* Serveur de Dernier Convoi. Aucune dépendance : node server.js
    Le serveur lance les dés et arbitre ; les écrans ne reçoivent que ce qui est public. */
 'use strict';
 const http = require('http'), fs = require('fs'), path = require('path'), os = require('os'), crypto = require('crypto');
@@ -85,6 +85,6 @@ const server = http.createServer(async (req, res) => {
   }
 });
 server.listen(PORT, () => {
-  console.log('Course de convois est prêt.\nSur cet ordinateur : http://localhost:' + PORT);
+  console.log('Dernier Convoi est prêt.\nSur cet ordinateur : http://localhost:' + PORT);
   for (const a of addresses()) console.log('Sur les téléphones et la télé du même Wi-Fi : ' + a);
 });

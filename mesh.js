@@ -10,7 +10,7 @@
 'use strict';
 const { Room } = root.ConvoisRoom;
 const VERSION = 1;          // à augmenter quand les règles ou les messages changent
-const PREFIX = 'course-de-convois-', BEAT = 2000, LOST = 7000, STEP = 3000, DIAL = 3500;
+const PREFIX = 'dernier-convoi-', BEAT = 2000, LOST = 7000, STEP = 3000, DIAL = 3500;
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 
 class Mesh {
