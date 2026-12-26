@@ -9,7 +9,7 @@
 (function (root) {
 'use strict';
 const { Room } = root.ConvoisRoom;
-const VERSION = 1;          // à augmenter quand les règles ou les messages changent
+const VERSION = 2;          // à augmenter quand les règles ou les messages changent
 const PREFIX = 'dernier-convoi-', BEAT = 2000, LOST = 7000, STEP = 3000, DIAL = 3500;
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 
@@ -40,7 +40,7 @@ class Mesh {
     room.listeners.add(m => this.hooks.receive(m));
     this.hooks.receive(room.hello()); this.keep();
   }
-  keep() { this.hooks.keep({ code: this.code, term: this.term, rev: this.rev, met: this.met, over: !!this.room.game.over, saved: this.room.save() }); }
+  keep() { this.hooks.keep({ v: VERSION, code: this.code, term: this.term, rev: this.rev, met: this.met, over: !!this.room.game.over, saved: this.room.save() }); }
   answer(n, a) { return this.act({ t: 'do', n, a }); }
   undo(n) { return this.act({ t: 'do', n, undo: true }); }
   act(m) {
@@ -229,5 +229,5 @@ class Mesh {
     setTimeout(() => { this.quit(); if (this.me) this.me.destroy(); }, 250);   // le temps que l'au revoir parte
   }
 }
-root.ConvoisMesh = { Mesh };
+root.ConvoisMesh = { Mesh, VERSION };
 })(window);

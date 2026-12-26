@@ -1,7 +1,7 @@
 /* L'écran : une vue joueur (téléphone), une vue plateau (télé), et les commandes du tour. */
 {
 'use strict';
-const { ROWS, DIRS, KIND, DAMAGE_NAME, ARC, step } = Convois, { Room, MS } = ConvoisRoom, { Mesh } = ConvoisMesh, { Board, Board3D, CAR, terrain, portrait } = ConvoisBoard;
+const { ROWS, DIRS, KIND, DAMAGE_NAME, ARC, step } = Convois, { Room, MS } = ConvoisRoom, { Mesh, VERSION } = ConvoisMesh, { throwDice, flat, pips } = ConvoisDice, { Board, Board3D, CAR, terrain, portrait } = ConvoisBoard;
 const $ = id => document.getElementById(id);
 const esc = s => String(s).replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
 const ORDER = { frappe: 'Frappe', turbo: 'Turbo', derapage: 'Dérapage', reparation: 'Réparation' };
@@ -48,8 +48,8 @@ function create(saved) {
 function last() {
   const kept = store.get('mesh'), save = store.get('save'), code = store.get('last');
   if (urls) return code && (() => { location.hash = code; });
-  if (direct && kept && !kept.over) return () => { location.hash = kept.code; };
-  return save && (() => { create(save); if (direct) store.set('save', null); });
+  if (direct) return kept && kept.v === VERSION && !kept.over && (() => { location.hash = kept.code; });
+  return save && (() => local(save));
 }
 $('resume').onclick = () => { try { last()(); } catch { store.set('save', null); home('Cette partie ne peut plus être reprise.'); } };
 $('new').onclick = () => { location.hash = '/creer'; };
@@ -60,7 +60,7 @@ const post = (u, b) => fetch(u, { method: 'POST', headers: { 'content-type': 'ap
 
 function home(error = '') {
   if (link) link.close();
-  link = null; epoch++; if (lock) { lock.release().catch(() => {}); lock = null; }
+  link = null; epoch++; $('dice').hidden = true; if (lock) { lock.release().catch(() => {}); lock = null; }
   $('home').hidden = false; $('game').hidden = true; $('home-error').textContent = error;
   const at = location.hash.slice(1);
   $('setup').hidden = at !== '/creer'; $('join').hidden = at !== '/rejoindre'; $('pick').hidden = !$('setup').hidden || !$('join').hidden;
@@ -68,7 +68,7 @@ function home(error = '') {
 }
 function open(l) {
   if (link) link.close();
-  link = l; epoch++; msg = shown = note = centered = null; queue = []; busy = false; sel = {};
+  link = l; epoch++; $('dice').hidden = true; msg = shown = note = centered = null; queue = []; busy = false; sel = {};
   viewMode = store.get('view') || 'auto';
   $('home').hidden = true; $('game').hidden = false; $('peers').textContent = ''; awake(); $('invite').hidden = !l.code; $('log').innerHTML = '';
 }
@@ -91,7 +91,9 @@ function remote(code) {
 }
 /** Sans serveur de jeu : un appareil mène, les autres suivent et peuvent prendre le relais (mesh.js). */
 function together(code) {
-  const kept = store.get('mesh'), start = born || (kept && kept.code === code ? kept : null), solo = !!born || (!!start && start.met === false && unique(code));
+  const kept = store.get('mesh');
+  if (!born && kept && kept.code === code && kept.v !== VERSION) { store.set('mesh', null); history.replaceState(null, '', '#'); return home('Les règles du jeu ont été mises à jour : cette partie ne peut plus être reprise.'); }
+  const start = born || (kept && kept.code === code ? kept : null), solo = !!born || (!!start && start.met === false && unique(code));
   born = null;
   open({ code, answer: (n, a) => tell(mesh.answer(n, a)), undo: n => tell(mesh.undo(n)), close() { mesh.close(); if (this.free) this.free(); } });
   const tell = why => { if (why) hint(why); };
@@ -129,16 +131,31 @@ async function run() {
     sel = {};
     for (const e of m.events) {
       if (mine !== epoch) return;
+      let ms = MS[e.kind] / (queue.length > 3 ? 4 : 1);
+      if (e.dice) {   // les dés roulent d'abord, le résultat et ses effets viennent ensuite
+        if (shown) { note = { text: e.dice.length > 1 ? 'Les dés roulent…' : 'Le dé roule…' }; paint(null, note); }
+        rolling(e, ms * 0.55);
+        await new Promise(r => setTimeout(r, ms * 0.55));
+        if (mine !== epoch) return;
+        ms *= 0.45;
+      } else $('dice').hidden = true;
       if (e.text) { const li = document.createElement('li'); li.textContent = e.text; $('log').prepend(li); note = e; }
       shown = e.view; paint(null, e); board.burst(e);
-      await new Promise(r => setTimeout(r, MS[e.kind] / (queue.length > 3 ? 4 : 1)));
+      await new Promise(r => setTimeout(r, ms));
     }
     if (mine !== epoch) return;
     msg = m; shown = m.view;
   }
-  busy = false;
+  busy = false; $('dice').hidden = true;
   if (msg.request && msg.request.type === 'assign' && msg.request.pieces.length === 1) sel.piece = msg.request.pieces[0];
   paint(msg.request);
+}
+
+/** Place les dés au-dessus de la partie visible de la route. */
+function rolling(e, ms) {
+  const b = $('board').getBoundingClientRect(), top = Math.max(0, b.top), bottom = Math.min(innerHeight, b.bottom), seen = bottom - top > 130;
+  $('dice').style.top = (seen ? top : 0) + 'px'; $('dice').style.height = (seen ? bottom - top : Math.min(260, innerHeight)) + 'px';
+  throwDice($('dice'), e.dice, e.roller == null ? shown ? shown.active : 0 : e.roller, ms);
 }
 
 /* ---------- vues ---------- */
@@ -157,26 +174,19 @@ $('viewpick').onchange = e => { viewMode = e.target.value; store.set('view', vie
 let board;
 try { if (!Board3D) throw 0; board = new Board3D($('board'), pick); $('game').classList.add('three-on'); } catch { board = new Board($('board'), pick); }   // sans WebGL : vue du dessus
 const picture = (size, owner) => board.gl ? `<img alt="" src="${portrait(board.gl, size, owner)}">` : `<svg viewBox="-32 -20 64 40" class="c${owner}" aria-hidden="true">${CAR[size]}</svg>`;
-const PIPS = { 1: [4], 2: [0, 8], 3: [0, 4, 8], 4: [0, 2, 6, 8], 5: [0, 2, 4, 6, 8], 6: [0, 2, 3, 5, 6, 8] };
-const pips = n => PIPS[n].map(k => `<i style="grid-area:${Math.floor(k / 3) + 1}/${k % 3 + 1}"></i>`).join('');
 const cap = s => s[0].toUpperCase() + s.slice(1);
 const nameOf = p => p.size === 'E' ? 'épave' : KIND[p.size] + ' de ' + shown.players[p.owner].name;
 const spot = (r, x) => ROWS[r] + (x % 10 + 1);
 const byId = id => shown.pieces.find(p => p.id === id);
-function dieFace([kind, v]) {
-  if (kind === 'direction') return `<span class="die" aria-label="${DIRS[v]}"><b style="transform:rotate(${v * 60}deg)">➜</b></span>`;
-  if (kind === 'tir') return `<span class="die">${v ? [...v].join(' ') : 'vide'}</span>`;
-  return `<span class="die">${v}</span>`;
-}
-
 function paint(q, e) {
   const v = shown, me = seat(), tv = me === null;
   document.body.classList.toggle('tv', tv);
+  document.body.classList.toggle('behind', !!board.behind && board.behind());   // l'avant de la route est en haut de l'écran
   const opts = [['auto', 'Tour en cours'], ...v.players.map(p => [String(p.id), 'Vue de ' + p.name]), ['plateau', 'Plateau (télé)']];
   const html = opts.map(([a, b]) => `<option value="${a}">${esc(b)}</option>`).join('');
   if ($('viewpick').dataset.h !== html) { $('viewpick').innerHTML = html; $('viewpick').dataset.h = html; }
   $('viewpick').value = opts.some(o => o[0] === viewMode) ? viewMode : 'auto';
-  $('round').textContent = 'Manche ' + v.round + ', tour ' + Math.min(v.turn, 3) + ' sur 3, dé de route ' + v.road;
+  $('round').textContent = v.round ? 'Manche ' + v.round + ', tour ' + Math.min(v.turn, 3) + ' sur 3' + (v.road ? ', dé de route ' + v.road : '') : 'Mise en place';
   const can = q && q.player === me && !msg.bots[me];
   const marks = can ? choices(q) : { cells: [], live: [] };
   if (!can && q && q.type === 'move' && !msg.bots[q.player]) marks.cells = q.options.map(o => ({ r: o.r, x: o.x, tone: o.terrain === '#' ? 'bad' : '' }));
@@ -191,8 +201,8 @@ function paint(q, e) {
 function news(q, e, me) {
   const n = $('news'), who = e ? shown.active : q ? q.player : shown.over ? shown.over.winner : shown.active;
   n.className = 'c' + who;
-  if (e || !q) { const s = e && !e.text ? note : e || note; n.innerHTML = (s && s.dice ? s.dice.map(dieFace).join('') : '') + '<span>' + esc(shown.over && !e ? shown.over.text : s ? s.text : '') + '</span>'; return; }
-  const wait = { assign: 'choisit un dé et un véhicule', order: 'peut donner un ordre', move: 'se déplace', bonus: 'peut prendre le bonus de route', shoot: 'peut tirer', reroll: 'peut exiger une relance' }[q.type];
+  if (e || !q) { const s = e && !e.text ? note : e || note; n.innerHTML = (s && s.dice ? s.dice.map(flat).join('') : '') + '<span>' + esc(shown.over && !e ? shown.over.text : s ? s.text : '') + '</span>'; return; }
+  const wait = { assign: 'choisit un dé et un véhicule', order: 'peut donner un ordre', move: 'se déplace', bonus: 'peut prendre le bonus de route', shoot: 'peut tirer', reroll: 'peut exiger une relance', roll: q.dice && q.dice.length > 1 ? 'lance les dés' : 'lance un dé' }[q.type];
   n.textContent = shown.players[q.player].name + ' ' + wait + '.';
 }
 function crew(p, q) {
@@ -242,6 +252,7 @@ function moveName(q, o) {
 function panel(q, me, any) {
   const pl = shown.players[me], v = shown, kind = q && q.type;
   let ask = '', act = '', dice = [];
+  if (kind === 'roll') { ask = q.ask; act = `<button class="go throw" data-act="roll">${q.dice.length > 1 ? 'Lancer les dés' : 'Lancer le dé'}</button>`; }
   if (kind === 'assign') { dice = q.dice; ask = q.wheel ? 'Roue libre : choisis un dé à dépenser et un véhicule qui avance d’une case.' : 'Choisis un dé et le véhicule qui le reçoit.'; }
   if (kind === 'order') {
     const o = sel.order && q.orders[sel.order];
@@ -287,6 +298,7 @@ function pick(what) {
   if (!q || msg.bots[q.player] || q.player !== seat()) return;
   const n = msg.n, send = a => link.answer(n, a);
   if (k === 'undo') return link.undo(n);
+  if (k === 'roll') return q.type === 'roll' && send({ roll: true });
   if (k === 'die') sel.die = +arg;
   if (q.type === 'assign') {
     if (k === 'piece') sel.piece = +arg;

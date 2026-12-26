@@ -11,6 +11,7 @@ const ROWS = 'ABCDEF';
 const SIZE = { L: 1, E: 1, M: 2, P: 3 };
 const KIND = { L: 'léger', M: 'moyen', P: 'lourd', E: 'épave' };
 const DICE = {
+  mouvement: [1, 2, 3, 4, 5, 6],
   route: [1, 1, 2, 2, 3, 3],
   tir: ['', '', 'P', 'MP', 'MP', 'LMP'],
   collision: ['dessous', 'dessous', 'dessous', 'dessous', 'dessus', 'dessus'],
@@ -84,6 +85,7 @@ class Game {
   }
   refuse(q, a) {
     if (!a || typeof a !== 'object') return 'Réponse vide';
+    if (q.type === 'roll') return a.roll === true ? '' : 'Il faut lancer les dés';
     const S = this.S;
     if (q.type === 'assign') {
       if (!q.dice.includes(a.die)) return 'Dé indisponible';
@@ -133,6 +135,16 @@ class Game {
     return Math.floor(((t ^ (t >>> 14)) >>> 0) / 4294967296 * n);
   }
   roll(die) { return DICE[die][this.rnd(6)]; }
+  /** Attend que ce joueur lance ces dés, puis renvoie les résultats. ask : pourquoi il les lance. */
+  *toss(player, dice, ask, extra) {
+    yield { type: 'roll', player, dice, ask, ...extra };
+    return dice.map(d => this.roll(d));
+  }
+  /** Les dés qui décident du sort d'une pièce : son propriétaire les lance, le joueur actif pour une épave. */
+  *fate(p, dice, ask) {
+    const own = this.S.players[p.owner];
+    return yield* this.toss(own && own.alive ? own.id : this.S.active, dice, ask, { piece: p.id });
+  }
   shuffle(a) {
     for (let i = a.length - 1; i > 0; i--) { const j = this.rnd(i + 1); [a[i], a[j]] = [a[j], a[i]]; }
     return a;
@@ -183,7 +195,7 @@ class Game {
   Name(p) { const n = this.name(p); return n[0].toUpperCase() + n.slice(1); }
 
   /* ---------- 7. mise en place ---------- */
-  setup() {
+  *setup() {
     const n = this.cfg.names.length;
     const make = o => { const pile = []; for (const k in o) for (let i = 0; i < o[k]; i++) pile.push(k === 'embardee' ? { type: k, dir: i } : { type: k }); return this.shuffle(pile); };
     const S = this.S = {
@@ -198,17 +210,22 @@ class Game {
     const start = this.cfg.start === 'A' || this.cfg.start === 'B' ? this.cfg.start : 'AB'[this.rnd(2)];
     this.lay('1' + start); this.lay(S.deck.shift()); this.lay(S.deck.shift());
     // Premier joueur : total le plus faible, les ex æquo relancent.
-    const four = () => [0, 0, 0, 0].map(() => ({ v: this.rnd(6) + 1, used: null }));
     const sum = p => p.dice.reduce((a, d) => a + d.v, 0);
     let tied = S.players;
     for (;;) {
-      for (const p of tied) p.dice = four();
+      for (const p of tied) p.dice = [];
+      for (const p of tied) yield* this.four(p, tied.length < S.n ? 'Égalité ! Relance tes quatre dés.' : 'Lance tes quatre dés. Le plus petit total commence.', true);
       const low = Math.min(...tied.map(sum));
       tied = tied.filter(p => sum(p) === low);
       if (tied.length === 1) break;
     }
     S.first = S.active = tied[0].id;
-    this.rollFour = four;
+  }
+  *four(p, ask, total) {
+    this.S.active = p.id;
+    const v = yield* this.toss(p.id, Array(4).fill('mouvement'), ask);
+    p.dice = v.map(v => ({ v, used: null }));
+    this.say('dice', p.name + ' lance ses dés' + (total ? ', total ' + v.reduce((a, b) => a + b) : '') + '.', { roller: p.id, dice: v.map(v => ['mouvement', v]) });
   }
   lay(face) {
     const S = this.S, base = S.base + S.plates.length * 10;
@@ -224,16 +241,20 @@ class Game {
 
   /* ---------- 8. manche ---------- */
   *play() {
-    this.setup();
+    yield* this.setup();
     const S = this.S;
     try {
       for (;;) {
         S.round++;
-        if (S.round > 1) for (const p of S.players) p.dice = p.alive ? this.rollFour() : [];
         for (const p of S.players) p.order = null;
         for (const p of S.pieces) { p.die = 0; p.played = false; p.wheels = 0; }
-        S.active = S.first; S.turn = 1; S.road = this.roll('route');
-        this.say('round', 'Manche ' + S.round + '. ' + S.players[S.first].name + ' commence, le dé de route indique ' + S.road + '.');
+        S.active = S.first; S.turn = 1; S.road = 0;
+        if (S.round > 1) for (const p of S.players) p.dice = [];
+        this.say('round', 'Manche ' + S.round + '. ' + S.players[S.first].name + (S.round > 1 ? ' commence.' : ' a le plus petit total et commence.'));
+        if (S.round > 1) for (let i = 0; i < S.n; i++) { const p = S.players[(S.first + i) % S.n]; if (p.alive) yield* this.four(p, 'Nouvelle manche : lance tes quatre dés.'); }
+        S.active = S.first;
+        [S.road] = yield* this.toss(S.first, ['route'], 'Tu es premier joueur : lance le dé de route.');
+        this.say('dice', 'Le dé de route indique ' + S.road + '.', { roller: S.first, dice: [['route', S.road]] });
         for (S.turn = 1; S.turn <= 3; S.turn++)
           for (let i = 0; i < S.n; i++) {
             const pl = S.players[(S.first + i) % S.n];
@@ -361,7 +382,7 @@ class Game {
       if (tk.type === 'mine') { stay = false; yield* this.damage(p); }
       if (tk.type === 'huile') {
         stay = false;
-        const d = this.roll('direction');
+        const [d] = yield* this.fate(p, ['direction'], this.Name(p) + ' glisse sur l’huile : vers où ?');
         this.say('dice', this.Name(p) + ' glisse vers l’' + DIRS[d] + '.', { piece: p.id, dice: [['direction', d]] });
         yield* this.goTo(p, ...step(r, x, d), false);
       }
@@ -383,19 +404,19 @@ class Game {
     const S = this.S;
     this.halt(p); this.halt(o);
     let who, dir;
-    const cast = () => {
-      who = this.roll('collision'); dir = this.roll('direction');
+    const dice = ['collision', 'direction'], cast = found => {
+      [who, dir] = found;
       const hit = who === 'dessus' ? p : o;
       this.say('dice', this.Name(hit) + ' est poussé vers l’' + DIRS[dir] + '.', { piece: hit.id, dice: [['collision', who], ['direction', dir]] });
     };
     this.say('crash', 'Collision : ' + this.name(p) + ' percute ' + this.name(o) + '.', { cell: [p.r, p.x] });
-    cast();
+    cast(yield* this.fate(p, dice, 'Collision ! Qui est poussé, et vers où ?'));
     if (SIZE[p.size] !== SIZE[o.size]) {
       const big = SIZE[p.size] > SIZE[o.size] ? p : o;
       if (S.players[big.owner].alive) {
         const pushed = who === 'dessus' ? p : o, to = step(pushed.r, pushed.x, dir);
         const a = yield { type: 'reroll', player: big.owner, piece: big.id, pushed: pushed.id, dir, to };
-        if (a.yes) { this.say('order', S.players[big.owner].name + ' exige une relance.'); cast(); }
+        if (a.yes) { this.say('order', S.players[big.owner].name + ' exige une relance.'); cast(dice.map(d => this.roll(d))); }
       }
     }
     const hit = who === 'dessus' ? p : o;
@@ -424,22 +445,22 @@ class Game {
     this.say('damage', this.Name(p) + ' : ' + DAMAGE_NAME[t.type] + (t.type === 'embardee' ? ' vers l’' + DIRS[t.dir] : '') + (p.dmg.length === 2 ? '. Hors service !' : '.'), { piece: p.id, cell: [p.r, p.x] });
     if (t.type === 'embardee') yield* this.goTo(p, ...step(p.r, p.x, t.dir), false);
     else if (t.type === 'eclats') {
-      const d = this.roll('direction');
+      const [d] = yield* this.fate(p, ['direction'], 'Éclats : dans quelle direction partent-ils ?');
       let [r, x] = step(p.r, p.x, d), o = null;
       while (!o && this.terrain(r, x) != null) { o = this.at(r, x); if (!o) [r, x] = step(r, x, d); }
       this.say('dice', 'Éclats vers l’' + DIRS[d] + (o ? ' : ' + this.name(o) + ' est touché.' : ' : personne n’est touché.'), { piece: p.id, dice: [['direction', d]], ...(o ? { cell: [o.r, o.x] } : {}) });
       if (o) yield* this.damage(o);
     } else if (t.type === 'sonne') {
-      const n = this.roll('cascade');
+      const [n] = yield* this.fate(p, ['cascade'], this.Name(p) + ' est sonné : combien de cases en zigzag ?');
       this.say('dice', this.Name(p) + ' part en zigzag sur ' + n + (n > 1 ? ' cases.' : ' case.'), { piece: p.id, dice: [['cascade', n]] });
       for (let i = 0; i < n; i++) {
-        const mark = p.stop, d = this.roll('direction');
+        const mark = p.stop, [d] = yield* this.fate(p, ['direction'], 'Zigzag, case ' + (i + 1) + ' sur ' + n + ' : vers où ?');
         this.say('dice', 'Zigzag vers l’' + DIRS[d] + '.', { piece: p.id, dice: [['direction', d]] });
         yield* this.goTo(p, ...step(p.r, p.x, d), false);
         if (!p.alive || p.stop !== mark) break;
       }
     } else if (t.type === 'explosion') {
-      const d = this.roll('direction'), n = this.roll('cascade');
+      const [d, n] = yield* this.fate(p, ['direction', 'cascade'], this.Name(p) + ' explose : projeté où, et de combien de cases ?');
       this.say('dice', this.Name(p) + ' est projeté de ' + n + (n > 1 ? ' cases' : ' case') + ' vers l’' + DIRS[d] + '.', { piece: p.id, dice: [['direction', d], ['cascade', n]] });
       let r = p.r, x = p.x;
       for (let i = 0; i < n; i++) {
@@ -485,5 +506,5 @@ class Game {
   }
 }
 
-root.Convois = { Game, PLATES, DIRS, ARC, ROWS, KIND, SIZE, step, DANGER_NAME, DAMAGE_NAME, ORDER_DICE };
+root.Convois = { Game, DICE, PLATES, DIRS, ARC, ROWS, KIND, SIZE, step, DANGER_NAME, DAMAGE_NAME, ORDER_DICE };
 })(typeof window === 'undefined' ? globalThis : window);

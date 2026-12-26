@@ -13,6 +13,8 @@ function sit({ pieces, dice, rolls = [], plates = ['1A', '4B', '2A'], tokens = {
   S.round = round; S.road = road; S.last = last; S.active = 0;
   S.players.forEach(p => { p.dice = dice.map(v => ({ v, used: null })); });
   g.roll = die => { assert(rolls.length, 'dé inattendu : ' + die); const [d, v] = rolls.shift(); assert.equal(die, d); return v; };
+  const next = g.advance.bind(g);   // les dés sont imposés : chaque lancer demandé part tout seul
+  g.advance = a => { next(a); while (g.request && g.request.type === 'roll') { assert.equal(g.refuse(g.request, {}), 'Il faut lancer les dés'); next({ roll: true }); } };
   const dmgs = [...dmg], draw = g.draw.bind(g);
   g.draw = deck => deck === S.damage && dmgs.length ? dmgs.shift() : draw(deck);
   g.gen = (function* () { try { yield* g.takeTurn(S.players[0]); g.endTurn(S.players[0]); } catch (e) { if (!g.over) throw e; } })();

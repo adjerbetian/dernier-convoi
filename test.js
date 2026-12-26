@@ -14,7 +14,7 @@ function check(g) {
   for (const p of S.pieces) if (p.alive && !p.waiting) {
     const k = p.r + ',' + p.x;
     const over = S.mv && [p.id, seen[k]?.id].includes(S.mv.id);
-    if (seen[k] && g.request?.type !== 'reroll') assert(over && S.mv.pts > 0, 'deux pièces en ' + k);
+    if (seen[k] && !['reroll', 'roll'].includes(g.request?.type)) assert(over && S.mv.pts > 0, 'deux pièces en ' + k);
     seen[k] = p;
     assert(p.x >= S.base && p.x < g.end() + (g.over ? 1 : 0), 'hors route'); assert(p.r >= 0 && p.r < 6);
     if (p.x < g.end()) assert(g.terrain(p.r, p.x) !== '#');
@@ -27,6 +27,7 @@ function check(g) {
 let z = 7; const R = n => (z = (z * 1103515245 + 12345) & 0x7fffffff, (z >> 8) % n), pick = a => a[R(a.length)];
 function any(g) {
   const q = g.request, S = g.S;
+  if (q.type === 'roll') return { roll: true };
   if (q.type === 'assign') return { die: pick(q.dice), piece: pick(q.pieces) };
   if (q.type === 'order') {
     const o = pick([null, ...Object.keys(q.orders)]); if (!o) return { order: null };

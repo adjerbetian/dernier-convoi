@@ -3,7 +3,7 @@
 (function (root) {
 'use strict';
 const { Game } = root.Convois, Bot = root.ConvoisBot;
-const MS = { round: 1400, assign: 700, order: 1100, bonus: 700, move: 330, token: 1000, dice: 1300, crash: 700, shot: 1500, damage: 1300, kill: 1100, scroll: 1200, out: 1500, win: 500 };
+const MS = { round: 1400, assign: 700, order: 1100, bonus: 700, move: 330, token: 1000, dice: 1900, crash: 700, shot: 2300, damage: 1300, kill: 1100, scroll: 1200, out: 1500, win: 500 };
 
 class Room {
   constructor({ cfg, bots, answers, follower }, onChange) {
