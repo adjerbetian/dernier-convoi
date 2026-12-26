@@ -5,7 +5,7 @@ Jeu de course et de baston au tour par tour, dans le navigateur. Lire `README.md
 ## Travailler à plusieurs
 - Partir de la dernière version de `main`, sur une branche à soi, et ouvrir de petites pull requests, une idée à la fois, avec des captures.
 - Ne jamais pousser sur `main` sans l'accord d'Alexandre : tout ce qui y arrive est mis en ligne aussitôt, y compris pour les parties en cours.
-- Interface et graphismes, à modifier librement : `style.css`, `index.html`, `board3d.js` (`THEME`, `MODELS`), `board.js`, `cards.js`, `dice.js`. `app.js` : par petites touches, plusieurs agents y travaillent.
+- Interface et graphismes, à modifier librement : `style.css`, `index.html`, `board3d.js` (`THEME`, `MODELS`), `board.js`, `cards.js`, `dice.js`, `aide.js` (textes d'explication). `app.js` : par petites touches, plusieurs agents y travaillent.
 - Règles, données et partage entre appareils, à ne pas changer pour une raison graphique : `engine.js`, `reach.js`, `bot.js`, `room.js`, `cloud.js`, `migration.js`, `config.js`, `server.js`, `firebase-regles.json`, `.github/`.
 
 ## Contraintes
@@ -25,3 +25,4 @@ Jeu de course et de baston au tour par tour, dans le navigateur. Lire `README.md
 - `node server.js`, puis http://localhost:3000 : la base en ligne n'est pas utilisée.
 - Téléphone en hauteur (390x844), couché (844x390) et télé (1920x1080, vue « Plateau »), à 2 et à 4 joueurs.
 - `node scenarios.js`, `node test.js 200`, `node migration.test.js`, `node essai.js captures`. GitHub les relance sur chaque pull request, avec les captures en pièce jointe.
+- Tout élément du jeu s'explique au toucher : lui donner `data-help="sorte:nom"` et son texte dans `aide.js`.

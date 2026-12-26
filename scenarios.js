@@ -349,4 +349,16 @@ g = C3({ pieces: [[0, 2, 29], [1, 2, 28], far], last: true }); truck(g); g.go(1)
 // Trois tours, sans roue libre
 g = C3({ pieces: [...rigs, far] }); P(g, 0).played = true; assert.deepEqual([g.request.wheel, g.request.pieces], [false, [0]]); done++;
 
+/* ---------- choix en même temps ---------- */
+// Améliorations : chacun répond quand il veut, les cartes ne passent que quand tous ont choisi, et l'ordre des réponses ne change rien
+{
+  const cfg = { names: ['A', 'B', 'C'], seed: 9, cards: true, quiet: true, mods: ['cartes'] }, h = new Game(cfg), k = new Game(cfg), hand = (g, id) => [g.request, ...g.request.also].find(q => q.player === id);
+  const passed = hand(h, 0).options.slice(1).map(o => o.token);
+  h.answer({ pick: 0, by: 2 }); assert(!hand(h, 2)); assert.equal(h.refuse(h.request, { pick: 0, by: 2 }), 'Choix impossible'); assert(h.canUndo()); assert.equal(h.last(), 2);
+  h.answer({ pick: 0, by: 0 }); assert.equal(h.request.player, 1); h.answer({ pick: 0, by: 1 }); assert(!h.canUndo());
+  assert.deepEqual(hand(h, 1).options.map(o => o.token), passed);
+  for (let i = 0; i < 3; i++) k.answer({ pick: 0 });
+  assert.deepEqual(h.request, k.request); done++;
+}
+
 console.log(done + ' situations conformes aux règles');

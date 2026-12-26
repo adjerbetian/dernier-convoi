@@ -21,7 +21,7 @@ const isJackpot = (kind, v) => (kind === 'tir' && v === 'LMP') || (kind === 'mou
 const isCrit = kind => kind === 'tir' || kind === 'collision' || kind === 'cascade';
 
 /** Un dé à plat, dans une ligne de texte. */
-function flat(d) { return `<span class="die d-${d[0]}" role="img" aria-label="${say(d)}">${FACE[d[0]](d[1])}</span>`; }
+function flat(d) { return `<span class="die d-${d[0]}" data-help="de:${d[0]}" role="img" aria-label="${say(d)}">${FACE[d[0]](d[1])}</span>`; }
 
 /** Fait rouler ces dés dans la boîte et les laisse sur leur résultat. ms : durée du roulement. */
 function throwDice(box, dice, owner, ms) {

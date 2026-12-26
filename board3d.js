@@ -1573,13 +1573,30 @@ class Board3D {
     }
     return best && best.p;
   }
+  /** Case sous ce point de l'écran, ou celle du véhicule ou du drone qu'on y voit : [r, x], ou rien hors de la route. */
+  cellAt(cx, cy) {
+    const v = this.v, b = this.canvas.getBoundingClientRect(), a = cx - b.left, o = cy - b.top; let best = null;
+    if (!v) return null;
+    for (const p of [...v.pieces.filter(p => !p.waiting), ...v.players.filter(p => p.drone).map(p => p.drone)]) {
+      const at = { x: px(p.r, p.x), y: 0.45, z: pz(p.r) }, [x, y] = this.screen(at), [x2, y2] = this.screen({ ...at, z: at.z + 0.9 }), d = Math.hypot(a - x, o - y);
+      if (d < Math.max(16, Math.hypot(x2 - x, y2 - y) * 0.65) && (!best || d < best.d)) best = { d, r: p.r, x: p.x };
+    }
+    if (best) return [best.r, best.x];
+    const ray = new T.Raycaster(); ray.setFromCamera({ x: a / b.width * 2 - 1, y: 1 - o / b.height * 2 }, this.cam);
+    const g = ray.ray.intersectPlane(new T.Plane(new T.Vector3(0, 1, 0), -0.1), new T.Vector3());
+    if (!g) return null;
+    for (let r = 0; r < 6; r++) { const x = Math.round(g.x / W - 0.5 - (r & 1) / 2), d = Math.hypot(px(r, x) - g.x, pz(r) - g.z); if (d < 1 && x >= v.base && x <= v.base + 30 && (!best || d < best.d)) best = { d, r, x }; }
+    return best && [best.r, best.x];
+  }
   input() {
     const c = this.canvas; let from = null;
     let timer = 0, last = '';
     const show = (e, buzz) => {   // montre le trajet vers la case touchée, sans y aller
-      const p = this.hit(e.clientX, e.clientY), k = p ? p.pick : '';
-      if (k === last) return !!k;
-      last = k; const ok = !!this.onHold && this.onHold(k);
+      const cell = buzz ? this.cellAt(e.clientX, e.clientY) : null; let p = this.hit(e.clientX, e.clientY);
+      if (p && cell && Math.hypot(p.x - px(...cell), p.z - pz(cell[0])) > 0.7) p = null;   // doigt maintenu : la case exacte, pas la case jouable la plus proche
+      const k = p ? p.pick : '', key = k + '/' + (cell || '');
+      if (key === last) return !!k || !!cell;
+      last = key; const ok = !!this.onHold && this.onHold(k, cell, !buzz);
       if (ok && buzz && navigator.vibrate) navigator.vibrate(12);
       return ok;
     };
@@ -1594,12 +1611,12 @@ class Board3D {
         if (e.pointerType === 'mouse') show(e);
         return;
       }
-      if (from.hold) { if (this.hit(e.clientX, e.clientY)) show(e, true); return; }
+      if (from.hold) { show(e, true); return; }
       const dx = e.clientX - from.x, dy = e.clientY - from.y;
       if (Math.hypot(dx, dy) > 9) from.drag = true;
       if (from.drag && !document.body.classList.contains('tv')) this.pan = from.pan + (this.behind() ? dy : -dx) * 0.034 * (this.behind() ? 420 / this.el.clientHeight : 1);
     });
-    c.addEventListener('pointerup', e => { const f = from; from = null; clearTimeout(timer); if (f && !f.drag && !f.hold) { const p = this.hit(e.clientX, e.clientY); if (p) this.onPick(p.pick); } });
+    c.addEventListener('pointerup', e => { const f = from; from = null; clearTimeout(timer); if (f && !f.drag && !f.hold) { const p = this.hit(e.clientX, e.clientY); if (p) this.onPick(p.pick); else { const at = this.onCell && this.cellAt(e.clientX, e.clientY); if (at) this.onCell(at); } } });
     c.addEventListener('pointercancel', () => { from = null; clearTimeout(timer); });
     c.addEventListener('keydown', e => {
       const d = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key], n = this.picks.length;

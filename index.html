@@ -42,7 +42,7 @@
 <div id="game" hidden>
   <header>
     <label for="viewpick">Vue</label><select id="viewpick"></select>
-    <span id="round"></span><span id="peers"></span>
+    <span id="round" data-help="jeu:manche"></span><span id="peers"></span>
     <button id="cam-btn" type="button" title="Angle de caméra" aria-label="Changer d’angle de caméra">🎥</button>
     <button id="invite" hidden>Inviter</button>
     <button id="full" type="button" aria-label="Plein écran" title="Plein écran" hidden><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/></svg></button>
@@ -54,6 +54,7 @@
   <div id="dice" aria-hidden="true" hidden></div>
   <div id="alert" aria-hidden="true" hidden></div>
   <div id="fx-layer" aria-hidden="true"></div>
+  <div id="tip" role="status" hidden></div>
   <section id="panel" aria-label="Tour en cours"></section>
   <section id="crews" aria-label="Convois"></section>
   <details id="journal"><summary>Journal</summary><button id="copy-log" type="button">Copier le journal</button><ol id="log"></ol></details>
@@ -61,6 +62,7 @@
 
 <dialog id="invite-box"><h2>Rejoindre la partie</h2><p>Code <b id="big-code"></b></p><div id="qr"></div><p id="join-url"></p><p>Ouvre ce lien sur chaque téléphone et sur la télé, puis choisis la vue.</p><p id="invite-state" role="status"></p><form method="dialog"><button class="go">Fermer</button></form></dialog>
 <dialog id="help-box"><h2>Aide de jeu</h2>
+  <p><b>Une question ?</b> Touche une case, un véhicule, un dégât, une carte ou un dé : son effet s’affiche. Si le toucher sert à jouer, garde le doigt dessus.</p>
   <p><b>But.</b> Faire franchir la ligne d’arrivée à un véhicule en marche, ou être le dernier convoi en course.</p>
   <p><b>Les dés.</b> Au début de chaque manche, chacun lance ses quatre dés, puis le premier joueur lance le dé de route. Ensuite, un bouton apparaît chaque fois qu’un dé doit être lancé.</p>
   <p><b>Les cartes.</b> Un véhicule qui arrive sur un danger ou qui est touché : son joueur retourne la carte, et tout le monde voit ce qui se passe.</p>
@@ -90,6 +92,7 @@
 <script src="bot.js?v=23"></script>
 <script src="room.js?v=23"></script>
 <script src="board.js?v=23"></script>
+<script src="aide.js?v=23"></script>
 <script src="three.min.js"></script>
 <script src="board3d.js?v=23"></script>
 <script src="config.js?v=23"></script>

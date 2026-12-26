@@ -17,7 +17,7 @@ class Room {
   length(events) { return events.reduce((t, e) => t + MS[e.kind], 0); }
   message(events) {
     const g = this.game, q = g.request;
-    return { n: g.answers.length, events, view: g.view(), request: q, undo: g.canUndo() && !this.bots[q.player], bots: this.bots };
+    return { n: g.answers.length, events, view: g.view(), request: q, undo: g.canUndo() && !this.bots[q.player], last: g.last(), bots: this.bots };
   }
   /** Pour un écran qui arrive ou après une annulation : l'état et tout le journal. */
   hello() { return { ...this.message([]), log: this.game.log }; }
