@@ -1,7 +1,7 @@
 /* L'écran : une vue joueur (téléphone), une vue plateau (télé), et les commandes du tour. */
 {
 'use strict';
-const { ROOM, CREW, ROWS, DIRS, KIND, of, DAMAGE_NAME, MODS, TEAMS, CHIEFS, CARDS, ordersOf, ARC, step } = Convois, { Room, MS } = ConvoisRoom, { Cloud, OLDEST, follow: announced } = ConvoisCloud, { back: cardBack, flip } = ConvoisCards, { throwDice, flat, pips, say } = ConvoisDice, { reach } = ConvoisReach, { Board, Board3D, CAR, terrain, portrait } = ConvoisBoard;
+const { ROOM, CREW, ROWS, DIRS, KIND, of, DAMAGE_NAME, MODS, TEAMS, CHIEFS, CARDS, ordersOf, ARC, step } = Convois, { Room, MS } = ConvoisRoom, { Cloud, OLDEST, follow: announced } = ConvoisCloud, { back: cardBack, flip } = ConvoisCards, { throwDice, flat, pips, say } = ConvoisDice, { reach } = ConvoisReach, { Board, Board3D, HomeDemo, CAR, terrain, portrait } = ConvoisBoard;
 const $ = id => document.getElementById(id);
 const esc = s => String(s).replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
 const ORDER = { frappe: 'Frappe', turbo: 'Turbo', derapage: 'Dérapage', reparation: 'Réparation', ralliement: 'Ralliement', abordage: 'Abordage', renfort: 'Renfort', roquette: 'Roquette', gaz: 'Plein gaz', largage: 'Largage', atelier: 'Atelier' };
@@ -76,10 +76,14 @@ for (const b of document.querySelectorAll('#home .back')) b.onclick = () => { lo
 $('join').onsubmit = e => { e.preventDefault(); const c = $('code').value.trim().toUpperCase(); if (/^[A-Z]{4,6}$/.test(c)) location.hash = c; else home('Le code compte quatre à six lettres.'); };
 const post = (u, b) => fetch(u, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(b) }).then(r => r.json());
 
+let homeDemo = null, photoFinish = '';
 function home(error = '') {
   if (link) link.close();
-  link = null; epoch++; $('dice').hidden = $('alert').hidden = true; if ($('fx-layer')) $('fx-layer').innerHTML = ''; if (lock) { lock.release().catch(() => {}); lock = null; }
+  link = null; epoch++; photoFinish = ''; document.body.classList.remove('storm');
+  $('dice').hidden = $('alert').hidden = true; if ($('fx-layer')) $('fx-layer').innerHTML = ''; if (lock) { lock.release().catch(() => {}); lock = null; }
   $('home').hidden = false; $('game').hidden = true; $('home-error').textContent = error;
+  if (!homeDemo && HomeDemo && $('home-bg')) { try { homeDemo = new HomeDemo($('home-bg')); } catch { /* sans WebGL */ } }
+  if (homeDemo) homeDemo.setActive(true);
   const at = location.hash.slice(1);
   $('setup').hidden = at !== '/creer'; $('join').hidden = at !== '/rejoindre'; $('pick').hidden = !$('setup').hidden || !$('join').hidden;
   $('resume').hidden = !last(); $('by-code').hidden = !(urls || direct); $('no-link').hidden = !!(urls || direct);
@@ -94,7 +98,9 @@ addEventListener('pagehide', remember);
 document.addEventListener('visibilitychange', () => { if (document.hidden) remember(); });
 function open(l) {
   if (link) link.close();
-  link = l; epoch++; $('dice').hidden = $('alert').hidden = true; if ($('fx-layer')) $('fx-layer').innerHTML = ''; msg = shown = note = centered = common = trip = ran = back2 = null; queue = []; busy = false; sel = {};
+  if (homeDemo) homeDemo.setActive(false);
+  link = l; epoch++; photoFinish = ''; document.body.classList.remove('storm');
+  $('dice').hidden = $('alert').hidden = true; if ($('fx-layer')) $('fx-layer').innerHTML = ''; msg = shown = note = centered = common = trip = ran = back2 = null; queue = []; busy = false; sel = {};
   viewMode = store.get('view') || 'auto';
   again = store.get('page'); store.set('page', null); if (again && again.code !== (l.code || '')) again = null;
   $('home').hidden = true; $('game').hidden = false; $('peers').textContent = ''; awake(); $('invite').hidden = !l.code; $('log').innerHTML = '';
@@ -303,7 +309,18 @@ board.onHold = what => {
   lastNews = '';
   return true;
 };
-/* ---------- effets visuels BD (lignes de vitesse, flash, tampon, podium) ---------- */
+/* ---------- caméra 3 modes (#5) ---------- */
+const CAMS = [['classic', '🎥', 'Caméra classique'], ['chase', '🏎️', 'Caméra poursuite rasante'], ['heli', '🚁', 'Caméra vue hélico']];
+if ($('cam-btn')) {
+  if (!board.setCam) $('cam-btn').hidden = true;
+  else {
+    let ci = Math.max(0, CAMS.findIndex(c => c[0] === store.get('cam')));
+    const applyCam = () => { board.setCam(CAMS[ci][0]); $('cam-btn').textContent = CAMS[ci][1]; $('cam-btn').title = CAMS[ci][2]; $('cam-btn').setAttribute('aria-label', CAMS[ci][2]); store.set('cam', CAMS[ci][0]); };
+    applyCam();
+    $('cam-btn').onclick = () => { ci = (ci + 1) % CAMS.length; applyCam(); };
+  }
+}
+/* ---------- effets visuels BD (lignes de vitesse, flash, tampon, podium, photo-finish) ---------- */
 const calmFx = matchMedia('(prefers-reduced-motion: reduce)');
 function fxOverlay(cls, html, ms) {
   const host = $('fx-layer'); if (!host || calmFx.matches) return;
@@ -315,11 +332,36 @@ $('board').addEventListener('convois:fx', ev => {
   if (kind === 'speed') fxOverlay('fx-speed ' + (tone || ''), '', 760);
   if (kind === 'flash') fxOverlay('fx-flash ' + (tone || ''), '', 200);
 });
+if ($('fx-layer')) $('fx-layer').onclick = e => { const b = e.target.closest('[data-act="save-pf"]'); if (b && shown) savePhotoFinish(shown); };
 function fxStamp(e) {
   if (e.kind === 'round') fxOverlay('fx-stamp c' + e.view.active, 'Manche ' + e.view.round + '<small>' + esc(e.view.players[e.view.active].name) + ' ouvre la route</small>', 1100);
   else if (e.kind === 'scroll' && e.view.last && /dernier/i.test(e.text || '')) fxOverlay('fx-stamp c0', 'Dernier plateau !<small>Ligne d’arrivée en vue</small>', 1150);
   else if (e.kind === 'out') fxOverlay('fx-stamp c0', 'Convoi éliminé !<small>' + esc(e.text) + '</small>', 1150);
-  else if (e.kind === 'win') fxOverlay('fx-stamp c' + (e.view.over ? e.view.over.winner : 0), 'Victoire !<small>' + esc(e.text) + '</small>', 1500);
+  else if (e.kind === 'win') {
+    if (!photoFinish && board.snapshot) photoFinish = board.snapshot();
+    fxOverlay('fx-stamp c' + (e.view.over ? e.view.over.winner : 0), 'Victoire !<small>' + esc(e.text) + '</small>', 1500);
+  }
+}
+function savePhotoFinish(v) {
+  if (!photoFinish) return;
+  const img = new Image();
+  img.onload = () => {
+    const cv = document.createElement('canvas'); cv.width = 1200; cv.height = 760;
+    const g = cv.getContext('2d'), w = v.over ? v.players[v.over.winner] : null;
+    g.fillStyle = '#fff4dc'; g.fillRect(0, 0, cv.width, cv.height);
+    g.strokeStyle = '#17121f'; g.lineWidth = 18; g.strokeRect(18, 18, cv.width - 36, cv.height - 36);
+    g.drawImage(img, 42, 118, cv.width - 84, cv.height - 196);
+    g.lineWidth = 8; g.strokeRect(42, 118, cv.width - 84, cv.height - 196);
+    g.fillStyle = ['#e8412e', '#2b8fd0', '#f7c21c', '#8f55c0', '#2f9e4f', '#e56aa8'][v.over ? v.over.winner : 0] || '#ffd21f';
+    g.fillRect(42, 42, cv.width - 84, 64); g.strokeRect(42, 42, cv.width - 84, 64);
+    g.fillStyle = v.over && (v.over.winner === 2 || v.over.winner === 5) ? '#17121f' : '#ffffff';
+    g.font = '400 34px "Bowlby One",Impact,sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.fillText('FIN DU CONVOI — VICTOIRE DE ' + (w ? w.name.toUpperCase() : ''), cv.width / 2, 76);
+    g.fillStyle = '#17121f'; g.font = '700 24px "Barlow Semi Condensed",sans-serif';
+    g.fillText(v.over ? v.over.text : 'Dernier Convoi', cv.width / 2, cv.height - 46);
+    const a = document.createElement('a'); a.download = 'dernier-convoi-victoire.png'; a.href = cv.toDataURL('image/png'); a.click();
+  };
+  img.src = photoFinish;
 }
 function podiumHtml(v) {
   const n = v.players.length, cnt = () => Array(n).fill(0);
@@ -347,8 +389,11 @@ function podiumHtml(v) {
     best(slip, 'Roi de la glisse', 'dérapage(s) boue/huile'),
     best(nitro, 'Accro au nitro', 'boost(s)'),
   ].filter(Boolean).slice(0, 4);
-  if (!list.length) return '';
-  return `<div class="podium"><div class="podium-title">Palmarès du désert</div><div class="awards">${list.map(a => `<div class="award c${a.i}"><b>${a.title}</b><span>${esc(a.desc)}</span></div>`).join('')}</div></div>`;
+  if (!photoFinish && board.snapshot) photoFinish = board.snapshot();
+  const win = v.over && v.players[v.over.winner];
+  const pf = photoFinish && win ? `<div class="photo-finish c${win.id}"><div class="pf-cap">Fin du convoi — Victoire ${esc(of(win.name))} !</div><img class="pf-img" alt="Vignette de fin de partie" src="${photoFinish}"><div class="pf-bar"><span>${esc(v.over.text)}</span><button type="button" data-act="save-pf">Enregistrer la vignette</button></div></div>` : '';
+  const pod = list.length ? `<div class="podium"><div class="podium-title">Palmarès du désert</div><div class="awards">${list.map(a => `<div class="award c${a.i}"><b>${a.title}</b><span>${esc(a.desc)}</span></div>`).join('')}</div></div>` : '';
+  return pf + pod;
 }
 const picture = (size, owner) => board.gl ? `<img alt="" src="${portrait(board.gl, size, owner)}">` : `<svg viewBox="-32 -20 64 40" class="c${owner}" aria-hidden="true">${CAR[size]}</svg>`;
 const cap = s => s[0].toUpperCase() + s.slice(1);
@@ -449,13 +494,23 @@ function follow(q, e, me) {
 
 /* ---------- choix du joueur ---------- */
 function choices(q) {
-  const cells = [], live = [];
+  const cells = [], live = [], paths = {};
+  let shooter = null;
   if (q.type === 'assign') live.push(...q.pieces);
   if (q.type === 'move') q.options.forEach((o, i) => { if (o.terrain === '#' && byId(q.piece).size !== 'T') cells.push({ r: o.r, x: o.x, pick: 'opt:' + i, tone: 'bad', label: '✕', aria: moveName(q, o) }); });
-  if (q.type === 'move' || q.type === 'bonus') ways(q).forEach((c, i) => cells.push({ r: c.r, x: c.x, pick: 'way:' + i, tone: c.tone, dim: !c.end, label: c.tone === 'bad' ? '✕' : '', aria: 'Rouler jusqu’en ' + spot(c.r, c.x) + { go: '', plus: ', avec le bonus de route', risk: ', trajet risqué', bad: ', élimination' }[c.tone] }));
+  if (q.type === 'move' || q.type === 'bonus') {
+    const p0 = byId(q.piece);
+    ways(q).forEach((c, i) => {
+      cells.push({ r: c.r, x: c.x, pick: 'way:' + i, tone: c.tone, dim: !c.end, label: c.tone === 'bad' ? '✕' : '', aria: 'Rouler jusqu’en ' + spot(c.r, c.x) + { go: '', plus: ', avec le bonus de route', risk: ', trajet risqué', bad: ', élimination' }[c.tone] });
+      const pts = [];
+      if (p0 && !p0.waiting) pts.push([p0.r, p0.x]);
+      for (const s of c.path) if (s !== 'bonus') pts.push([s.r, s.x]);
+      paths['way:' + i] = { pts, tone: c.tone };
+    });
+  }
   if (q.type === 'pick') q.options.forEach((o, i) => { if (o.cell) cells.push({ r: o.cell[0], x: o.cell[1], pick: 'pick:' + i, tone: 'aim', aria: o.text }); });
   if (q.type === 'reveal') cells.push({ r: q.cell[0], x: q.cell[1], pick: 'reveal', tone: 'aim', aria: 'Retourner la carte' });
-  if (q.type === 'shoot') q.targets.forEach((id, i) => { const p = byId(id); cells.push({ r: p.r, x: p.x, pick: 'target:' + id, tone: 'aim', label: q.odds[i] + '/6', aria: 'Tirer sur ' + nameOf(p) }); live.push(id); });
+  if (q.type === 'shoot') { shooter = q.from; q.targets.forEach((id, i) => { const p = byId(id); cells.push({ r: p.r, x: p.x, pick: 'target:' + id, tone: 'aim', label: q.odds[i] + '/6', aria: 'Tirer sur ' + nameOf(p) }); live.push(id); }); }
   if (q.type === 'reroll') { const bad = q.to[0] < 0 || q.to[0] > 5 || q.to[1] < shown.base || terrain(shown, ...q.to) === '#'; if (q.to[0] >= 0 && q.to[0] <= 5) cells.push({ r: q.to[0], x: q.to[1], tone: bad ? 'bad' : 'aim' }); }
   if (q.type === 'order' && sel.order === 'frappe' && sel.die != null)
     for (let x = shown.base; x < shown.base + 30; x++) for (let r = 0; r < 6; r++) {
@@ -465,7 +520,7 @@ function choices(q) {
         cells.push({ r, x, pick: 'drone:' + r + ',' + x, tone: near ? 'aim' : 'free', aria: 'Poser le drone en ' + spot(r, x) });
       }
     }
-  return { cells, live };
+  return { cells, live, paths, shooter };
 }
 function moveName(q, o) {
   const p = byId(q.piece), what = { '=': 'route', '.': 'bas-côté', '~': 'boue', '#': 'rocher, élimination', '*': 'brasier', x: 'boue toxique', '>': 'tremplin' }[o.terrain] || (shown.last ? 'arrivée !' : 'plateau suivant');
@@ -523,6 +578,7 @@ $('panel').onclick = e => { const b = e.target.closest('[data-act]'); if (b && !
 
 function pick(what) {
   const [k, arg] = what.split(':');
+  if (k === 'save-pf') return shown && savePhotoFinish(shown);
   if (k === 'again') { location.hash = ''; store.set('save', null); return home(); }
   if (k === 'see') { if (viewMode !== 'auto') { viewMode = arg; store.set('view', arg); centered = null; } return paint(act()); }
   if (k === 'me') { unveiled = +arg; if (link.code) doer(unveiled); return paint(act()); }
