@@ -59,6 +59,9 @@ header label{font-size:15px}#viewpick{max-width:190px}#round{font-size:15px}#pee
 .arm{stroke:#111;stroke-width:4}.rotor{fill:#fff;fill-opacity:.55;stroke:#111;stroke-width:1.5}.core{fill:var(--c);stroke:#111;stroke-width:2}
 .mark polygon{fill:#fff;fill-opacity:.2;stroke:#fff;stroke-width:3}.mark[data-pick]{cursor:pointer}
 .mark.bad polygon{fill:#ff2b1c;fill-opacity:.35;stroke:#ff2b1c}.mark.free polygon{stroke-width:1;fill-opacity:.14}.mark.aim polygon{fill:none;stroke:#ffd21f;stroke-width:5}
+.mark.go polygon{fill:#2fbf4a;fill-opacity:.6;stroke:#0f8a2c}.mark.plus polygon{fill:#fff;fill-opacity:.65}.mark.risk polygon{fill:#ff8a00;fill-opacity:.6;stroke:#d95f00}
+.mark.dim{opacity:.45}
+.legend{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:15px}.legend span{display:inline-flex;align-items:center;gap:6px}.legend i{width:18px;height:18px;border:2px solid var(--ink);border-radius:5px}.k-go{background:#2fbf4a}.k-plus{background:#fff}.k-risk{background:#ff8a00}.k-way{background:#2fbf4a55}
 .mark-label{pointer-events:none}.mark-label rect{fill:#fff}.mark-label.bad rect{fill:#ff2b1c}.mark-label.aim rect{fill:#ffd21f}.mark-label text{text-anchor:middle;font-size:14px;font-weight:700;fill:var(--ink)}
 .shot{stroke:#ffd34d;stroke-width:4;stroke-dasharray:10 8;animation:fade 1.3s forwards}.shot.hit{stroke-width:7}
 .boom{fill:none;stroke:#ffd34d;stroke-width:6;transform-box:fill-box;transform-origin:center;animation:boom .7s forwards}.boom.kill,.boom.damage{stroke:#ff2b1c}

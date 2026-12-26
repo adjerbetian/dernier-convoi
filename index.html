@@ -6,7 +6,7 @@
 <meta name="claude:search" content="Jeu de course et de combat motorisé au tour par tour, pour 2 à 4 joueurs, humains ou ordinateur. Chacun mène trois véhicules et un drone sur une route en hexagones qui défile, avec dés, tirs, collisions et jetons cachés. Une vue par joueur pour le téléphone et une vue plateau pour la télé. Interface en français, désert en 3D vu en biais, véhicules de ferraille aux contours épais façon bande dessinée.">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Semi+Condensed:wght@600;700&family=Bowlby+One&display=swap">
-<link rel="stylesheet" href="style.css?v=6">
+<link rel="stylesheet" href="style.css?v=7">
 </head>
 <body>
 <main id="home" hidden>
@@ -57,7 +57,7 @@
 <dialog id="help-box"><h2>Aide de jeu</h2>
   <p><b>But.</b> Faire franchir la ligne d’arrivée à un véhicule en marche, ou être le dernier convoi en course.</p>
   <p><b>Les dés.</b> Au début de chaque manche, chacun lance ses quatre dés, puis le premier joueur lance le dé de route. Ensuite, un bouton apparaît chaque fois qu’un dé doit être lancé.</p>
-  <p><b>Ton tour.</b> Affecte un dé à un véhicule, donne un ordre si tu veux (un par manche), avance, puis tire. Trois tours par manche. Ni tir ni Frappe à la première manche.</p>
+  <p><b>Ton tour.</b> Affecte un dé à un véhicule, donne un ordre si tu veux (un par manche), avance en touchant une case, puis tire. Trois tours par manche. Ni tir ni Frappe à la première manche.</p>
   <table><tbody>
     <tr><th>Frappe</th><td>1 à 6</td><td>Pose ton drone et tire</td></tr>
     <tr><th>Turbo</th><td>1 à 3</td><td>Ajoute le dé au mouvement</td></tr>
@@ -70,15 +70,16 @@
   <form method="dialog"><button class="go">Fermer</button></form></dialog>
 
 <script src="qrcode.js"></script>
-<script src="engine.js?v=6"></script>
-<script src="dice.js?v=6"></script>
-<script src="bot.js?v=6"></script>
-<script src="room.js?v=6"></script>
-<script src="board.js?v=6"></script>
+<script src="engine.js?v=7"></script>
+<script src="dice.js?v=7"></script>
+<script src="reach.js?v=7"></script>
+<script src="bot.js?v=7"></script>
+<script src="room.js?v=7"></script>
+<script src="board.js?v=7"></script>
 <script src="three.min.js"></script>
-<script src="board3d.js?v=6"></script>
-<script src="config.js?v=6"></script>
-<script src="cloud.js?v=6"></script>
-<script src="app.js?v=6"></script>
+<script src="board3d.js?v=7"></script>
+<script src="config.js?v=7"></script>
+<script src="cloud.js?v=7"></script>
+<script src="app.js?v=7"></script>
 </body>
 </html>

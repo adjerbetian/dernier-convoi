@@ -65,7 +65,7 @@ class Board {
         s += `<rect class="${q % 2 ? 'fin1' : 'fin2'}" x="${cx(r, v.base + 30) - W / 2 + 2 + (q % 2) * 0}" y="${cy(r) - H / 2 + q * H / 8}" width="9" height="${H / 8}"/><rect class="${q % 2 ? 'fin2' : 'fin1'}" x="${cx(r, v.base + 30) - W / 2 + 11}" y="${cy(r) - H / 2 + q * H / 8}" width="9" height="${H / 8}"/>`;
       this.g('ground').innerHTML = s;
     }
-    this.g('marks').innerHTML = cells.map(c => `<g class="mark ${c.tone || ''}" ${c.pick ? `data-pick="${c.pick}" tabindex="0" role="button" aria-label="${c.aria || c.label || ''}"` : ''} transform="translate(${cx(c.r, c.x).toFixed(1)} ${cy(c.r)})"><polygon points="${INNER}"/></g>`).join('');
+    this.g('marks').innerHTML = cells.map(c => `<g class="mark ${c.tone || ''}${c.dim ? " dim" : ""}" ${c.pick ? `data-pick="${c.pick}" tabindex="0" role="button" aria-label="${c.aria || c.label || ''}"` : ''} transform="translate(${cx(c.r, c.x).toFixed(1)} ${cy(c.r)})"><polygon points="${INNER}"/></g>`).join('');
     // véhicules et drones
     const seen = new Set(), put = (key, r, x, make, c) => {
       seen.add(key);

@@ -1,4 +1,4 @@
-require('./engine.js'); require('./bot.js');
+require('./engine.js'); require('./bot.js'); require('./reach.js');
 const { Game, step, PLATES } = globalThis.Convois, assert = require('assert');
 // plateaux bien formés
 for (const k in PLATES) { assert.equal(PLATES[k].length, 7); PLATES[k].slice(1).forEach(l => assert.equal(l.length, 10, k)); }
@@ -24,6 +24,24 @@ function check(g) {
   assert.equal(S.danger.pile.length + S.danger.out.length + Object.keys(S.tokens).length, 28);
   assert.equal(S.deck.length, 2); assert(S.pieces.filter(p => p.alive && p.size === 'E').length <= 5);
 }
+/** Trajets d'un seul appui : une case verte ou blanche est atteinte exactement comme annoncé, sans surprise ni choc. */
+const { reach } = globalThis.ConvoisReach, runs = { go: 0, plus: 0, risk: 0, bad: 0 };
+function drive(g) {
+  const v = g.view(), all = reach(v, g.request, (w, r, x) => g.terrain(r, x));
+  if (g.request.type === 'move') g.request.options.forEach(o => { if (o.terrain !== '#') assert(all.some(c => c.r === o.r && c.x === o.x), 'case voisine oubliée'); });
+  if (!all.length) return false;
+  const c = pick(all), id = g.request.piece, p = g.S.pieces[id], sure = c.tone === 'go' || c.tone === 'plus'; runs[c.tone]++;
+  for (const s of c.path) {
+    const q = g.request;
+    if (s === 'bonus') { if (!sure && (!q || q.type !== 'bonus' || q.piece !== id)) return true; assert.equal(q.type, 'bonus'); g.answer({ yes: true }); check(g); continue; }
+    if (!sure && (!q || q.type !== 'move' || q.piece !== id)) return true;
+    const i = q.options.findIndex(o => o.r === s.r && o.x === s.x);
+    if (!sure && i < 0) return true;
+    assert(i >= 0, 'étape hors de portée'); g.answer({ option: i }); check(g);
+    if (sure && !g.over) { assert.deepEqual([p.alive, p.r, p.x], [true, s.r, s.x]); if (g.S.mv && g.S.mv.id === id) assert.equal(g.S.mv.pts, s.pts); }
+  }
+  return true;
+}
 let z = 7; const R = n => (z = (z * 1103515245 + 12345) & 0x7fffffff, (z >> 8) % n), pick = a => a[R(a.length)];
 function any(g) {
   const q = g.request, S = g.S;
@@ -47,9 +65,10 @@ for (const [name, ai] of [['hasard', any], ['ordinateur', globalThis.ConvoisBot.
   for (let s = 0; s < N; s++) {
     const g = new Game({ names: ['a', 'b', 'c', 'd'].slice(0, n), seed: s * 7919 + n, quiet: true });
     let i = 0;
-    while (g.request) { types[g.request.type] = (types[g.request.type] || 0) + 1; g.answer(ai(g)); check(g); if (++i > 5000) throw Error('sans fin ' + s); }
+    while (g.request) { types[g.request.type] = (types[g.request.type] || 0) + 1; if (!(ai === any && /move|bonus/.test(g.request.type) && drive(g))) g.answer(ai(g)); check(g); if (++i > 5000) throw Error('sans fin ' + s); }
     st[g.over.how]++; rounds += g.S.round; ans += i;
     if (s % 100 === 0) { const h = new Game(g.cfg, g.answers); assert.deepEqual(h.over, g.over); assert.deepEqual(h.S, g.S); }
   }
   console.log(name, n, st, 'manches', (rounds / N).toFixed(1), 'décisions', (ans / N).toFixed(0), JSON.stringify(types));
 }
+if (runs.go) console.log('trajets d’un appui vérifiés', JSON.stringify(runs));

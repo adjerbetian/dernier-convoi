@@ -16,7 +16,7 @@ const THEME = {
   players: [0xe8412e, 0x2b8fd0, 0xf7c21c, 0x8f55c0], wreck: 0x6d6470,
   metal: 0xa59fb0, dark: 0x37303f, tyre: 0x2a2432, glass: 0x9fe0e6, cream: 0xf6ead0, cactus: 0x3f9160,
   dust: [0xffecc4, 0xfbdca6, 0xf4cd90], smoke: [0x4a4350, 0x5d5563, 0x38323e], fire: [0xffe04a, 0xff9d1f, 0xf0432a, 0xfff3b0],
-  sign: 0xe3151b, pick: 0xffffff, aim: 0xffd21f, bad: 0xff2f1f, sun: 0xfff0d2, sky: 0xffd9a0, shade: 0x9a6a8a,
+  sign: 0xe3151b, pick: 0xffffff, go: 0x1fae3c, plus: 0xffffff, risk: 0xff7a00, aim: 0xffd21f, bad: 0xff2f1f, sun: 0xfff0d2, sky: 0xffd9a0, shade: 0x9a6a8a,
 };
 const W = Math.sqrt(3), H = 1.5, MID = 2.5 * H;
 const px = (r, x) => (x + (r & 1) / 2 + 0.5) * W, pz = r => r * H;
@@ -276,9 +276,9 @@ class Board3D {
     if (msig !== this.msig) {
       this.msig = msig; this.marks.clear(); this.picks = []; this.cursor = -1;
       for (const c of cells) {
-        const tone = c.tone === 'bad' ? 'bad' : c.tone === 'aim' ? 'aim' : 'pick', t = terrain(v, c.r, c.x), y = (height[t] || 0) + 0.04, x = px(c.r, c.x), z = pz(c.r), key = tone + (c.tone === 'free' ? 'f' : '');
+        const tone = ['bad', 'aim', 'go', 'plus', 'risk'].includes(c.tone) ? c.tone : 'pick', dim = c.dim || c.tone === 'free', t = terrain(v, c.r, c.x), y = (height[t] || 0) + 0.04, x = px(c.r, c.x), z = pz(c.r), key = tone + (c.dim ? '-f' : c.tone === 'free' ? 'f' : '');
         const m = this.tones || (this.tones = {});
-        if (!m[key]) m[key] = [new T.MeshBasicMaterial({ color: THEME[tone], transparent: true, opacity: c.tone === 'free' ? 0.12 : 0.3, depthWrite: false }), new T.MeshBasicMaterial({ color: THEME[tone], transparent: true, opacity: c.tone === 'free' ? 0.35 : 1, depthWrite: false })];
+        if (!m[key]) m[key] = [new T.MeshBasicMaterial({ color: THEME[tone], transparent: true, opacity: c.dim ? 0.2 : dim ? 0.12 : 0.5, depthWrite: false }), new T.MeshBasicMaterial({ color: THEME[tone], transparent: true, opacity: c.dim ? 0.55 : dim ? 0.35 : 1, depthWrite: false })];
         for (const [g, mat] of [[GEO.fill, m[key][0]], [GEO.ring, m[key][1]]]) { const o = new T.Mesh(g, mat); o.position.set(x, y, z); o.renderOrder = 2; this.marks.add(o); }
         if (c.label) { const s = tone === 'bad' ? label('✕', '#ff2f1f', '#fff') : tone === 'aim' ? label(String(c.label), '#ffd21f', '#17121f') : label(String(c.label), '#17121f', '#fff'); const occ = v.pieces.some(p => !p.waiting && p.r === c.r && p.x === c.x); s.position.set(x, occ ? 1.75 : y + 0.35, z); this.marks.add(s); }
         if (c.pick) this.picks.push({ pick: c.pick, x, y, z, aria: c.aria });
@@ -394,7 +394,7 @@ class Board3D {
       const u = b.t / b.life, s = b.s * (b.fall > 0 ? 1 - u * 0.6 : Math.min(1, 0.45 + u * 4) * (u > 0.55 ? 1 - (u - 0.55) / 0.45 : 1)); M.compose(new T.Vector3(b.x, b.y, b.z), q, new T.Vector3(s, s, s)); this.puffs.setMatrixAt(n, M); this.puffs.setColorAt(n++, b.c);
     }
     this.puffs.count = n; this.puffs.instanceMatrix.needsUpdate = true; this.puffs.instanceColor.needsUpdate = true;
-    const pulse = calm.matches ? 1 : 0.8 + Math.sin(t * 5) * 0.2; if (this.tones) for (const k in this.tones) if (!k.endsWith('f')) this.tones[k][0].opacity = 0.34 * pulse;
+    const pulse = calm.matches ? 1 : 0.8 + Math.sin(t * 5) * 0.2; if (this.tones) for (const k in this.tones) if (!k.endsWith('f')) this.tones[k][0].opacity = (k === 'go' || k === 'plus' || k === 'risk' ? 0.62 : 0.34) * pulse;
     this.gl.render(this.scene, this.cam);
   }
 

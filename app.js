@@ -1,7 +1,7 @@
 /* L'écran : une vue joueur (téléphone), une vue plateau (télé), et les commandes du tour. */
 {
 'use strict';
-const { ROWS, DIRS, KIND, DAMAGE_NAME, ARC, step } = Convois, { Room, MS } = ConvoisRoom, { Cloud, VERSION } = ConvoisCloud, { throwDice, flat, pips } = ConvoisDice, { Board, Board3D, CAR, terrain, portrait } = ConvoisBoard;
+const { ROWS, DIRS, KIND, DAMAGE_NAME, ARC, step } = Convois, { Room, MS } = ConvoisRoom, { Cloud, VERSION } = ConvoisCloud, { throwDice, flat, pips } = ConvoisDice, { reach } = ConvoisReach, { Board, Board3D, CAR, terrain, portrait } = ConvoisBoard;
 const $ = id => document.getElementById(id);
 const esc = s => String(s).replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
 const ORDER = { frappe: 'Frappe', turbo: 'Turbo', derapage: 'Dérapage', reparation: 'Réparation' };
@@ -82,7 +82,7 @@ addEventListener('pagehide', remember);
 document.addEventListener('visibilitychange', () => { if (document.hidden) remember(); });
 function open(l) {
   if (link) link.close();
-  link = l; epoch++; $('dice').hidden = true; msg = shown = note = centered = common = null; queue = []; busy = false; sel = {};
+  link = l; epoch++; $('dice').hidden = true; msg = shown = note = centered = common = trip = ran = back2 = null; queue = []; busy = false; sel = {};
   viewMode = store.get('view') || 'auto';
   again = store.get('page'); store.set('page', null); if (again && again.code !== (l.code || '')) again = null;
   $('home').hidden = true; $('game').hidden = false; $('peers').textContent = ''; awake(); $('invite').hidden = !l.code; $('log').innerHTML = '';
@@ -173,8 +173,30 @@ async function run() {
   if (msg.request && msg.request.type === 'assign' && msg.request.pieces.length === 1) sel.piece = msg.request.pieces[0];
   const back = again; again = null;
   if (back && back.n === msg.n) sel = back.sel;
+  if (rewind() || drive()) return;   // trajet ou annulation en cours : pas besoin de redemander
   paint(msg.request);
   if (back) { if (board.gl) board.pan = back.pan; $('journal').open = back.journal; scrollTo(0, back.y); if (back.box === 'invite-box') $('invite').click(); else if (back.box) $(back.box).showModal(); }
+}
+
+/* ---------- rouler d'un seul appui ---------- */
+let trip = null;    // trajet demandé : { player, piece, n, path }
+let ran = null;     // dernier trajet : { from, to }, pour l'annuler d'un coup
+let back2 = null;   // numéro de coup jusqu'où annuler
+const ways = q => reach(shown, q, terrain);
+/** Fait le pas suivant du trajet. S'arrête à la première surprise : jeton révélé, choc, points perdus. */
+function drive() {
+  const q = msg.request, go = trip && trip.path[0], p = go && byId(trip.piece);
+  if (!go || !q || msg.n !== trip.n || q.player !== trip.player || q.piece !== trip.piece || (trip.at && (p.r !== trip.at.r || p.x !== trip.at.x || shown.mv.pts !== trip.at.pts))) { trip = null; return false; }
+  const option = q.type === 'move' && go !== 'bonus' ? q.options.findIndex(o => o.r === go.r && o.x === go.x) : -1;
+  if (option < 0 && !(q.type === 'bonus' && go === 'bonus')) { trip = null; return false; }
+  trip.path.shift(); trip.at = go === 'bonus' ? null : go; ran.to = ++trip.n;
+  link.answer(msg.n, go === 'bonus' ? { yes: true } : { option });
+  return true;
+}
+function rewind() {
+  if (back2 == null) return false;
+  if (msg.n > back2 && msg.undo) { link.undo(msg.n); return true; }
+  back2 = null; return false;
 }
 
 /** Place les dés au-dessus de la partie visible de la route. */
@@ -215,7 +237,7 @@ function paint(q, e) {
   $('round').textContent = v.round ? 'Manche ' + v.round + ', tour ' + Math.min(v.turn, 3) + ' sur 3' + (v.road ? ', dé de route ' + v.road : '') : 'Mise en place';
   const can = q && q.player === me && !msg.bots[me];
   const marks = can ? choices(q) : { cells: [], live: [] };
-  if (!can && q && q.type === 'move' && !msg.bots[q.player]) marks.cells = q.options.map(o => ({ r: o.r, x: o.x, tone: o.terrain === '#' ? 'bad' : '' }));
+  if (!can && q && (q.type === 'move' || q.type === 'bonus') && !msg.bots[q.player]) marks.cells = choices(q).cells.map(({ pick, ...c }) => c);
   const focus = v.mv ? v.mv.id : q && q.piece != null ? q.piece : sel.piece;
   board.draw(v, { ...marks, focus });
   news(q, e, me);
@@ -264,7 +286,8 @@ function follow(q, e, me) {
 function choices(q) {
   const cells = [], live = [];
   if (q.type === 'assign') live.push(...q.pieces);
-  if (q.type === 'move') q.options.forEach((o, i) => cells.push({ r: o.r, x: o.x, pick: 'opt:' + i, tone: o.terrain === '#' ? 'bad' : '', label: o.terrain === '#' ? '✕' : o.cost || '', aria: moveName(q, o) }));
+  if (q.type === 'move') q.options.forEach((o, i) => { if (o.terrain === '#') cells.push({ r: o.r, x: o.x, pick: 'opt:' + i, tone: 'bad', label: '✕', aria: moveName(q, o) }); });
+  if (q.type === 'move' || q.type === 'bonus') ways(q).forEach((c, i) => cells.push({ r: c.r, x: c.x, pick: 'way:' + i, tone: c.tone, dim: !c.end, label: c.tone === 'bad' ? '✕' : '', aria: 'Rouler jusqu’en ' + spot(c.r, c.x) + { go: '', plus: ', avec le bonus de route', risk: ', trajet risqué', bad: ', sous un drone' }[c.tone] }));
   if (q.type === 'shoot') q.targets.forEach(id => { const p = byId(id); cells.push({ r: p.r, x: p.x, pick: 'target:' + id, tone: 'aim', label: ODDS[p.size] + '/6', aria: 'Tirer sur ' + nameOf(p) }); live.push(id); });
   if (q.type === 'reroll') { const bad = q.to[0] < 0 || q.to[0] > 5 || q.to[1] < shown.base || terrain(shown, ...q.to) === '#'; if (q.to[0] >= 0 && q.to[0] <= 5) cells.push({ r: q.to[0], x: q.to[1], tone: bad ? 'bad' : 'aim' }); }
   if (q.type === 'order' && sel.order === 'frappe' && sel.die != null)
@@ -283,7 +306,7 @@ function moveName(q, o) {
 }
 function panel(q, me, any) {
   const pl = shown.players[me], v = shown, kind = q && q.type;
-  let ask = '', act = '', dice = [];
+  let ask = '', act = '', dice = [], key = [];
   if (kind === 'roll') { ask = q.ask; act = `<button class="go throw" data-act="roll">${q.dice.length > 1 ? 'Lancer les dés' : 'Lancer le dé'}</button>`; }
   if (kind === 'assign') { dice = q.dice; ask = q.wheel ? 'Roue libre : choisis un dé à dépenser et un véhicule qui avance d’une case.' : 'Choisis un dé et le véhicule qui le reçoit.'; }
   if (kind === 'order') {
@@ -294,10 +317,10 @@ function panel(q, me, any) {
   }
   if (kind === 'move') {
     const mv = v.mv;
-    ask = mv.wheel ? 'Avance d’une case.' : 'Avance : il reste ' + mv.pts + (mv.pts > 1 ? ' points.' : ' point.');
-    act = q.options.map((o, i) => `<button data-act="opt:${i}">${moveName(q, o)}</button>`).join('');
+    ask = mv.wheel ? 'Avance d’une case.' : 'Touche la case où aller : ' + mv.pts + (mv.pts > 1 ? ' points.' : ' point.');
+    key = ways(q);
   }
-  if (kind === 'bonus') { ask = 'Trajet entièrement sur la route : prendre le bonus de ' + q.n + (q.n > 1 ? ' cases ?' : ' case ?'); act = '<button class="go" data-act="yes">Prendre le bonus</button><button data-act="no">S’arrêter là</button>'; }
+  if (kind === 'bonus') { key = ways(q); ask = 'Bonus de route : avance encore de ' + q.n + (q.n > 1 ? ' cases' : ' case') + ', ou arrête-toi là.'; act = '<button class="go" data-act="yes">Prendre le bonus</button><button data-act="no">S’arrêter là</button>'; }
   if (kind === 'shoot') { ask = q.piece == null ? 'Ton drone peut tirer.' : 'Tu peux tirer.'; act = q.targets.map(id => { const p = byId(id); return `<button class="${p.owner === me ? '' : 'go'}" data-act="target:${id}">Tirer sur ${p.size === 'E' ? 'l’épave' : 'le ' + esc(nameOf(p))} (${ODDS[p.size]} sur 6)</button>`; }).join('') + '<button data-act="none">Ne pas tirer</button>'; }
   if (kind === 'reroll') { const p = byId(q.pushed); ask = cap(p.size === 'E' ? 'l’épave' : 'le ' + nameOf(p)) + ' va être poussé vers l’' + DIRS[q.dir] + '. Tu as le plus gros véhicule : exiger une relance ?'; act = '<button class="go" data-act="yes">Relancer</button><button data-act="no">Garder ce résultat</button>'; }
   if (!q) {
@@ -306,6 +329,7 @@ function panel(q, me, any) {
     else ask = pl.name;
   }
   if (q && msg.undo) act += '<button data-act="undo">Annuler</button>';
+  const has = t => key.some(c => c.tone === t), legend = [has('go') && ['go', 'Sûr'], has('plus') && ['plus', 'Avec le dé de route'], has('risk') && ['risk', 'Risqué : danger, choc ou inconnu'], key.some(c => !c.end) && ['way', 'Pâle : il faudra continuer']].filter(Boolean).map(([t, s]) => `<span><i class="k-${t}"></i>${s}</span>`).join('');
   const cards = 'LMP'.split('').map((s, i) => {
     const p = v.pieces.find(x => x.owner === me && x.size === s), can = kind === 'assign' && p && q.pieces.includes(p.id);
     const fix = kind === 'order' && sel.order === 'reparation' && sel.die != null && p;
@@ -315,7 +339,7 @@ function panel(q, me, any) {
     ${p ? p.dmg.map((t, j) => fix ? `<button class="dmg" data-act="fix:${p.id},${j}">Retirer ${DAMAGE_NAME[t.type]}</button>` : `<span class="dmg">${DAMAGE_NAME[t.type]}</span>`).join('') : ''}</${tag}>`;
   }).join('');
   const old = document.activeElement && document.activeElement.dataset ? document.activeElement.dataset.act : null;
-  $('panel').innerHTML = `<div class="ask">${esc(ask)}</div>${act ? `<div class="line">${act}</div>` : ''}
+  $('panel').innerHTML = `<div class="ask">${esc(ask)}</div>${legend ? `<div class="legend">${legend}</div>` : ''}${act ? `<div class="line">${act}</div>` : ''}
   <div class="line" aria-label="Dés">${pl.dice.map((d, i) => d.used ? `<span class="spent"><span class="face" role="img" aria-label="Dé ${d.v}">${pips(d.v)}</span>${ORDER[d.used] || KIND[d.used] || d.used}</span>` : `<button class="face ${sel.die === i ? 'on' : ''}" data-act="die:${i}" aria-label="Dé ${d.v}" ${dice.includes(i) ? '' : 'disabled'}>${pips(d.v)}</button>`).join('')}</div>
   <div class="cards">${cards}</div>`;
   if (old) { const b = $('panel').querySelector(`[data-act="${CSS.escape(old)}"]`); if (b) b.focus({ preventScroll: true }); }
@@ -329,7 +353,8 @@ function pick(what) {
   const q = act();
   if (!q || msg.bots[q.player] || q.player !== seat()) return;
   const n = msg.n, send = a => link.answer(n, a);
-  if (k === 'undo') return link.undo(n);
+  if (k === 'undo') { trip = null; back2 = ran && ran.to === n ? ran.from : n - 1; ran = null; return link.undo(n); }
+  if (k === 'way') { const w = ways(q)[+arg]; if (!w) return; trip = { player: q.player, piece: q.piece, n, path: [...w.path], at: null }; ran = { from: n, to: n }; drive(); return; }
   if (k === 'roll') return q.type === 'roll' && send({ roll: true });
   if (k === 'die') sel.die = +arg;
   if (q.type === 'assign') {
