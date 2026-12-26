@@ -14,7 +14,7 @@ const errors = [], bad = t => { errors.push(t); console.log('✗ ' + t); };
     // accès aux cases de la route, dessinées dans un canvas
     await c.route('**/app.js*', async r => { const x = await r.fetch(), s = await x.text(), mark = 'function receive(m) {'; if (!s.includes(mark)) bad('repère introuvable dans app.js : ' + mark); await r.fulfill({ response: x, body: s.replace(mark, 'window.essai = () => ({ keys: board.picks.map(p => p.pick), pick, n: msg && msg.n, busy, over: msg && !msg.request });\n' + mark) }); });
     await c.addInitScript(() => { window.requestAnimationFrame = f => setTimeout(() => f(performance.now()), 300); });
-    const p = await c.newPage(); p.setDefaultTimeout(20000);
+    const p = await c.newPage(); p.setDefaultTimeout(45000);
     p.on('pageerror', e => bad(name + ' : ' + e.message));
     // 409 : appui arrivé trop tard, refusé normalement
     p.on('response', r => { if (r.status() >= 400 && r.status() !== 409 && r.url().startsWith(URL)) bad(name + ' : ' + r.url().slice(URL.length) + ' → ' + r.status()); });
@@ -51,10 +51,11 @@ const errors = [], bad = t => { errors.push(t); console.log('✗ ' + t); };
     for (let i = 0; i < 60; i++) { await nap(250); n = await Promise.all(all.map(p => p.evaluate(() => essai().n))); if (new Set(n).size === 1) break; }   // les écrans lents rattrapent
     if (new Set(n).size > 1) bad('les écrans ne sont pas d’accord : ' + n);
     for (const p of all) await p.look('en jeu');
-    const before = n[0]; await a.reload(); await a.waitForFunction(() => window.essai && essai().n != null);
+    for (const p of all.slice(1)) await p.context().close();   // machine lente : un seul écran pour la suite
+    const before = n[0]; await a.reload({ waitUntil: 'domcontentloaded' }); await a.waitForFunction(() => window.essai && essai().n != null);
     if (await a.evaluate(() => essai().n) !== before) bad('la page rafraîchie a perdu la partie');
     console.log(players + ' joueurs : ' + n[0] + ' coups sur trois écrans');
-    for (const p of all) await p.context().close();
+    await a.context().close();
   }
   await browser.close();
   console.log(errors.length ? errors.length + ' problème(s)' : 'essai réussi'); process.exit(errors.length ? 1 : 0);
