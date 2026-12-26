@@ -5,11 +5,10 @@
    Les règles d'accès de la base sont dans firebase-regles.json. */
 (function (root) {
 'use strict';
-const { Room } = root.ConvoisRoom;
-const VERSION = 3;          // à augmenter quand les règles du jeu ou les coups changent
+const { Room } = root.ConvoisRoom, { FORMAT: VERSION, UNDO, upgrade } = root.ConvoisMigration;   // format des parties : voir migration.js
 const OLDEST = 2;           // plus ancienne version de partie encore lisible (2 : sans cartes à retourner)
 const made = cfg => (cfg.cards ? 3 : 2);
-const UNDO = 'annule', SILENCE = 45000, FEW = 12;
+const SILENCE = 45000, FEW = 12;
 
 class Cloud {
   /** start : { saved: { cfg, bots }, log } si cet appareil connaît déjà la partie. */
@@ -93,6 +92,10 @@ class Cloud {
     }
     let start; try { start = JSON.parse(data.debut); } catch { start = {}; }
     if (!(start.v >= OLDEST && start.v <= VERSION)) { this.status(true); return this.hooks.missing('old'); }
+    if (this.room && this.room.cfg.seed === start.cfg.seed && made(this.room.cfg) < start.v) {   // la base vient d'être convertie : la copie d'ici aussi
+      const mine = upgrade({ v: made(this.room.cfg), cfg: this.room.cfg, bots: this.room.bots, log: this.log });
+      this.build({ cfg: mine.cfg, bots: mine.bots }, mine.log); this.sure = 0;
+    }
     const theirs = []; for (let i = 0; data.coups && typeof data.coups[i] === 'string'; i++) theirs.push(data.coups[i]);
     const same = this.room && this.room.cfg.seed === start.cfg.seed, k = Math.min(theirs.length, this.log.length);
     const agree = same && theirs.slice(0, k).every((e, i) => e === this.log[i]);
@@ -133,5 +136,17 @@ class Cloud {
     document.removeEventListener('visibilitychange', this.onShow); removeEventListener('online', this.onShow);
   }
 }
-root.ConvoisCloud = { Cloud, VERSION, OLDEST };
+/** Suit le numéro de la version en ligne, écrit dans la base à chaque publication. */
+function follow(base, fn) {
+  const [at, query] = (base + '?').split('?');
+  let es;
+  const start = () => {
+    es = new EventSource(at.replace(/\/$/, '') + '/version.json?' + query);
+    es.addEventListener('put', e => { const { path, data } = JSON.parse(e.data); if (path === '/') fn(data); });
+    es.onerror = e => { const it = e.target; if (it.readyState === 2) setTimeout(() => { if (it === es) start(); }, 20000); };   // refusé ou coupé pour de bon
+  };
+  start();
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) { es.close(); start(); } });   // un téléphone en veille a pu rater l'annonce
+}
+root.ConvoisCloud = { follow, Cloud, VERSION, OLDEST };
 })(window);

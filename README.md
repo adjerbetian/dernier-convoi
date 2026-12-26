@@ -4,7 +4,7 @@ Jouer à plusieurs appareils : le jeu est un simple dossier de fichiers, à dép
 
 Sans Internet, sur le même Wi-Fi : `node server.js` sur un ordinateur (Node.js 18 ou plus). C'est alors lui qui arbitre. `PORT` change le port, `STORE` le fichier des parties sauvegardées.
 
-- `cloud.js` : le partage de la partie entre appareils, coup par coup. Augmenter `VERSION` quand les règles du jeu ou les coups changent.
+- `cloud.js` : le partage de la partie entre appareils, coup par coup. `migration.js` : le format des parties et le passage d'un format au suivant.
 - `engine.js` : les règles, sans affichage. `bot.js` : l'adversaire ordinateur. `room.js` : une partie et ses écrans.
 - `reach.js` : les cases accessibles et le chemin pour y aller. `cards.js` (cartes à retourner), `dice.js` (dés qui roulent), `board3d.js` : la route en 3D (three.js 0.147, licence MIT, fourni) ; ses couleurs sont dans `THEME` et ses véhicules dans `MODELS`. `style.css` : l'interface. `board.js` : vue du dessus de secours, sans WebGL. `app.js` : les vues et les commandes.
 - `node scenarios.js` vérifie des situations précises, `node test.js 200` simule des parties entières.
@@ -12,4 +12,12 @@ Sans Internet, sur le même Wi-Fi : `node server.js` sur un ordinateur (Node.js 
 
 Toute personne qui a le code d'une partie peut jouer pour n'importe quel joueur : c'est voulu, pour partager un seul téléphone.
 
-`?v=…` dans `index.html` évite de mélanger anciens et nouveaux fichiers dans la mémoire du navigateur : augmenter ce nombre à chaque mise en ligne.
+## Mise en ligne
+
+Chaque arrivée sur `main` déclenche `.github/workflows/en-ligne.yml` : tests, publication du site avec un nouveau `?v=…`, puis `mise-en-ligne.js`, qui installe les règles d'accès, convertit toutes les parties de la base au format actuel (`migration.js`) et écrit le numéro de version dans la base. Les pages ouvertes le voient et se rechargent ; la partie reprend où elle en était.
+
+Deux réglages du dépôt, à faire une fois :
+1. Settings → Pages → Source : « GitHub Actions ».
+2. Settings → Secrets and variables → Actions : un secret `FIREBASE_CLE`, qui contient le fichier JSON de la clé de compte de service (console Firebase → Paramètres du projet → Comptes de service → Générer une nouvelle clé privée). Cette clé ne doit jamais être mise dans le dépôt.
+
+Tant qu'ils manquent, GitHub Pages publie `main` directement, sans conversion ni rechargement ; il faut alors augmenter `?v=…` à la main dans `index.html`.

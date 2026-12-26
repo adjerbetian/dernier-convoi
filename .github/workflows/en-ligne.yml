@@ -1,0 +1,80 @@
+# Vérifie chaque pull request. Sur main : vérifie, publie le site, convertit les parties en cours, puis annonce la version pour que les pages se rechargent.
+name: Vérifier et mettre en ligne
+on:
+  push: { branches: [main] }
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+
+jobs:
+  regles:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: for f in *.js; do node --check "$f" || exit 1; done
+      - run: node scenarios.js
+      - run: node migration.test.js
+      - run: node test.js 200
+
+  ecrans:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: npm install --no-save --no-package-lock playwright-core@1
+      - run: node essai.js captures
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: captures, path: captures, retention-days: 7, if-no-files-found: ignore }
+
+  # Attend deux réglages du dépôt, voir README.md : Pages → Source « GitHub Actions », et le secret FIREBASE_CLE.
+  pret:
+    needs: [regles, ecrans]
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions: { pages: read }
+    outputs: { ok: '${{ steps.voir.outputs.ok }}' }
+    steps:
+      - id: voir
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CLE: ${{ secrets.FIREBASE_CLE }}
+        run: |
+          source=$(gh api "repos/$GITHUB_REPOSITORY/pages" --jq .build_type)
+          if [ "$source" = workflow ] && [ -n "$CLE" ]; then echo ok=oui >> "$GITHUB_OUTPUT"
+          else echo "::warning::Publication automatique en attente (Pages : $source, clé Firebase : $([ -n "$CLE" ] && echo présente || echo absente))"; fi
+
+  publier:
+    needs: pret
+    if: needs.pret.outputs.ok == 'oui'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    concurrency: { group: en-ligne, cancel-in-progress: false }
+    permissions: { contents: read, pages: write, id-token: write }
+    environment: { name: github-pages, url: '${{ steps.pages.outputs.page_url }}' }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - name: Numéro de version dans la page
+        run: |
+          mkdir site && git ls-files | grep -vE '^\.|/|^(server|test|scenarios|essai|mise-en-ligne|migration\.test)\.js$|\.(md|json)$' | xargs cp -t site
+          git ls-files | grep / | grep -v '^\.' | xargs -r cp --parents -t site
+          sed -i -E "s/\?v=[0-9]+/?v=${GITHUB_SHA::10}/g" site/index.html
+          grep -q "app.js?v=${GITHUB_SHA::10}\"" site/index.html
+      - uses: actions/upload-pages-artifact@v3
+        with: { path: site }
+      - id: pages
+        uses: actions/deploy-pages@v4
+      - name: Convertir les parties et annoncer la version
+        env:
+          CLE: ${{ secrets.FIREBASE_CLE }}
+        run: |
+          export BASE=$(grep -oE "https://[^']+" config.js) VERSION=${GITHUB_SHA::10}
+          node mise-en-ligne.js

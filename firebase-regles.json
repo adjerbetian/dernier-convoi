@@ -1,5 +1,6 @@
 {
   "rules": {
+    "version": { ".read": true },
     "parties": {
       "$code": {
         ".read": true,

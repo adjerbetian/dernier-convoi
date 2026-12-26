@@ -10,7 +10,7 @@ const SIDE = [[0, 0], [0, 90], [90, 0], [-90, 0], [0, -90], [0, 180]];
 const FACE = {
   mouvement: v => `<span class="pp">${pips(v)}</span>`,
   route: v => `<b>${v}</b>`, cascade: v => `<b>${v}</b>`,
-  tir: v => (v ? `<b class="s${v.length}">${sizes(v, ' ')}</b>` : '<em>raté</em>'),
+  tir: v => (v ? `<b class="s${v.length}">${sizes(v, ' ')}</b>` : '<svg class="none" viewBox="0 0 24 24" role="img" aria-label="ensemble vide : raté"><circle cx="12" cy="12" r="7"/><path d="M5 19 19 5"/></svg>'),
   collision: v => `<em>${v}</em>`,
   direction: v => `<b class="arrow" style="transform:rotate(${v * 60}deg)">➜</b>`,
 };

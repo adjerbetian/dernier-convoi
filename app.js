@@ -1,7 +1,7 @@
 /* L'écran : une vue joueur (téléphone), une vue plateau (télé), et les commandes du tour. */
 {
 'use strict';
-const { ROWS, DIRS, KIND, of, DAMAGE_NAME, ARC, step } = Convois, { Room, MS } = ConvoisRoom, { Cloud, OLDEST } = ConvoisCloud, { back: cardBack, flip } = ConvoisCards, { throwDice, flat, pips, say } = ConvoisDice, { reach } = ConvoisReach, { Board, Board3D, CAR, terrain, portrait } = ConvoisBoard;
+const { ROWS, DIRS, KIND, of, DAMAGE_NAME, ARC, step } = Convois, { Room, MS } = ConvoisRoom, { Cloud, OLDEST, follow: announced } = ConvoisCloud, { back: cardBack, flip } = ConvoisCards, { throwDice, flat, pips, say } = ConvoisDice, { reach } = ConvoisReach, { Board, Board3D, CAR, terrain, portrait } = ConvoisBoard;
 const $ = id => document.getElementById(id);
 const esc = s => String(s).replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
 const ORDER = { frappe: 'Frappe', turbo: 'Turbo', derapage: 'Dérapage', reparation: 'Réparation' };
@@ -439,10 +439,33 @@ $('invite').onclick = () => {
 };
 addEventListener('resize', () => { centered = null; if (shown) paint(act(), busy ? note : null); });
 
+/* ---------- nouvelle version en ligne ---------- */
+const BUILD = (document.querySelector('script[src^="app.js"]').src.split('?v=')[1] || '');
+let latest = BUILD, renewing = false;
+/** Recharge la page dès que la version annoncée est vraiment servie, entre deux animations et sans couper une saisie. La partie reprend où elle en était. */
+async function renew() {
+  if (renewing) return;
+  renewing = true;
+  const nap = t => new Promise(r => setTimeout(r, t));
+  for (let wait = 3000; latest !== BUILD; wait = Math.min(wait * 1.5, 120000)) {
+    try {
+      const page = await (await fetch(location.pathname, { cache: 'reload' })).text();
+      if (page.includes('app.js?v=' + latest + '"')) {
+        for (let i = 0; i < 40 && (busy || trip); i++) await nap(150);
+        while (/INPUT|SELECT/.test(document.activeElement.tagName)) await nap(500);
+        return location.reload();
+      }
+    } catch { /* hors ligne : on réessaie */ }
+    await nap(wait);
+  }
+  renewing = false;
+}
+
 /* ---------- démarrage ---------- */
 (async () => {
   try { const i = await (await fetch('/api/info')).json(); if (i.app !== 'convois') throw 0; urls = i.urls; }
   catch { /* pas de serveur local : partie entre appareils, ou sur celui-ci */ }
+  if (!urls && direct) announced(window.CONVOIS_DB, v => { if (v && v.page) { latest = String(v.page); renew(); } });
   const boot = d => { if (d && d.save) { try { return local(d.save); } catch { /* sauvegarde d'une autre version */ } } if (!urls && !direct && store.get('page') && store.get('save')) try { return local(store.get('save')); } catch { store.set('save', null); } route(); };
   const hot = window.claude && window.claude.hot;
   if (hot) { if (hot.snapshot) hot.snapshot(() => (link && link.room ? { save: link.room.save() } : {})); hot.ready ? hot.ready(boot) : boot(hot.data); } else boot();

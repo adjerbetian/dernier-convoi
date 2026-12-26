@@ -1,0 +1,44 @@
+/* Passage des parties enregistrées d'un format au suivant. Le même code sert à la mise en ligne (mise-en-ligne.js, pour toute la base)
+   et dans la page (cloud.js, pour la copie gardée sur l'appareil).
+   Une partie : { v, cfg, bots, log }, où log est la liste des coups, avec UNDO pour une annulation.
+   Pour changer de format : augmenter FORMAT et ajouter dans STEPS le passage depuis l'ancien. Un passage ne doit jamais raccourcir la liste des coups,
+   sinon un appareil en retard pourrait écrire au mauvais endroit. */
+(function (root) {
+'use strict';
+const { Game } = root.Convois;
+const FORMAT = 3, UNDO = 'annule';
+
+const STEPS = {
+  /** 2 → 3 : les cartes danger et dégât se retournent. On ajoute ces gestes après chaque coup qui en demandait. */
+  2(g) {
+    const cfg = { ...g.cfg, cards: true }, log = [], sizes = [];
+    let game = new Game(cfg);
+    for (const e of g.log) {
+      if (e === UNDO) {
+        const n = sizes.pop();
+        for (let i = 0; i < n; i++) log.push(UNDO);
+        game = new Game(cfg, game.answers.slice(0, game.answers.length - n));
+        continue;
+      }
+      let n = 1;
+      game.answer(JSON.parse(e)); log.push(e);
+      for (; game.request && game.request.type === 'reveal'; n++) { game.answer({ reveal: true }); log.push('{"reveal":true}'); }
+      sizes.push(n);
+    }
+    return { ...g, v: 3, cfg, log };
+  },
+};
+/** Amène une partie au format actuel. Lève une erreur si elle est illisible. */
+function upgrade(g) {
+  while (g.v < FORMAT) { if (!STEPS[g.v]) throw Error('format ' + g.v + ' inconnu'); g = STEPS[g.v](g); }
+  return g;
+}
+/** Rejoue une partie et renvoie son état, pour vérifier qu'un passage n'a rien changé. */
+function replay(g) {
+  const answers = [];
+  for (const e of g.log) if (e === UNDO) answers.pop(); else answers.push(JSON.parse(e));
+  const game = new Game(g.cfg, answers);
+  return JSON.stringify([game.S, game.request, game.over]);
+}
+root.ConvoisMigration = { FORMAT, UNDO, STEPS, upgrade, replay };
+})(typeof window === 'undefined' ? globalThis : window);
