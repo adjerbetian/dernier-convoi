@@ -72,23 +72,59 @@ class Kit {
 }
 const X = [0, 0, -Math.PI / 2];   // cylindre couché dans le sens de la route
 
+/* ---------- ferraille : pièces communes aux véhicules rafistolés ---------- */
+const Z = [Math.PI / 2, 0, 0], SIDES = [-1, 1], RUST = 0xa9552b, RUST2 = 0x7a3b22, STEEL = 0x7f7888, CLOTH = 0xc79a62, TAN = 0x8a6a48, SKIN = 0xd99a6c, LAMP = 0xfff0b0;
+const spike = (k, col, x, y, z, rot, len = 0.2, r = 0.05) => k.rod(r, len, col, [x, y, z], rot, 5, 0);
+/** Pilote ou tireur : casque, lunettes, foulard au vent. */
+function driver(k, x, y, z, scarf, s = 1) {
+  k.box(0.17 * s, 0.17 * s, 0.24 * s, TAN, [x, y - 0.16 * s, z], { top: 0.8 }).ball(0.105 * s, SKIN, [x, y, z], 1);
+  k.box(0.17 * s, 0.09 * s, 0.2 * s, THEME.dark, [x - 0.02 * s, y + 0.07 * s, z], { top: 0.75 }).box(0.05 * s, 0.05 * s, 0.17 * s, 0xff9d1f, [x + 0.095 * s, y + 0.01 * s, z]);
+  k.box(0.24 * s, 0.05 * s, 0.07 * s, scarf, [x - 0.2 * s, y - 0.06 * s, z + 0.03 * s], { rot: [0, 0.25, 0.25] });
+}
+/** Moteur à l'air libre : compresseur rouge et pipes de chaque côté. */
+function engine(k, x, y, n = 3, w = 0.17) {
+  k.box(n * 0.13, 0.17, 0.26, STEEL, [x, y, 0]).box(n * 0.09, 0.1, 0.17, THEME.dark, [x, y + 0.13, 0]).box(0.16, 0.09, 0.2, THEME.metal, [x + 0.03, y + 0.22, 0], { top: 0.8 }).box(0.03, 0.07, 0.17, 0xf0432a, [x + 0.12, y + 0.22, 0]);
+  for (const s of SIDES) for (let i = 0; i < n; i++) k.rod(0.026, 0.26, THEME.metal, [x - n * 0.065 + 0.035 + i * 0.13, y + 0.1, s * w], [s * 0.75, 0, 0.35], 6);
+}
+const drum = (k, x, y, z, col, rot, r = 0.105, h = 0.25) => k.rod(r, h, col, [x, y, z], rot, 10).rod(r * 1.08, 0.03, STEEL, [x, y, z], rot, 10);
+/** Crâne à cornes. */
+function skull(k, x, y, z, s = 1) {
+  k.box(0.2 * s, 0.13 * s, 0.17 * s, THEME.cream, [x, y, z], { front: 0.55, rot: [0, 0, -0.35] });
+  for (const q of SIDES) k.box(0.05 * s, 0.05 * s, 0.04 * s, THEME.ink, [x + 0.03 * s, y + 0.05 * s, z + q * 0.062 * s]).rod(0.032 * s, 0.24 * s, THEME.cream, [x - 0.05 * s, y + 0.09 * s, z + q * 0.18 * s], [q * 1.05, 0, 0], 5, 0.004);
+}
+/** Tôle rivetée sur un flanc (q : côté). */
+function patch(k, x, y, z, l, h, col, q, tilt = 0) {
+  k.box(l, h, 0.035, col, [x, y, z], { rot: [0, 0, tilt] });
+  for (const a of SIDES) for (const b of SIDES) k.box(0.035, 0.035, 0.03, THEME.dark, [x + a * l * 0.38 - b * h * 0.36 * Math.sin(tilt), y + b * h * 0.34 + a * l * 0.38 * Math.sin(tilt), z + q * 0.022]);
+}
+/** Pneu à crampons, à l'échelle 0,24 x 0,18 attendue par model(). */
+function tyre(hub) {
+  const k = new Kit().rod(0.24, 0.18, THEME.tyre, [0, 0, 0], Z, 12).rod(0.125, 0.22, hub, [0, 0, 0], Z, 6).rod(0.045, 0.27, THEME.dark, [0, 0, 0], Z, 6);
+  for (let i = 0; i < 8; i++) { const a = i * Math.PI / 4 + 0.2; k.box(0.065, 0.045, 0.195, THEME.dark, [Math.cos(a) * 0.24, Math.sin(a) * 0.24, 0], { rot: [0, 0, a + Math.PI / 2] }); }
+  return k;
+}
+/** Points d'attache propres à chaque silhouette : flammes d'échappement, phares, feu de capot, icônes. */
+const FIT = {
+  L: { pipes: [[-0.6, 0.66, -0.26], [-0.6, 0.66, 0.26]], lamp: [0.75, 0.33, 0.15], hood: [0.42, 0.44], icons: 1.15 },
+  M: { pipes: [[0.42, 0.72, -0.27], [0.42, 0.72, 0.27]], lamp: [0.76, 0.43, 0.23], hood: [0.5, 0.74], icons: 1.3 },
+  P: { pipes: [[0.05, 1.52, -0.39], [0.05, 1.52, 0.39]], lamp: [0.95, 0.6, 0.17], hood: [0.72, 0.8], icons: 1.75 },
+};
+
 /** Positions des roues séparées par modèle (#4 roues qui tournent et braquent). */
-const WHEEL_SPEC = {
-  L: [[-0.4, 0.21, 0.37, 0.21, 0.2, 0], [-0.4, 0.21, -0.37, 0.21, 0.2, 0], [0.42, 0.15, 0.33, 0.15, 0.13, 1], [0.42, 0.15, -0.33, 0.15, 0.13, 1]],
-  M: [[-0.42, 0.21, 0.4, 0.21, 0.19, 0], [-0.42, 0.21, -0.4, 0.21, 0.19, 0], [0.42, 0.21, 0.4, 0.21, 0.19, 1], [0.42, 0.21, -0.4, 0.21, 0.19, 1]],
-  P: [[-0.62, 0.21, 0.42, 0.21, 0.2, 0], [-0.62, 0.21, -0.42, 0.21, 0.2, 0], [-0.24, 0.21, 0.42, 0.21, 0.2, 0], [-0.24, 0.21, -0.42, 0.21, 0.2, 0], [0.5, 0.21, 0.42, 0.21, 0.2, 1], [0.5, 0.21, -0.42, 0.21, 0.2, 1]],
+const WHEEL_SPEC = {   // x, y, z, rayon, largeur, braque
+  L: SIDES.flatMap(q => [[-0.46, 0.27, q * 0.38, 0.27, 0.2, 0], [0.5, 0.17, q * 0.34, 0.17, 0.12, 1]]),
+  M: SIDES.flatMap(q => [[-0.48, 0.25, q * 0.42, 0.25, 0.2, 0], [0.46, 0.22, q * 0.42, 0.22, 0.2, 1]]),
+  P: SIDES.flatMap(q => [[-0.72, 0.23, q * 0.43, 0.23, 0.22, 0], [-0.27, 0.23, q * 0.43, 0.23, 0.22, 0], [0.52, 0.23, q * 0.43, 0.23, 0.22, 1]]),
 };
 
 /** Accessoires de ferraille uniques par clan (#2) : 0 Rouge (cornes + ailerons), 1 Bleu (antennes + cage), 2 Jaune (mât + gyrophare), 3 Violet (échappements V + pics de roue). */
 function addClanKit(k, kind, owner, c) {
-  const { metal, dark, cream } = THEME;
+  const { metal, dark } = THEME;
   if (owner === 0) {
     // Crâne / cornes chromées à l'avant + ailerons agressifs à l'arrière
-    const fx = kind === 'L' ? 0.62 : kind === 'M' ? 0.68 : 0.85, fy = kind === 'P' ? 0.62 : 0.42;
-    k.ball(0.085, cream, [fx, fy, 0], 1);
+    if (kind === 'M') skull(k, 0.8, 0.52, 0, 1.05);   // S et L portent déjà un crâne
     for (const s of [-1, 1]) {
-      k.rod(0.04, 0.26, cream, [fx + 0.04, fy + 0.07, s * 0.13], [s * 0.65, 0, -0.4], 6, 0.01);
-      k.box(0.32, 0.22, 0.05, c, [kind === 'P' ? -0.78 : -0.52, kind === 'P' ? 0.96 : 0.56, s * (kind === 'L' ? 0.22 : 0.34)], { front: 0.4, top: 0.35 });
+      k.box(0.32, 0.22, 0.05, c, [kind === 'P' ? -0.78 : -0.52, kind === 'P' ? 0.98 : kind === 'M' ? 0.78 : 0.7, s * (kind === 'L' ? 0.38 : 0.31)], { front: 0.4, top: 0.35 });
     }
   } else if (owner === 1) {
     // Double antenne radio + barres de blindage latérales
@@ -102,7 +138,7 @@ function addClanKit(k, kind, owner, c) {
     // Grand mât de fanion à l'arrière + gyrophare ambre sur le toit
     const rx = kind === 'L' ? -0.55 : kind === 'M' ? -0.56 : -0.76, ry = kind === 'P' ? 1.05 : 0.58;
     k.rod(0.025, 0.95, dark, [rx, ry + 0.44, -0.16], [0, 0, 0.14], 6);
-    k.rod(0.08, 0.12, 0xff8a00, [kind === 'L' ? -0.22 : kind === 'M' ? 0.12 : 0.44, kind === 'L' ? 0.75 : kind === 'M' ? 0.74 : 0.98, 0], [0, 0, 0], 8);
+    k.rod(0.08, 0.12, 0xff8a00, [kind === 'L' ? -0.22 : kind === 'M' ? 0.12 : 0.44, kind === 'L' ? 0.86 : kind === 'M' ? 0.8 : 1.05, 0], [0, 0, 0], 8);
   } else if (owner === 3) {
     // Tuyaux d'échappement géants en V chromés + pare-chocs à pointes
     const ex = kind === 'L' ? -0.56 : kind === 'M' ? -0.26 : 0.1, ey = kind === 'P' ? 1.08 : 0.72;
@@ -110,7 +146,7 @@ function addClanKit(k, kind, owner, c) {
       k.rod(0.045, 0.56, metal, [ex, ey + 0.16, s * 0.26], [s * 0.36, 0, 0.28], 7);
       k.rod(0.055, 0.1, dark, [ex - 0.08, ey + 0.42, s * 0.35], [s * 0.36, 0, 0.28], 7);
     }
-    const fx = kind === 'L' ? 0.72 : kind === 'M' ? 0.74 : 0.98;
+    const fx = kind === 'L' ? 0.76 : kind === 'M' ? 0.86 : 1.1;
     for (const z of [-0.22, 0, 0.22]) k.rod(0.055, 0.22, metal, [fx, 0.25, z], X, 5, 0);
   }
 }
@@ -127,40 +163,58 @@ const MODELS = {
     for (const s of [-1, 1]) k.rod(0.04, 0.34, c, [0.09, 0.66, s * 0.15], [0, 0, 1.15]).rod(0.045, 0.32, dark, [-0.02, 0.4, s * 0.13], [0, 0, 0.5]);
     return k.box(0.1, 0.16, 0.03, metal, [0.52, 0.2, 0.1]).box(0.1, 0.16, 0.03, metal, [0.52, 0.2, -0.1]);
   },
+  /** Le Squelette : châssis nu et rouillé, moteur énorme, crâne à cornes. */
   L(c, owner = 0) {
-    const k = new Kit(), { metal, dark, cream } = THEME;
-    k.rod(0.035, 0.7, dark, [-0.4, 0.21, 0], [Math.PI / 2, 0, 0]).rod(0.03, 0.62, dark, [0.42, 0.15, 0], [Math.PI / 2, 0, 0]);
-    k.box(0.72, 0.17, 0.38, c, [-0.12, 0.27, 0], { front: 0.85 }).box(0.5, 0.15, 0.32, c, [0.46, 0.25, 0], { front: 0.35, top: 0.9 });
-    k.box(0.26, 0.24, 0.3, metal, [-0.52, 0.42, 0], { top: 0.8 });
-    for (const s of [-1, 1]) k.rod(0.035, 0.36, dark, [-0.62, 0.58, s * 0.12], [0, 0, 0.5]).rod(0.025, 0.36, cream, [-0.24, 0.52, s * 0.17]).rod(0.025, 0.42, cream, [0.08, 0.48, s * 0.15], [0, 0, 0.75]);
-    k.rod(0.025, 0.36, cream, [-0.24, 0.69, 0], [Math.PI / 2, 0, 0]);
-    k.ball(0.11, cream, [-0.12, 0.48, 0], 1).box(0.1, 0.05, 0.17, dark, [-0.04, 0.5, 0]).box(0.05, 0.05, 0.62, c, [0.68, 0.2, 0]);
+    const k = new Kit(), { dark, cream } = THEME;
+    k.rod(0.04, 0.72, dark, [-0.46, 0.27, 0], Z).rod(0.03, 0.64, dark, [0.5, 0.18, 0], Z);
+    for (const s of SIDES) {
+      k.rod(0.032, 1.25, RUST, [0, 0.24, s * 0.17], X, 6).rod(0.028, 0.5, cream, [-0.2, 0.5, s * 0.19], [0, 0, 0.08], 6).rod(0.028, 0.52, cream, [0.06, 0.52, s * 0.18], [0, 0, 0.85], 6).rod(0.024, 0.45, cream, [-0.42, 0.55, s * 0.17], [0, 0, -0.75], 6);
+      k.rod(0.055, 0.03, LAMP, [0.74, 0.33, s * 0.15], X, 8).rod(0.065, 0.07, dark, [0.7, 0.33, s * 0.15], X, 8);
+    }
+    k.rod(0.028, 0.42, cream, [-0.22, 0.74, 0], Z, 6);
+    k.box(0.5, 0.12, 0.34, c, [0.44, 0.31, 0], { front: 0.6, rot: [0.05, 0, -0.06] }).box(0.17, 0.03, 0.15, RUST, [0.42, 0.385, 0.05], { rot: [0.05, 0.3, -0.06] });
+    k.box(0.5, 0.05, 0.36, RUST2, [-0.02, 0.24, 0]).box(0.34, 0.2, 0.04, c, [0, 0.36, -0.2], { rot: [0, 0, 0.1] }); patch(k, 0.02, 0.34, 0.2, 0.3, 0.17, c, 1, -0.12);
+    engine(k, -0.5, 0.42, 3); driver(k, -0.08, 0.57, 0, c);
+    k.box(0.36, 0.035, 0.46, c, [-0.1, 0.79, 0], { rot: [0.04, 0, -0.05] }).box(0.05, 0.2, 0.5, c, [-0.76, 0.42, 0], { rot: [0, 0, 0.2] }); for (const s of SIDES) k.box(0.34, 0.035, 0.22, c, [-0.46, 0.58, s * 0.38], { rot: [0, 0, s * 0.06] });
+    skull(k, 0.68, 0.42, 0, 0.95); drum(k, -0.18, 0.3, 0.3, RUST2, X, 0.07, 0.24);
     addClanKit(k, 'L', owner, c);
     return k;
   },
+  /** Le Rafistolé : pièces dépareillées, moteur à nu, tireur derrière une plaque. */
   M(c, owner = 0) {
-    const k = new Kit(), { metal, dark, glass } = THEME;
-    k.box(1.3, 0.22, 0.64, c, [-0.02, 0.33, 0], { front: 0.9 }).box(0.44, 0.27, 0.56, c, [0.12, 0.56, 0], { top: 0.76 }).box(0.36, 0.17, 0.585, glass, [0.12, 0.56, 0], { top: 0.88 });
-    k.box(0.3, 0.09, 0.32, dark, [0.45, 0.48, 0], { top: 0.8 });
-    k.box(0.5, 0.05, 0.46, dark, [-0.39, 0.46, 0]);
-    for (const s of [-1, 1]) k.box(0.56, 0.12, 0.06, c, [-0.38, 0.5, s * 0.29]).rod(0.035, 0.42, metal, [-0.14, 0.66, s * 0.31]);
-    k.rod(0.15, 0.14, metal, [-0.4, 0.55, 0]).rod(0.045, 0.62, dark, [-0.08, 0.78, 0], X).box(0.22, 0.17, 0.17, metal, [-0.4, 0.74, 0]);
-    k.box(0.09, 0.2, 0.74, metal, [0.68, 0.27, 0]);
-    for (const z of [-0.3, -0.1, 0.1, 0.3]) k.rod(0.06, 0.2, metal, [0.81, 0.27, z], X, 5, 0);
+    const k = new Kit(), { metal, dark, cream, ink } = THEME;
+    k.box(1.35, 0.16, 0.6, RUST2, [0, 0.33, 0]).box(0.44, 0.34, 0.6, c, [0.08, 0.57, 0], { top: 0.8 }).box(0.36, 0.15, 0.6, ink, [0.09, 0.63, 0], { top: 0.93 });
+    for (const z of [-0.18, -0.06, 0.06, 0.18]) k.rod(0.016, 0.22, metal, [0.29, 0.62, z], [0, 0, 0.25], 5);
+    k.box(0.16, 0.03, 0.2, RUST, [0.05, 0.755, 0.08], { rot: [0.05, 0.2, 0] });
+    patch(k, 0.06, 0.45, 0.32, 0.4, 0.24, RUST, 1, 0.05); patch(k, 0.06, 0.45, -0.32, 0.4, 0.24, c, -1);
+    for (const s of SIDES) k.box(0.42, 0.1, 0.1, c, [0.47, 0.48, s * 0.3], { rot: [0, 0, s * 0.07 - 0.04] }).rod(0.07, 0.07, s > 0 ? LAMP : ink, [0.72, 0.43, s * 0.23], X, 8);
+    engine(k, 0.5, 0.45, 3, 0.15);
+    // benne en planches, tourelle derrière un bouclier
+    k.box(0.6, 0.05, 0.56, c, [-0.42, 0.43, 0]).box(0.06, 0.26, 0.6, c, [-0.73, 0.56, 0], { rot: [0.05, 0, 0.08] }).box(0.07, 0.12, 0.16, RUST, [-0.735, 0.6, 0.12], { rot: [0.2, 0, 0.08] }); for (const s of SIDES) k.box(0.36, 0.04, 0.2, c, [-0.48, 0.56, s * 0.42]);
+    for (const s of SIDES) { k.box(0.62, 0.11, 0.05, s > 0 ? c : CLOTH, [-0.42, 0.52, s * 0.29], { rot: [0, 0, s * 0.04] }).box(0.58, 0.09, 0.05, s > 0 ? RUST : c, [-0.43, 0.65, s * 0.29], { rot: [0, 0, -s * 0.05] }); }
+    driver(k, -0.52, 0.86, 0, c, 1.05);
+    k.rod(0.05, 0.3, dark, [-0.3, 0.6, 0], [0, 0, 0], 6).box(0.045, 0.3, 0.4, STEEL, [-0.2, 0.86, 0], { rot: [0, 0, 0.18] }).box(0.05, 0.12, 0.14, RUST, [-0.18, 0.9, 0.12], { rot: [0, 0, 0.18] });
+    k.rod(0.045, 0.66, dark, [0.02, 0.9, 0], X, 7).rod(0.07, 0.12, metal, [0.34, 0.9, 0], X, 7);
+    // pare-chocs tordu : rail et dents
+    k.box(0.09, 0.15, 0.8, metal, [0.79, 0.3, 0], { rot: [0.07, 0.07, 0] });
+    for (const [z, l] of [[-0.33, 0.24], [-0.12, 0.17], [0.1, 0.26], [0.32, 0.18]]) spike(k, cream, 0.83 + l / 2, 0.3 + z * -0.06, z, X, l, 0.06);
+    drum(k, -0.34, 0.6, -0.14, RUST, [0, 0, 0], 0.08, 0.24);
     addClanKit(k, 'M', owner, c);
     return k;
   },
+  /** La Vieille Citerne : cuve rapiécée, passerelle, soc en poutrelles. */
   P(c, owner = 0) {
-    const k = new Kit(), { metal, dark, glass, cream } = THEME;
-    k.box(1.5, 0.14, 0.56, dark, [-0.05, 0.3, 0]);
-    k.rod(0.36, 0.94, cream, [-0.4, 0.68, 0], X, 14);
-    for (const x of [-0.78, -0.4, -0.02]) k.rod(0.38, 0.13, c, [x, 0.68, 0], X, 14);
-    k.box(0.46, 0.6, 0.68, c, [0.42, 0.62, 0], { top: 0.88 }).box(0.36, 0.2, 0.7, glass, [0.46, 0.74, 0], { top: 0.96 }).box(0.24, 0.3, 0.58, c, [0.72, 0.46, 0]);
-    for (const s of [-1, 1]) k.rod(0.05, 0.75, metal, [0.14, 0.9, s * 0.36]);
-    k.box(0.36, 0.34, 0.95, metal, [0.92, 0.26, 0], { front: 0.12, top: 0.8 });
-    k.rod(0.14, 0.12, metal, [-0.4, 1.08, 0]);
-    for (const s of [-1, 1]) k.rod(0.04, 0.5, dark, [-0.12, 1.14, s * 0.07], X);
-    for (const x of [-0.6, -0.2]) for (const s of [-1, 1]) k.rod(0.06, 0.22, metal, [x, 0.7, s * 0.44], [s * Math.PI / 2, 0, 0], 5, 0);
+    const k = new Kit(), { metal, dark, cream, ink } = THEME;
+    k.box(1.6, 0.13, 0.54, dark, [-0.06, 0.33, 0]).rod(0.37, 1.0, 0xd9c5a0, [-0.44, 0.74, 0], X, 14).rod(0.3, 1.1, RUST, [-0.44, 0.74, 0], X, 12);
+    k.rod(0.39, 0.15, c, [-0.82, 0.74, 0], X, 14).rod(0.39, 0.09, RUST2, [-0.5, 0.74, 0], X, 14).rod(0.39, 0.2, c, [-0.12, 0.74, 0], X, 14);
+    patch(k, -0.62, 0.8, 0.385, 0.3, 0.2, RUST, 1, 0.12); patch(k, -0.36, 0.64, 0.38, 0.22, 0.2, STEEL, 1, -0.1); patch(k, -0.5, 0.74, -0.39, 0.34, 0.24, RUST, -1, 0.08);
+    k.box(0.8, 0.04, 0.2, TAN, [-0.44, 1.13, 0]).rod(0.13, 0.12, STEEL, [-0.68, 1.18, 0], [0, 0, 0], 8).rod(0.03, 0.26, dark, [-0.68, 1.27, 0], Z, 5);
+    driver(k, -0.34, 1.35, 0, c); k.rod(0.035, 0.5, dark, [-0.02, 1.31, 0.02], X, 6).rod(0.24, 0.05, c, [-0.96, 0.74, 0], X, 12).box(0.04, 0.22, 0.32, RUST, [-0.17, 1.26, 0], { rot: [0, 0, 0.15] });
+    k.box(0.44, 0.58, 0.66, c, [0.42, 0.7, 0], { top: 0.88 }).box(0.36, 0.17, 0.67, ink, [0.45, 0.82, 0], { top: 0.96 }).box(0.3, 0.3, 0.5, RUST2, [0.74, 0.54, 0]).box(0.24, 0.05, 0.42, c, [0.72, 0.72, 0.03], { rot: [0.08, 0, 0.12] });
+    k.box(0.2, 0.05, 0.3, STEEL, [0.38, 1.0, 0.1], { rot: [0.05, 0.3, 0] }); patch(k, 0.4, 0.55, 0.35, 0.32, 0.22, RUST, 1, 0.06);
+    for (const s of SIDES) { k.rod(0.055, 0.72, metal, [0.12, 1.02, s * 0.35], [s * 0.06, 0, 0.1], 8).rod(0.07, 0.14, dark, [0.08, 1.4, s * 0.37], [s * 0.06, 0, 0.25], 8).rod(0.075, 0.06, s > 0 ? LAMP : ink, [0.92, 0.6, s * 0.17], X, 8).rod(0.035, 0.7, STEEL, [-0.34, 0.42, s * 0.36], X, 6); }
+    for (const s of SIDES) k.box(0.6, 0.11, 0.07, metal, [0.99, 0.24, s * 0.25], { rot: [0, s * 0.85, 0] }).box(0.52, 0.09, 0.07, RUST, [0.97, 0.42, s * 0.23], { rot: [0, s * 0.85, 0] });
+    spike(k, cream, 1.27, 0.32, 0, X, 0.24, 0.09); skull(k, 1.02, 0.6, 0, 1.05);
     addClanKit(k, 'P', owner, c);
     return k;
   },
@@ -216,11 +270,10 @@ const MODELS = {
     const g = THEME.cactus, k = new Kit().rod(0.17, 1.5, g, [0, 0.75, 0], [0, 0, 0], 8, 0.14);
     return k.rod(0.1, 0.4, g, [0.28, 0.7, 0], X).rod(0.1, 0.5, g, [0.45, 0.93, 0]).rod(0.09, 0.32, g, [-0.24, 0.95, 0], X).rod(0.09, 0.4, g, [-0.37, 1.12, 0]);
   },
-  wheel() {
-    return new Kit().rod(0.24, 0.18, THEME.tyre, [0, 0, 0], [Math.PI / 2, 0, 0], 12).rod(0.12, 0.21, THEME.metal, [0, 0, 0], [Math.PI / 2, 0, 0], 8);
-  },
+  wheel() { return tyre(STEEL); },
+  wheelRust() { return tyre(RUST); },
   wheelSpiked() {
-    const k = new Kit().rod(0.24, 0.18, THEME.tyre, [0, 0, 0], [Math.PI / 2, 0, 0], 12).rod(0.12, 0.21, THEME.metal, [0, 0, 0], [Math.PI / 2, 0, 0], 8);
+    const k = tyre(STEEL);
     for (const s of [-1, 1]) k.rod(0.055, 0.2, THEME.metal, [0, 0, s * 0.16], [s * Math.PI / 2, 0, 0], 5, 0);
     return k;
   },
@@ -437,9 +490,10 @@ function model(kind, owner) {
 
   if (kind === 'L' || kind === 'M' || kind === 'P') {
     // Roues séparées qui tournent et braquent (#4) + pics pour le clan Violet (#2)
-    const wgeo = shape(owner === 3 ? 'wheelSpiked' : 'wheel', 0);
+    const fit = FIT[kind];
     g.wheels = [];
     for (const [wx, wy, wz, wr, ww, front] of WHEEL_SPEC[kind]) {
+      const wgeo = shape(owner === 3 ? 'wheelSpiked' : wx * wz > 0 ? 'wheelRust' : 'wheel', 0);
       const pivot = new T.Group(); pivot.position.set(wx, wy, wz);
       const spin = new T.Group();
       const wm = new T.Mesh(wgeo, MAT.paint), we = new T.Mesh(wgeo, MAT.line);
@@ -455,18 +509,18 @@ function model(kind, owner) {
       chassis.add(flg); g.flag = flg;
     }
     // Flammes d'échappement (#6, #8 Turbo)
-    const pipes = kind === 'L' ? [[-0.68, 0.68, -0.12], [-0.68, 0.68, 0.12]] : kind === 'M' ? [[-0.14, 0.88, -0.31], [-0.14, 0.88, 0.31]] : [[0.14, 1.28, -0.36], [0.14, 1.28, 0.36]];
+    const pipes = fit.pipes;
     const fl = new T.Group(); fl.visible = false;
     for (const [x, y, z] of pipes) {
       const f = new T.Group(); f.position.set(x, y, z);
       const out = new T.Mesh(FXGEO.flame, MAT.flameOut), inn = new T.Mesh(FXGEO.flame, MAT.flameIn);
       inn.scale.set(0.65, 0.55, 0.55); f.add(out, inn); f.out = out;
-      if (kind !== 'L') f.rotation.z = -Math.PI / 2.2; else f.rotation.z = -0.3;
+      f.rotation.z = kind === 'P' ? -Math.PI / 2.2 : -0.5;
       fl.add(f);
     }
     chassis.add(fl); g.flames = fl;
     // Phares avant (#6, #19 coucher de soleil)
-    const frontX = kind === 'L' ? 0.68 : kind === 'M' ? 0.72 : 0.86, lampY = kind === 'P' ? 0.45 : 0.3, lampZ = kind === 'L' ? 0.2 : 0.28;
+    const [frontX, lampY, lampZ] = fit.lamp;
     const lg = new T.Group(); lg.visible = false;
     for (const s of [-1, 1]) {
       const lm = new T.Mesh(FXGEO.lamp, MAT.lamp); lm.position.set(frontX, lampY, s * lampZ);
@@ -476,10 +530,10 @@ function model(kind, owner) {
     chassis.add(lg); g.lights = lg;
     // Petites flammes de capot sur véhicule hors service (#14)
     const hf = new T.Mesh(FXGEO.hoodFire, MAT.hoodFire);
-    hf.position.set(kind === 'L' ? 0.3 : 0.42, kind === 'P' ? 0.72 : 0.58, 0); hf.visible = false;
+    hf.position.set(fit.hood[0], fit.hood[1], 0); hf.visible = false;
     chassis.add(hf); g.hoodFire = hf;
     // Étoiles qui tournent sur « Sonné » (#13)
-    const st = new T.Group(); st.visible = false; st.position.y = kind === 'P' ? 1.55 : 1.15;
+    const st = new T.Group(); st.visible = false; st.position.y = fit.icons;
     const smat = new T.SpriteMaterial({ map: iconTex('star'), depthTest: false, transparent: true });
     for (let i = 0; i < 3; i++) {
       const sp = new T.Sprite(smat); sp.scale.setScalar(0.32); sp.renderOrder = 12;
@@ -489,11 +543,11 @@ function model(kind, owner) {
     chassis.add(st); g.stars = st;
     // Clé à molette BD sur « Réparation » (#8)
     const wr = new T.Sprite(new T.SpriteMaterial({ map: iconTex('wrench'), depthTest: false, transparent: true }));
-    wr.scale.setScalar(0.55); wr.position.set(0, kind === 'P' ? 1.55 : 1.2, 0); wr.renderOrder = 12; wr.visible = false;
+    wr.scale.setScalar(0.55); wr.position.set(0, fit.icons, 0); wr.renderOrder = 12; wr.visible = false;
     chassis.add(wr); g.wrench = wr;
     // Tête de mort BD si menacé par l'effondrement du plateau arrière (#9)
     const sk = new T.Sprite(new T.SpriteMaterial({ map: iconTex('skull'), depthTest: false, transparent: true }));
-    sk.scale.setScalar(0.52); sk.position.set(0.32, kind === 'P' ? 1.8 : 1.45, 0); sk.renderOrder = 13; sk.visible = false;
+    sk.scale.setScalar(0.52); sk.position.set(0.32, fit.icons + 0.15, 0); sk.renderOrder = 13; sk.visible = false;
     chassis.add(sk); g.skull = sk;
   }
   if (kind === 'drone') {
@@ -1629,6 +1683,7 @@ function portrait(gl, kind, owner) {
     const s = new T.Scene(), m = model(kind, owner), c = new T.PerspectiveCamera(17.5, 1.5, 0.1, 30), l = new T.DirectionalLight(THEME.sun, 1.0); l.position.set(-2, 5, 4);
     if ('TUC'.includes(kind)) { m.scale.multiplyScalar(0.88); m.position.y = -0.05; }
     if (kind === 'B') { m.scale.multiplyScalar(1.45); m.position.y = -0.1; }
+    if ('LMP'.includes(kind)) m.scale.multiplyScalar({ L: 0.92, M: 0.88, P: 0.8 }[kind]);
     s.add(m, l, new T.HemisphereLight(THEME.sky, THEME.shade, 0.95)); c.position.set(3.2, 2.9, 4.3); c.lookAt(0.05, 0.62, 0);
     const rt = new T.WebGLRenderTarget(240, 160, { samples: 4, encoding: T.sRGBEncoding }), old = gl.getClearAlpha(); gl.setClearAlpha(0); gl.setRenderTarget(rt); gl.clear(); gl.render(s, c);
     const b = new Uint8Array(240 * 160 * 4); gl.readRenderTargetPixels(rt, 0, 0, 240, 160, b); gl.setRenderTarget(null); gl.setClearAlpha(old); rt.dispose();
