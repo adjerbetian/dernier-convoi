@@ -3,7 +3,7 @@ require('./engine.js'); require('./reach.js');
 const { Game } = globalThis.Convois, assert = require('assert');
 let done = 0;
 /** Partie à 2, manche 2, plateaux connus, véhicules posés à la main. */
-function sit({ pieces, dice, rolls = [], plates = ['1A', '4B', '2A'], tokens = {}, dmg = [], road = 2, last = false, n = 2, round = 2, mods, fire = [], acid = [] }) {
+function sit({ pieces, dice, rolls = [], plates = ['1A', '4B', '2A'], tokens = {}, dmg = [], road = 2, last = false, n = 2, round = 2, mods, fire = [], acid = [], chiefs = {}, cards = {} }) {
   const g = new Game({ names: ['A', 'B', 'C', 'D'].slice(0, n), seed: 5, cards: true, quiet: true, mods }), S = g.S;
   S.plates = plates.map((face, i) => ({ face, base: i * 10 }));
   S.danger.out = []; S.tokens = {};
@@ -12,6 +12,8 @@ function sit({ pieces, dice, rolls = [], plates = ['1A', '4B', '2A'], tokens = {
   for (const [id, r, x, d = 0] of pieces) { const p = S.pieces[id]; p.alive = true; p.waiting = false; p.r = r; p.x = x; p.dmg = Array(d).fill().map(() => ({ type: 'bosse' })); }
   for (const id of fire) P(g, id).fire = true;
   for (const id of acid) P(g, id).acid = true;
+  for (const i in chiefs) S.players[i].chief = chiefs[i];
+  for (const id in cards) P(g, id).card = { id: cards[id], used: false };
   S.round = round; S.road = road; S.last = last; S.active = 0;
   S.players.forEach(p => { p.dice = dice.map(v => ({ v, used: null })); });
   g.roll = die => { assert(rolls.length, 'dé inattendu : ' + die); const [d, v] = rolls.shift(); assert.equal(die, d); return v; };
@@ -172,5 +174,82 @@ g = A({ plates: ['1A', '4B', '7A'], pieces: [[0, 1, 10], far], dice: [2, 5, 5, 5
 roll(g); g.go(1, 1); g.end0();
 g = A({ plates: ['1A', '4B', '7A'], pieces: [[0, 1, 14], far], dice: [3, 5, 5, 5], tokens: { '1,15': 'mine' }, dmg: [{ type: 'fuite' }] });
 roll(g); g.go(1); assert.equal(P(g, 0).acid, true); assert.equal(g.terrain(1, 15), 'x'); g.end0();
+
+/* ---------- module B : chefs ---------- */
+const pickOn = (g, text) => { assert.equal(g.request.type, 'pick', 'choix attendu'); const i = g.request.options.findIndex(o => o.text.includes(text)); assert(i >= 0, text + ' absent de ' + g.request.options.map(o => o.text)); g.answer({ pick: i }); };
+const B = (chief, o) => sit({ mods: ['chefs', 'cartes'], chiefs: { 0: chief }, dice: [1, 5, 5, 5], ...o });
+const order = (g, name) => { g.answer({ die: 0, piece: 0 }); g.answer({ order: name, die: g.request.orders[name].dice[0] }); };
+// Solveig : Réparation sur 5 et 6, qui retire aussi feu et corrosion ; Pièces de rechange répare un hors service sans effet immédiat
+g = B('solveig', { pieces: [[0, 2, 11], [1, 5, 11, 1], far], fire: [1], acid: [1] });
+g.answer({ die: 0, piece: 0 }); assert.deepEqual(Object.keys(g.request.orders).sort(), ['frappe', 'reparation']); g.answer({ order: 'reparation', die: 1, piece: 1, token: 0 });
+assert.deepEqual([P(g, 1).dmg.length, P(g, 1).fire, P(g, 1).acid], [0, false, false]); g.go(1); g.answer({ yes: false }); g.end0();
+g = B('solveig', { dice: [1, 4, 5, 5], pieces: [[0, 2, 11], [1, 5, 11, 2], far] });
+order(g, 'pieces'); pickOn(g, 'Bosse'); assert.deepEqual([P(g, 0).dmg.length, P(g, 1).dmg.length], [1, 1]); g.go(1); g.answer({ yes: false }); g.end0();
+// Bastien : relance un tir raté une fois par manche ; Double cible
+g = B('bastien', { dice: [1, 4, 5, 5], pieces: [[0, 2, 11], [3, 2, 13], [4, 1, 12]], rolls: [['tir', 'P'], ['tir', 'LMP'], ['tir', 'P']], dmg: [{ type: 'bosse' }] });
+order(g, 'double'); g.go(1); g.answer({ yes: false }); assert.deepEqual(g.request.targets.sort(), [3, 4]); assert.deepEqual(g.request.odds, [3, 2]);
+g.answer({ target: 3 }); pickOn(g, 'Relancer'); assert.equal(P(g, 3).dmg.length, 1); assert.deepEqual(g.request.targets, [4]); g.answer({ target: 4 }); g.end0();
+// Nour : bonus de route plus long ; Aspiration traverse l'obstacle devant et donne 2 points
+g = B('nour', { dice: [1, 5, 6, 6], pieces: [[0, 2, 11], [3, 2, 12]] });
+order(g, 'aspiration'); assert.equal(g.S.mv.pts, 3); assert.equal(way(g, 2, 14).tone, 'go'); g.go(1, 1, 1); assert.equal(g.request.n, 3); g.answer({ yes: true }); g.go(1, 1, 1); assert.deepEqual(pos(g, 0), [2, 17, true]); g.end0();
+g = B('nour', { dice: [1, 5, 6, 6], pieces: [[0, 2, 11], far] }); g.answer({ die: 0, piece: 0 }); assert(!g.request.orders.aspiration); done++;
+// Oskar : relance même avec un S ; Charge sans dés, vers la case choisie
+g = B('oskar', { pieces: [[0, 2, 11], [5, 2, 12]], rolls: [['collision', 'dessus'], ['direction', 3], ['collision', 'dessous'], ['direction', 0], ['collision', 'dessous'], ['direction', 1]] });
+g.answer({ die: 0, piece: 0 }); g.answer({ order: null }); g.go(1); assert.deepEqual([g.request.type, g.request.player], ['reroll', 1]); g.answer({ yes: true });
+assert.deepEqual([g.request.type, g.request.player], ['reroll', 0]); g.answer({ yes: true }); assert.deepEqual(pos(g, 5), [3, 12, true]); g.answer({ target: null }); g.end0();
+g = B('oskar', { pieces: [[0, 2, 11], [5, 2, 12]] });
+order(g, 'charge'); g.go(1); pickOn(g, 'avant-gauche'); assert.deepEqual(pos(g, 5), [1, 12, true]); assert.deepEqual(pos(g, 0), [2, 12, true]); g.answer({ target: null }); g.end0();
+// Iris : Escorte déplace le drone puis tire dans les six directions
+g = B('iris', { pieces: [[0, 2, 11], [5, 4, 14]], rolls: [['tir', 'P']], dmg: [{ type: 'bosse' }] });
+g.S.players[0].drone = { r: 4, x: 18 }; order(g, 'escorte'); assert(!g.request.options.some(o => o.cell.join() === '4,14')); g.answer({ pick: g.request.options.findIndex(o => o.cell.join() === '4,15') });
+assert.deepEqual(g.request.targets, [5]); g.answer({ target: 5 }); assert.equal(P(g, 5).dmg.length, 1); g.go(1); g.answer({ yes: false }); g.end0();
+// Tibor : première mine ignorée, la suivante non ; Piège posé caché
+g = B('tibor', { dice: [2, 3, 3, 3], pieces: [[0, 2, 11], far], tokens: { '2,12': 'mine', '2,13': 'mine' }, dmg: [{ type: 'bosse' }] });
+g.answer({ die: 0, piece: 0 }); g.answer({ order: null }); g.go(1); assert.equal(P(g, 0).dmg.length, 0); g.go(1); assert.equal(P(g, 0).dmg.length, 1); g.end0();
+g = B('tibor', { pieces: [[0, 2, 11], far] }); order(g, 'piege'); assert(g.request.secret && /pioché/.test(g.request.ask)); const trap = g.request.options[0].cell.join(); g.answer({ pick: 0 });
+assert.equal(g.S.tokens[trap].up, false); assert.equal(g.view().tokens[trap], '?'); done++;
+// Maëlle : Quitte ou double
+for (const [n, pts] of [[4, 5], [3, 1]]) { g = B('maelle', { pieces: [[0, 2, 11], far], rolls: [['mouvement', n]] }); order(g, 'quitte'); assert.equal(g.S.mv.pts, pts); done++; }
+// Anselme : choisit entre deux dégâts, une fois par manche ; Bouclier
+g = B('anselme', { dice: [3, 3, 3, 3], pieces: [[0, 2, 11], far], tokens: { '2,12': 'mine' }, dmg: [{ type: 'explosion' }, { type: 'bosse' }] });
+g.answer({ die: 0, piece: 0 }); g.answer({ order: null }); g.go(1); pickOn(g, 'Bosse'); assert.deepEqual(P(g, 0).dmg.map(t => t.type), ['bosse']); assert.equal(g.S.damage.out.length, 1); g.end0();
+g = B('anselme', { dice: [2, 4, 3, 3], pieces: [[0, 2, 11], far], tokens: { '2,12': 'mine' } });
+order(g, 'bouclier'); g.go(1); assert.equal(P(g, 0).dmg.length, 0); assert.equal(P(g, 0).shield, 0); g.go(1); g.answer({ yes: false }); g.end0();
+
+/* ---------- module B : améliorations ---------- */
+const C = (n, o, who = 0) => sit({ mods: ['cartes'], cards: { [who]: n }, dice: [1, 5, 5, 5], pieces: [[0, 2, 11], far], ...o }), start = g => { g.answer({ die: 0, piece: 0 }); if (g.request.type === 'order') g.answer({ order: null }); };
+const free = g => { P(g, 0).played = true; g.gen = g.takeTurn(g.S.players[0]); g.advance(); g.answer({ die: 1, piece: 0 }); };
+g = C(1); start(g); assert.equal(g.S.mv.pts, 2); done++;
+g = C(2, { dice: [2, 5, 5, 5] }); start(g); assert(!g.request.stop); g.go(1); assert(g.request.stop); g.answer({ stop: true }); assert.deepEqual(pos(g, 0), [2, 12, true]); g.answer({ yes: false }); assert(P(g, 0).card.used); g.end0();
+g = C(3, { dice: [2, 5, 5, 5], pieces: [[0, 2, 23], far] }); start(g); assert.equal(g.terrain(2, 24), '~'); assert.equal(way(g, 2, 25).tone, 'go'); g.go(1); assert.equal(g.S.mv.pts, 1); done++;
+g = C(4, { dice: [2, 5, 5, 5], tokens: { '2,12': 'huile' } }); start(g); g.go(1); assert.deepEqual(pos(g, 0), [2, 12, true]); assert.equal(g.S.mv.pts, 1); done++;
+g = C(5, { pieces: [[0, 1, 11], far] }); start(g); g.go(0); assert.equal(g.terrain(0, 12), '.'); assert.equal(g.request.type, 'bonus'); done++;
+g = C(6); free(g); g.go(1); assert(g.request.stop); g.go(1); assert.deepEqual(pos(g, 0), [2, 13, true]); g.end0();
+g = C(6); free(g); g.go(1); g.answer({ stop: true }); assert.deepEqual(pos(g, 0), [2, 12, true]); g.end0();
+g = C(7, { dice: [2, 5, 5, 5] }); start(g); assert.equal(way(g, 2, 10).tone, 'go'); const rear = g.request.options.findIndex(o => o.r === 2 && o.x === 10); assert(rear > 2); g.answer({ option: rear }); assert.equal(g.request.options.length, 3); assert(P(g, 0).card.used); g.go(1); g.answer({ yes: false }); g.end0();
+g = C(8, { dice: [3, 5, 5, 5], tokens: { '2,12': 'mine' }, dmg: [{ type: 'embardee', dir: 5 }] }); start(g); g.go(1); assert.deepEqual(pos(g, 0), [2, 12, true]); assert.equal(P(g, 0).dmg.length, 1); g.end0();
+g = C(9, { pieces: [[0, 2, 11], [3, 2, 14]] }); start(g); g.go(1); g.answer({ yes: false }); assert.deepEqual(g.request.targets, [3]); done++;
+for (const n of [10, 15]) { g = C(n, { pieces: [[0, 2, 11], [3, 2, 11 - 0], [4, 1, 11]] }); P(g, 3).r = 5; start(g); g.go(1); g.answer({ yes: false }); assert.deepEqual(g.request.targets, [4]); done++; }
+g = C(11, { pieces: [[0, 2, 11], [3, 2, 13]], rolls: [['tir', 'P'], ['tir', 'M']] }); start(g); g.go(1); g.answer({ yes: false }); g.answer({ target: 3 }); pickOn(g, 'Relancer'); assert(P(g, 0).card.used); g.end0();
+g = C(12, { pieces: [[0, 2, 11], [3, 2, 13]], rolls: [['tir', 'LM']] }); start(g); g.go(1); g.answer({ yes: false }); g.answer({ target: 3 }); pickOn(g, 'arrière-gauche'); assert.deepEqual(pos(g, 3), [1, 12, true]); assert.equal(P(g, 3).dmg.length, 0); g.end0();
+g = C(13, { pieces: [[0, 2, 11], [3, 2, 13]], rolls: [['tir', 'M']], dmg: [{ type: 'bosse' }] }); start(g); g.go(1); g.answer({ yes: false }); assert.deepEqual(g.request.odds, [3]); g.answer({ target: 3 }); assert.equal(P(g, 3).dmg.length, 1); g.end0();
+g = C(14); start(g); g.go(1); g.answer({ yes: false }); pickOn(g, 'Semer'); assert.equal(g.S.tokens['2,11'].up, false); g.end0();
+g = C(16, { pieces: [[0, 2, 11], [5, 2, 13]], rolls: [['tir', 'P'], ['tir', 'P']], dmg: [{ type: 'bosse' }, { type: 'bosse' }] }); start(g); g.go(1); g.answer({ yes: false }); g.answer({ target: 5 }); pickOn(g, 'Tirer encore'); assert.equal(P(g, 5).dmg.length, 2); assert.equal(P(g, 0).card, null); assert(g.over); g.end0();
+g = C(17, { pieces: [[0, 2, 11], [3, 2, 12]], rolls: [['collision', 'dessous'], ['direction', 0]] }); start(g); g.go(1); pickOn(g, 'Plutôt vers l’avant-gauche'); assert.deepEqual(pos(g, 3), [1, 12, true]); g.answer({ target: null }); g.end0();
+g = C(18, { dice: [2, 5, 5, 5], tokens: { '2,12': 'mine' } }); start(g); g.go(1); pickOn(g, 'Annuler'); assert.equal(P(g, 0).dmg.length, 0); assert.equal(P(g, 0).card, null); assert.equal(g.S.mv.pts, 1); g.go(1); g.answer({ yes: false }); g.end0();
+g = C(19, { pieces: [[0, 2, 11], [3, 2, 12]], rolls: [['collision', 'dessus'], ['direction', 3]] }); start(g); g.go(1); pickOn(g, 'Utiliser'); assert.deepEqual([pos(g, 0), pos(g, 3)], [[2, 12, true], [2, 11, true]]); g.end0();
+g = C(20, { dice: [2, 5, 5, 5], tokens: { '2,12': 'mine' } }); start(g); g.go(1); assert.equal(P(g, 0).dmg.length, 0); assert.equal(g.S.tokens['2,12'], undefined); done++;
+g = C(21, { pieces: [[0, 0, 11], [3, 0, 12]], rolls: [['collision', 'dessus'], ['direction', 5], ['direction', 3]] }); start(g); g.go(0); pickOn(g, 'Relancer'); assert.deepEqual(pos(g, 0), [0, 11, true]); g.answer({ target: null }); g.end0();
+g = C(22, { pieces: [[0, 2, 11], [3, 2, 13]], rolls: [['tir', 'LMP'], ['tir', 'P']] }, 3); start(g); g.go(1); g.answer({ yes: false }); g.answer({ target: 3 }); assert.equal(g.request.player, 1); pickOn(g, 'Faire relancer'); assert.equal(P(g, 3).dmg.length, 0); g.end0();
+g = C(23, { dice: [3, 5, 5, 5], pieces: [[0, 2, 11, 1], far], tokens: { '2,12': 'mine' }, dmg: [{ type: 'embardee', dir: 0 }] }); start(g); g.go(1); assert.deepEqual(pos(g, 0), [2, 13, true]); pickOn(g, 'Embardée'); assert.deepEqual(P(g, 0).dmg.map(t => t.type), ['bosse']); assert.equal(P(g, 0).card, null); g.end0();
+g = C(24, { pieces: [[0, 2, 11], [3, 2, 12]], rolls: [['collision', 'dessus'], ['direction', 3]] }); start(g); g.go(1); assert.deepEqual([g.request.type, g.request.player], ['reroll', 0]); g.answer({ yes: false }); g.answer({ target: null }); g.end0();
+// Une carte de véhicule hors service ne sert plus ; tout se redresse à la manche suivante
+g = C(20, { pieces: [[0, 2, 11, 2], far] }); assert(!g.card(P(g, 0), 20)); done++;
+// Chefs et améliorations se choisissent au départ, en secret, et chacun reçoit trois cartes différentes
+{
+  const h = new Game({ names: ['A', 'B', 'C', 'D'], seed: 11, cards: true, quiet: true, mods: ['chefs', 'cartes'] }); let n = 0;
+  for (; h.request.type === 'pick' && h.request.secret; n++) { assert(!h.view().players.some(p => p.chief) || n >= 4); assert(!h.view().pieces.some(p => p.card)); h.answer({ pick: h.request.options.length - 1 }); }
+  assert.equal(n, 4 + 12 + 8); assert.equal(new Set(h.S.players.map(p => p.chief)).size, 4); assert.equal(new Set(h.S.pieces.map(p => p.card.id)).size, 12); done++;
+}
 
 console.log(done + ' situations conformes aux règles');

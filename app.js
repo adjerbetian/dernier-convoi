@@ -1,11 +1,13 @@
 /* L'écran : une vue joueur (téléphone), une vue plateau (télé), et les commandes du tour. */
 {
 'use strict';
-const { ROWS, DIRS, KIND, of, DAMAGE_NAME, MODS, ARC, step } = Convois, { Room, MS } = ConvoisRoom, { Cloud, OLDEST, follow: announced } = ConvoisCloud, { back: cardBack, flip } = ConvoisCards, { throwDice, flat, pips, say } = ConvoisDice, { reach } = ConvoisReach, { Board, Board3D, CAR, terrain, portrait } = ConvoisBoard;
+const { ROWS, DIRS, KIND, of, DAMAGE_NAME, MODS, CHIEFS, CARDS, ORDER_DICE, ARC, step } = Convois, { Room, MS } = ConvoisRoom, { Cloud, OLDEST, follow: announced } = ConvoisCloud, { back: cardBack, flip } = ConvoisCards, { throwDice, flat, pips, say } = ConvoisDice, { reach } = ConvoisReach, { Board, Board3D, CAR, terrain, portrait } = ConvoisBoard;
 const $ = id => document.getElementById(id);
 const esc = s => String(s).replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
 const ORDER = { frappe: 'Frappe', turbo: 'Turbo', derapage: 'Dérapage', reparation: 'Réparation' };
-const ODDS = { L: 2, E: 2, M: 3, P: 4 };
+for (const c of Object.values(CHIEFS)) ORDER[c.special] = c.title;
+/** Valeurs de dé d'un ordre : « 1 à 3 », « 4 ou 5 », « 6 ». */
+const span = l => (l.length > 2 ? l[0] + ' à ' + l[l.length - 1] : l.join(' ou '));
 const store = {
   get(k) { try { return JSON.parse(localStorage.getItem('convois.' + k)); } catch { return null; } },
   set(k, v) { try { v == null ? localStorage.removeItem('convois.' + k) : localStorage.setItem('convois.' + k, JSON.stringify(v)); } catch { /* mémoire locale indisponible */ } },
@@ -344,6 +346,7 @@ const cap = s => s[0].toUpperCase() + s.slice(1);
 const nameOf = p => p.size === 'E' ? 'épave' : KIND[p.size] + ' ' + of(shown.players[p.owner].name);
 const spot = (r, x) => ROWS[r] + (x % 10 + 1);
 const byId = id => shown.pieces.find(p => p.id === id);
+let unveiled = null;   // joueur qui a dit tenir l'appareil, pour ses choix secrets
 function paint(q, e) {
   const v = shown, me = seat(), tv = me === null;
   document.body.classList.toggle('tv', tv);
@@ -353,16 +356,18 @@ function paint(q, e) {
   if ($('viewpick').dataset.h !== html) { $('viewpick').innerHTML = html; $('viewpick').dataset.h = html; }
   $('viewpick').value = opts.some(o => o[0] === viewMode) ? viewMode : 'auto';
   $('round').textContent = v.round ? 'Manche ' + v.round + ', tour ' + Math.min(v.turn, 3) + ' sur 3' + (v.road ? ', dé de route ' + v.road : '') : 'Mise en place';
-  const can = q && q.player === me && !msg.bots[me];
+  const veil = q && q.secret && viewMode === 'auto' && self() !== q.player && unveiled !== q.player;   // choix secret : on demande qui tient l'appareil
+  if (!q || !q.secret) unveiled = null;
+  const can = q && q.player === me && !msg.bots[me] && !veil;
   const marks = can ? choices(q) : { cells: [], live: [] };
   // Vue d'un joueur pendant le tour d'un autre : on suit celui qui joue, sans pouvoir jouer pour lui.
   const star = tv || can || viewMode === 'auto' || v.over || !v.players[v.active] ? me : v.active;
-  if (!can && q && !msg.bots[q.player]) marks.cells = choices(q).cells.map(({ pick, ...c }) => c);
+  if (!can && q && !q.secret && !msg.bots[q.player]) marks.cells = choices(q).cells.map(({ pick, ...c }) => c);
   const focus = v.mv ? v.mv.id : q && q.piece != null ? q.piece : sel.piece;
   board.draw(v, { ...marks, focus });
   news(q, e, me);
   $('panel').hidden = tv; $('panel').className = tv ? '' : 'c' + star;
-  if (!tv) panel(can ? q : null, star, q);
+  if (!tv) panel(can ? q : null, star, q, veil);
   const host = $('fx-layer'), tvPod = host && host.querySelector('.tv-podium');
   if (tv && v.over && !busy) {
     const ph = podiumHtml(v);
@@ -396,13 +401,22 @@ function middle() {
 const spent = x => !!x && x.played && shown.car !== x.id && x.dmg.length < 2;
 /** Le dé affecté à ce véhicule. */
 const given = x => (x && x.die ? `<span class="face given" role="img" aria-label="Dé affecté : ${x.die}">${pips(x.die)}</span>` : '');
-const ills = x => (x.fire ? ', en feu' : '') + (x.acid ? ', corrodé' : '');
+const ills = x => (x.shield ? ', protégé' : '') + (x.fire ? ', en feu' : '') + (x.acid ? ', corrodé' : '');
+/** Chef et améliorations d'un joueur, avec leurs effets. */
+let kitOpen = store.get('fiche') !== false;
+function kit(pl) {
+  const c = CHIEFS[pl.chief], cars = shown.pieces.filter(p => p.owner === pl.id && p.card);
+  if (!c && !cars.length) return '';
+  const use = ({ card }) => (card.used ? ' Déjà servi cette manche.' : CARDS[card.id][2] ? ' Une fois par ' + CARDS[card.id][2] + '.' : '');
+  return `<details class="kit" ${kitOpen ? 'open' : ''}><summary>${c ? esc(c.name) + ', ' + esc(c.role) : 'Améliorations'}</summary>${c ? `<p><b>Atout.</b> ${esc(c.perk)}</p><p><b>${esc(c.title)} (${span(c.dice[c.special])}).</b> ${esc(c.about)}</p>` : ''}${cars.map(p => `<p><b>${KIND[p.size]}, ${esc(CARDS[p.card.id][0])}.</b> ${esc(CARDS[p.card.id][1] + use(p))}</p>`).join('')}</details>`;
+}
+$('panel').addEventListener('toggle', e => { if (e.target.isConnected && e.target.open !== kitOpen) { kitOpen = e.target.open; store.set('fiche', kitOpen); } }, true);
 function crew(p, q) {
   const ps = shown.pieces.filter(x => x.owner === p.id), all = ['L', 'M', 'P'].map(k => [k, ps.find(y => y.size === k)]);
   const state = x => !x ? 'éliminé' : x.waiting ? 'au départ' : x.dmg.length > 1 ? 'hors service' : spot(x.r, x.x) + (x.dmg.length ? ', 1 dégât' : '') + ills(x);
-  return `<div class="crew c${p.id} ${q && q.player === p.id ? 'now' : ''} ${p.alive ? '' : 'out'}"><h3>${esc(p.name)}${p.alive ? '' : ', éliminé'}</h3>
-  <div class="trio">${all.map(([k, x]) => `<span class="${x ? spent(x) ? 'spent-car' : '' : 'no'}"><span class="pic">${picture(k, p.id)}${given(x)}</span><span class="st"><b>${KIND[k]}</b>${state(x)}</span></span>`).join('')}</div>
-  <div class="list">${all.map(([k, x]) => cap(KIND[k]) + ' : ' + state(x) + (x && x.die ? ', dé ' + x.die : '') + (spent(x) ? ', a joué' : '')).join('<br>')}</div>
+  return `<div class="crew c${p.id} ${q && q.player === p.id ? 'now' : ''} ${p.alive ? '' : 'out'}"><h3>${esc(p.name)}${p.alive ? '' : ', éliminé'}</h3>${p.chief ? `<div class="boss">${esc(CHIEFS[p.chief].name)}</div>` : ''}
+  <div class="trio">${all.map(([k, x]) => `<span class="${x ? spent(x) ? 'spent-car' : '' : 'no'}"><span class="pic">${picture(k, p.id)}${given(x)}</span><span class="st"><b>${KIND[k]}</b>${state(x)}${x && x.card ? `<i class="upg ${x.card.used ? 'tilt' : ''}">${CARDS[x.card.id][0]}</i>` : ''}</span></span>`).join('')}</div>
+  <div class="list">${all.map(([k, x]) => cap(KIND[k]) + ' : ' + state(x) + (x && x.die ? ', dé ' + x.die : '') + (x && x.card ? ', ' + CARDS[x.card.id][0] : '') + (spent(x) ? ', a joué' : '')).join('<br>')}</div>
   <div class="mini">${p.dice.map(d => `<span class="face ${d.used ? 'u' : ''}" role="img" aria-label="${d.v}">${pips(d.v)}</span>`).join('')}</div></div>`;
 }
 function follow(q, e, me) {
@@ -426,14 +440,15 @@ function choices(q) {
   if (q.type === 'assign') live.push(...q.pieces);
   if (q.type === 'move') q.options.forEach((o, i) => { if (o.terrain === '#') cells.push({ r: o.r, x: o.x, pick: 'opt:' + i, tone: 'bad', label: '✕', aria: moveName(q, o) }); });
   if (q.type === 'move' || q.type === 'bonus') ways(q).forEach((c, i) => cells.push({ r: c.r, x: c.x, pick: 'way:' + i, tone: c.tone, dim: !c.end, label: c.tone === 'bad' ? '✕' : '', aria: 'Rouler jusqu’en ' + spot(c.r, c.x) + { go: '', plus: ', avec le bonus de route', risk: ', trajet risqué', bad: ', élimination' }[c.tone] }));
+  if (q.type === 'pick') q.options.forEach((o, i) => { if (o.cell) cells.push({ r: o.cell[0], x: o.cell[1], pick: 'pick:' + i, tone: 'aim', aria: o.text }); });
   if (q.type === 'reveal') cells.push({ r: q.cell[0], x: q.cell[1], pick: 'reveal', tone: 'aim', aria: 'Retourner la carte' });
-  if (q.type === 'shoot') q.targets.forEach(id => { const p = byId(id); cells.push({ r: p.r, x: p.x, pick: 'target:' + id, tone: 'aim', label: ODDS[p.size] + '/6', aria: 'Tirer sur ' + nameOf(p) }); live.push(id); });
+  if (q.type === 'shoot') q.targets.forEach((id, i) => { const p = byId(id); cells.push({ r: p.r, x: p.x, pick: 'target:' + id, tone: 'aim', label: q.odds[i] + '/6', aria: 'Tirer sur ' + nameOf(p) }); live.push(id); });
   if (q.type === 'reroll') { const bad = q.to[0] < 0 || q.to[0] > 5 || q.to[1] < shown.base || terrain(shown, ...q.to) === '#'; if (q.to[0] >= 0 && q.to[0] <= 5) cells.push({ r: q.to[0], x: q.to[1], tone: bad ? 'bad' : 'aim' }); }
   if (q.type === 'order' && sel.order === 'frappe' && sel.die != null)
     for (let x = shown.base; x < shown.base + 30; x++) for (let r = 0; r < 6; r++) {
       const t = terrain(shown, r, x);
       if (t !== '#' && !shown.tokens[r + ',' + x] && !shown.pieces.some(p => !p.waiting && p.r === r && p.x === x) && !shown.players.some(p => p.drone && p.drone.r === r && p.drone.x === x)) {
-        const near = ARC.some(d => { const [a, b] = step(r, x, d); return shown.pieces.some(p => !p.waiting && p.owner !== q.player && p.owner >= 0 && p.r === a && p.x === b); });
+        const near = (shown.players[q.player].chief === 'iris' ? [0, 1, 2, 3, 4, 5] : ARC).some(d => { const [a, b] = step(r, x, d); return shown.pieces.some(p => !p.waiting && p.owner !== q.player && p.owner >= 0 && p.r === a && p.x === b); });
         cells.push({ r, x, pick: 'drone:' + r + ',' + x, tone: near ? 'aim' : 'free', aria: 'Poser le drone en ' + spot(r, x) });
       }
     }
@@ -443,29 +458,32 @@ function moveName(q, o) {
   const p = byId(q.piece), what = { '=': 'route', '.': 'bas-côté', '~': 'boue', '#': 'rocher, élimination', '*': 'brasier', x: 'boue toxique', '>': 'tremplin' }[o.terrain] || (shown.last ? 'arrivée !' : 'plateau suivant');
   return (p.waiting ? 'Ligne ' + ROWS[o.r] : o.r === p.r ? 'Avant' : o.r < p.r ? 'Avant-gauche' : 'Avant-droite') + ' : ' + what;
 }
-function panel(q, me, any) {
+function panel(q, me, any, veil) {
   const pl = shown.players[me], v = shown, kind = q && q.type;
   let ask = '', act = '', dice = [], key = [];
   if (kind === 'reveal') { ask = q.ask; act = `<button class="cardpick" data-act="reveal" aria-label="Retourner la carte">${cardBack(q.what)}</button>`; }
-  if (kind === 'pick') { ask = q.ask; act = q.options.map((o, i) => `<button class="go" data-act="pick:${i}">${esc(o.text)}</button>`).join(''); }
+  if (kind === 'pick') { ask = q.ask; act = q.options.map((o, i) => o.about ? `<button class="choice" data-act="pick:${i}"><b>${esc(o.text)}</b>${o.about.map(t => `<span>${esc(t)}</span>`).join('')}</button>` : o.cell && q.options.length > 8 ? '' : `<button class="${o.token == null || o.token === false ? '' : 'go'}" data-act="pick:${i}">${esc(o.text)}</button>`).join(''); }
   if (kind === 'roll') { ask = q.ask; act = `<button class="go throw" data-act="roll">${q.dice.length > 1 ? 'Lancer les dés' : 'Lancer le dé'}</button>`; }
   if (kind === 'assign') { dice = q.dice; ask = q.wheel ? 'Roue libre : choisis un dé à dépenser et un véhicule qui avance d’une case.' : 'Choisis un dé et le véhicule qui le reçoit.'; }
   if (kind === 'order') {
     const o = sel.order && q.orders[sel.order];
     ask = !o ? 'Veux-tu donner un ordre avant de rouler ?' : sel.die == null ? ORDER[sel.order] + ' : choisis le dé à dépenser.' : sel.order === 'frappe' ? 'Touche la case où poser ton drone. En jaune, il aura un adversaire en ligne de mire.' : 'Touche ce que tu veux retirer.';
     if (o && sel.die == null) dice = o.dice;
-    act = Object.keys(ORDER).map(k => `<button data-act="order:${k}" class="${sel.order === k ? 'on' : ''}" ${q.orders[k] ? '' : 'disabled'}>${ORDER[k]} <small>${{ frappe: '1 à 6', turbo: '1 à 3', derapage: '3 à 5', reparation: '6' }[k]}</small></button>`).join('') + '<button class="go" data-act="none">Rouler sans ordre</button>';
+    const ranges = pl.chief ? CHIEFS[pl.chief].dice : ORDER_DICE;
+    act = Object.keys(ranges).map(k => `<button data-act="order:${k}" class="${sel.order === k ? 'on' : ''}" ${q.orders[k] ? '' : 'disabled'}>${ORDER[k]} <small>${span(ranges[k])}</small></button>`).join('') + '<button class="go" data-act="none">Rouler sans ordre</button>';
   }
   if (kind === 'move') {
     const mv = v.mv;
     ask = mv.wheel ? 'Avance d’une case.' : 'Touche la case où aller : ' + mv.pts + (mv.pts > 1 ? ' points.' : ' point.');
     key = ways(q);
+    if (q.stop) act = `<button class="go" data-act="stop">${esc(q.stop)}</button>`;
   }
   if (kind === 'bonus') { key = ways(q); ask = 'Bonus de route : avance encore de ' + q.n + (q.n > 1 ? ' cases' : ' case') + ', ou arrête-toi là.'; act = '<button class="go" data-act="yes">Prendre le bonus</button><button data-act="no">S’arrêter là</button>'; }
-  if (kind === 'shoot') { ask = q.piece == null ? 'Ton drone peut tirer.' : 'Tu peux tirer.'; act = q.targets.map(id => { const p = byId(id); return `<button class="${p.owner === me ? '' : 'go'}" data-act="target:${id}">Tirer sur ${p.size === 'E' ? 'l’épave' : 'le ' + esc(nameOf(p))} (${ODDS[p.size]} sur 6)</button>`; }).join('') + '<button data-act="none">Ne pas tirer</button>'; }
-  if (kind === 'reroll') { const p = byId(q.pushed); ask = cap(p.size === 'E' ? 'l’épave' : 'le ' + nameOf(p)) + ' va être poussé vers l’' + DIRS[q.dir] + '. Tu as le plus gros véhicule : exiger une relance ?'; act = '<button class="go" data-act="yes">Relancer</button><button data-act="no">Garder ce résultat</button>'; }
+  if (kind === 'shoot') { ask = q.piece == null ? 'Ton drone peut tirer.' : 'Tu peux tirer.'; act = q.targets.map((id, i) => { const p = byId(id); return `<button class="${p.owner === me ? '' : 'go'}" data-act="target:${id}">Tirer sur ${p.size === 'E' ? 'l’épave' : 'le ' + esc(nameOf(p))} (${q.odds[i]} sur 6)</button>`; }).join('') + '<button data-act="none">Ne pas tirer</button>'; }
+  if (kind === 'reroll') { const p = byId(q.pushed); ask = cap(p.size === 'E' ? 'l’épave' : 'le ' + nameOf(p)) + ' va être poussé vers l’' + DIRS[q.dir] + '. ' + (q.why ? q.why + ' peut' : 'Tu as le plus gros véhicule : tu peux') + ' exiger une relance.'; act = '<button class="go" data-act="yes">Relancer</button><button data-act="no">Garder ce résultat</button>'; }
   if (!q) {
     if (v.over) { ask = v.over.text; act = '<button class="go" data-act="again">Nouvelle partie</button>'; }
+    else if (veil) { ask = v.players[any.player].name + ' fait un choix secret. Les autres ne regardent pas !'; act = `<button class="go" data-act="me:${any.player}">Je suis ${esc(v.players[any.player].name)}</button>`; }
     else if (any && !msg.bots[any.player]) { ask = waiting(any); act = `<button data-act="see:${any.player}">Passer à la vue ${esc(of(v.players[any.player].name))}</button>`; }
     else ask = 'Au tour ' + of(pl.name);
   }
@@ -477,6 +495,7 @@ function panel(q, me, any) {
     const tag = can ? 'button' : 'div';
     return `<${tag} class="card c${me} ${p ? '' : 'gone'} ${p && sel.piece === p.id ? 'on' : ''} ${spent(p) ? 'spent-car' : ''}" ${can ? `data-act="piece:${p.id}"` : ''}><span class="pic">${picture(s, me)}${given(p)}</span><b>${cap(KIND[s])}</b>
     <span>${!p ? 'Éliminé' : p.dmg.length > 1 ? 'Hors service' : (p.waiting ? 'Au départ' : 'En ' + spot(p.r, p.x))}</span>${spent(p) ? '<span class="over">A joué</span>' : ''}
+    ${p && p.card ? `<span class="upg ${p.card.used ? 'tilt' : ''}">${CARDS[p.card.id][0]}</span>` : ''}${p && p.shield ? '<span class="upg shield">Bouclier</span>' : ''}
     ${p ? ['fire', 'acid'].filter(k => p[k]).map(k => fix ? `<button class="dmg" data-act="fix:${p.id},${k}">${{ fire: 'Éteindre le feu', acid: 'Nettoyer la corrosion' }[k]}</button>` : `<span class="dmg ill-${k}">${{ fire: 'En feu', acid: 'Corrodé' }[k]}</span>`).join('') : ''}
     ${p ? p.dmg.map((t, j) => fix ? `<button class="dmg" data-act="fix:${p.id},${j}">Retirer ${DAMAGE_NAME[t.type]}</button>` : `<span class="dmg">${DAMAGE_NAME[t.type]}</span>`).join('') : ''}</${tag}>`;
   }).join('');
@@ -484,7 +503,7 @@ function panel(q, me, any) {
   const endPod = !q && v.over ? podiumHtml(v) : '';
   $('panel').innerHTML = `<div class="ask">${esc(ask)}</div>${legend ? `<div class="legend">${legend}</div>` : ''}${act ? `<div class="line">${act}</div>` : ''}${endPod}
   <div class="line" aria-label="Dés">${pl.dice.map((d, i) => d.used ? `<span class="spent"><span class="face" role="img" aria-label="Dé ${d.v}">${pips(d.v)}</span>${ORDER[d.used] || KIND[d.used] || d.used}</span>` : `<button class="face ${sel.die === i ? 'on' : ''}" data-act="die:${i}" aria-label="Dé ${d.v}" ${dice.includes(i) ? '' : 'disabled'}>${pips(d.v)}</button>`).join('')}</div>
-  <div class="cards">${cards}</div>`;
+  <div class="cards">${cards}</div>${kit(pl)}`;
   if (old) { const b = $('panel').querySelector(`[data-act="${CSS.escape(old)}"]`); if (b) b.focus({ preventScroll: true }); }
 }
 $('panel').onclick = e => { const b = e.target.closest('[data-act]'); if (b && !b.disabled) pick(b.dataset.act); };
@@ -493,6 +512,7 @@ function pick(what) {
   const [k, arg] = what.split(':');
   if (k === 'again') { location.hash = ''; store.set('save', null); return home(); }
   if (k === 'see') { if (viewMode !== 'auto') { viewMode = arg; store.set('view', arg); centered = null; } return paint(act()); }
+  if (k === 'me') { unveiled = +arg; if (link.code) doer(unveiled); return paint(act()); }
   const q = act();
   if (!q || msg.bots[q.player] || q.player !== seat()) return;
   const n = msg.n, send = a => { doer(q.player); link.answer(n, a); };
@@ -508,10 +528,10 @@ function pick(what) {
   } else if (q.type === 'order') {
     if (k === 'none') return send({ order: null });
     if (k === 'order') { const o = q.orders[arg]; sel = sel.order === arg ? {} : { order: arg, die: o.dice.length === 1 ? o.dice[0] : null }; }
-    if (sel.die != null && (sel.order === 'turbo' || sel.order === 'derapage')) return send({ order: sel.order, die: sel.die });
+    if (sel.die != null && sel.order && sel.order !== 'frappe' && sel.order !== 'reparation') return send({ order: sel.order, die: sel.die });
     if (k === 'drone') { const [r, x] = arg.split(',').map(Number); return send({ order: 'frappe', die: sel.die, r, x }); }
     if (k === 'fix') { const [piece, t] = arg.split(','); return send({ order: 'reparation', die: sel.die, piece: +piece, token: t === 'fire' || t === 'acid' ? t : +t }); }
-  } else if (q.type === 'move') { if (k === 'opt') return send({ option: +arg }); }
+  } else if (q.type === 'move') { if (k === 'stop') return send({ stop: true }); if (k === 'opt') return send({ option: +arg }); }
   else if (q.type === 'shoot') { if (k === 'none') return send({ target: null }); if (k === 'target' || k === 'piece') return send({ target: +arg }); }
   else if (k === 'yes' || k === 'no') return send({ yes: k === 'yes' });
   paint(q);

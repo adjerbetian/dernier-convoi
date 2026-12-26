@@ -240,6 +240,9 @@ function iconTex(kind) {
         i ? g.lineTo(64 + Math.cos(a) * r, 64 + Math.sin(a) * r) : g.moveTo(64 + Math.cos(a) * r, 64 + Math.sin(a) * r);
       }
       g.closePath(); g.fillStyle = '#ffe04a'; g.fill(); g.lineWidth = 8; g.strokeStyle = '#17121f'; g.stroke();
+    } else if (kind === 'shield') {
+      const p = new Path2D('M64 10l44 14v34c0 30-20 50-44 60-24-10-44-30-44-60V24z');
+      g.lineWidth = 12; g.lineJoin = 'round'; g.strokeStyle = '#17121f'; g.stroke(p); g.fillStyle = '#4aa3ff'; g.fill(p);
     } else if (kind === 'fire' || kind === 'acid') {
       const p = new Path2D(kind === 'fire' ? 'M64 8c6 26 40 36 40 70a40 40 0 0 1-80 0c0-20 13-27 16-44 10 6 14 14 14 22 9-13 13-30 10-48z' : 'M64 8c22 34 38 52 38 76a38 38 0 0 1-76 0c0-24 16-42 38-76z');
       g.lineWidth = 10; g.lineJoin = 'round'; g.strokeStyle = '#17121f'; g.stroke(p); g.fillStyle = kind === 'fire' ? '#ff6a14' : '#b6e02c'; g.fill(p);
@@ -678,11 +681,11 @@ class Board3D {
       it.g.body.material = it.dead ? MAT.dead : it.out ? MAT.faded : MAT.paint; it.halo.visible = live.includes(p.id) || focus === p.id; it.halo.material = live.includes(p.id) ? HALO.live : HALO.focus;
       const done = p.played && v.car !== p.id && !it.out && !it.dead;
       if (done) it.g.body.material = MAT.done;
-      const mark = (p.die || '') + (done ? 'd' : '') + p.dmg.length + (p.fire ? 'f' : '') + (p.acid ? 'c' : '');
+      const mark = (p.die || '') + (done ? 'd' : '') + p.dmg.length + (p.fire ? 'f' : '') + (p.acid ? 'c' : '') + (p.shield ? 's' : '');
       if (it.mark !== mark) {
         it.mark = mark; it.n = p.dmg.length; it.pips.clear();
         if (p.die) { const s = new T.Sprite(new T.SpriteMaterial({ map: dieTex(p.die, p.owner, done), depthTest: false, transparent: true })); s.scale.setScalar(0.46); s.renderOrder = 11; s.position.set(0.62, p.size === 'P' ? 1.3 : 0.95, 0); it.pips.add(s); }
-        ['fire', 'acid'].filter(k => p[k]).forEach((k, i, l) => { const s = new T.Sprite(new T.SpriteMaterial({ map: iconTex(k), depthTest: false, transparent: true })); s.scale.setScalar(0.5); s.renderOrder = 11; s.position.set(-0.1, (p.size === 'P' ? 1.75 : 1.35) + (it.n ? 0.5 : 0), (i - (l.length - 1) / 2) * 0.5); it.pips.add(s); });
+        ['fire', 'acid', 'shield'].filter(k => p[k]).forEach((k, i, l) => { const s = new T.Sprite(new T.SpriteMaterial({ map: iconTex(k), depthTest: false, transparent: true })); s.scale.setScalar(0.5); s.renderOrder = 11; s.position.set(-0.1, (p.size === 'P' ? 1.75 : 1.35) + (it.n ? 0.5 : 0), (i - (l.length - 1) / 2) * 0.5); it.pips.add(s); });
         if (it.n) { const s = label('*'.repeat(it.n), '#ff4a2e', '#fff'); s.scale.multiplyScalar(0.72); s.position.set(-0.1, p.size === 'P' ? 1.75 : 1.35, 0); it.pips.add(s); } }
     }
     for (const pl of v.players) if (pl.drone) {
@@ -692,7 +695,7 @@ class Board3D {
       }, pl.drone.r, pl.drone.x);
       // Vérifie si le drone verrouille un adversaire (#6)
       it.target = null;
-      for (const d of ARC) {
+      for (const d of pl.chief === 'iris' ? [0, 1, 2, 3, 4, 5] : ARC) {
         const [tr, tx2] = step(pl.drone.r, pl.drone.x, d);
         const foe = v.pieces.find(q => !q.waiting && q.owner !== pl.id && q.owner >= 0 && q.r === tr && q.x === tx2);
         if (foe) { it.target = [px(tr, tx2), pz(tr)]; break; }
