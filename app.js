@@ -355,29 +355,32 @@ function paint(q, e) {
   $('round').textContent = v.round ? 'Manche ' + v.round + ', tour ' + Math.min(v.turn, 3) + ' sur 3' + (v.road ? ', dé de route ' + v.road : '') : 'Mise en place';
   const can = q && q.player === me && !msg.bots[me];
   const marks = can ? choices(q) : { cells: [], live: [] };
-  if (!can && q && (q.type === 'move' || q.type === 'bonus') && !msg.bots[q.player]) marks.cells = choices(q).cells.map(({ pick, ...c }) => c);
+  // Vue d'un joueur pendant le tour d'un autre : on suit celui qui joue, sans pouvoir jouer pour lui.
+  const star = tv || can || viewMode === 'auto' || v.over || !v.players[v.active] ? me : v.active;
+  if (!can && q && !msg.bots[q.player]) marks.cells = choices(q).cells.map(({ pick, ...c }) => c);
   const focus = v.mv ? v.mv.id : q && q.piece != null ? q.piece : sel.piece;
   board.draw(v, { ...marks, focus });
   news(q, e, me);
-  $('panel').hidden = tv; $('panel').className = tv ? '' : 'c' + me;
-  if (!tv) panel(can ? q : null, me, q);
+  $('panel').hidden = tv; $('panel').className = tv ? '' : 'c' + star;
+  if (!tv) panel(can ? q : null, star, q);
   const host = $('fx-layer'), tvPod = host && host.querySelector('.tv-podium');
   if (tv && v.over && !busy) {
     const ph = podiumHtml(v);
     if (host && ph && !tvPod) { const d = document.createElement('div'); d.className = 'tv-podium'; d.innerHTML = ph; host.append(d); }
   } else if (tvPod) tvPod.remove();
-  $('crews').innerHTML = tv ? v.players.map(p => crew(p, q)).join('') + middle() : v.players.filter(p => p.id !== me).map(p => crew(p, q)).join('');
+  $('crews').innerHTML = tv ? v.players.map(p => crew(p, q)).join('') + middle() : v.players.filter(p => p.id !== star).sort((a, b) => (b.id === me) - (a.id === me)).map(p => crew(p, q)).join('');
   document.body.classList.toggle('many', v.players.length > 2);
-  if (tv) centered = null; else follow(q, e, me);
+  if (tv) centered = null; else follow(q, e, star);
 }
+/** Ce que ce joueur est en train de décider. */
+const waiting = q => shown.players[q.player].name + ' ' + { assign: 'choisit un dé et un véhicule', order: 'peut donner un ordre', move: 'se déplace', bonus: 'peut prendre le bonus de route', shoot: 'peut tirer', reroll: 'peut exiger une relance', pick: 'fait un choix', reveal: q.what === 'danger' ? 'retourne la carte danger' : 'retourne la carte dégât', roll: q.dice && q.dice.length > 1 ? 'lance les dés' : 'lance un dé' }[q.type] + '.';
 let lastNews = '';
 function news(q, e, me) {
   const n = $('news'), who = e ? shown.active : q ? q.player : shown.over ? shown.over.winner : shown.active;
   let html;
   if (e || !q) { const s = e && !e.text ? note : e || note; html = (s && s.dice ? s.dice.map(flat).join('') : '') + '<span>' + esc(shown.over && !e ? shown.over.text : s ? s.text : '') + '</span>'; }
   else {
-    const wait = { assign: 'choisit un dé et un véhicule', order: 'peut donner un ordre', move: 'se déplace', bonus: 'peut prendre le bonus de route', shoot: 'peut tirer', reroll: 'peut exiger une relance', pick: 'fait un choix', reveal: q.what === 'danger' ? 'retourne la carte danger' : 'retourne la carte dégât', roll: q.dice && q.dice.length > 1 ? 'lance les dés' : 'lance un dé' }[q.type];
-    html = '<span>' + esc(shown.players[q.player].name + ' ' + wait + '.') + '</span>';
+    html = '<span>' + esc(waiting(q)) + '</span>';
   }
   const changed = html !== lastNews; lastNews = html;
   n.className = 'c' + who;
@@ -405,8 +408,8 @@ function crew(p, q) {
 function follow(q, e, me) {
   const mine = shown.pieces.filter(p => p.owner === me && !p.waiting), ids = mine.map(p => p.id);
   let x = null;
-  if (e) { if (ids.includes(e.piece)) x = byId(e.piece).x; else if (viewMode === 'auto' && e.cell) x = e.cell[1]; }
-  else if (q && q.player === me) {
+  if (e) { if (ids.includes(e.piece)) x = byId(e.piece).x; else if (e.cell) x = e.cell[1]; }
+  else if (q) {
     if (q.type === 'reroll') x = q.to[1];
     else if (q.piece != null && byId(q.piece)) x = byId(q.piece).waiting ? shown.base + 1 : byId(q.piece).x;
     else if (q.from) x = q.from[1];
@@ -463,8 +466,8 @@ function panel(q, me, any) {
   if (kind === 'reroll') { const p = byId(q.pushed); ask = cap(p.size === 'E' ? 'l’épave' : 'le ' + nameOf(p)) + ' va être poussé vers l’' + DIRS[q.dir] + '. Tu as le plus gros véhicule : exiger une relance ?'; act = '<button class="go" data-act="yes">Relancer</button><button data-act="no">Garder ce résultat</button>'; }
   if (!q) {
     if (v.over) { ask = v.over.text; act = '<button class="go" data-act="again">Nouvelle partie</button>'; }
-    else if (any && !msg.bots[any.player] && any.player !== me) { ask = 'C’est à ' + v.players[any.player].name + ' de décider.'; act = `<button data-act="see:${any.player}">Passer à la vue ${esc(of(v.players[any.player].name))}</button>`; }
-    else ask = pl.name;
+    else if (any && !msg.bots[any.player]) { ask = waiting(any); act = `<button data-act="see:${any.player}">Passer à la vue ${esc(of(v.players[any.player].name))}</button>`; }
+    else ask = 'Au tour ' + of(pl.name);
   }
   if (q && msg.undo) act += '<button data-act="undo">Annuler</button>';
   const has = t => key.some(c => c.tone === t), legend = [has('go') && ['go', 'Sûr'], has('plus') && ['plus', 'Avec le dé de route'], has('risk') && ['risk', 'Risqué : danger, choc ou inconnu'], key.some(c => !c.end) && ['way', 'Pâle : il faudra continuer']].filter(Boolean).map(([t, s]) => `<span><i class="k-${t}"></i>${s}</span>`).join('');
