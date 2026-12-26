@@ -10,7 +10,7 @@
 'use strict';
 const { Room } = root.ConvoisRoom;
 const VERSION = 2;          // à augmenter quand les règles ou les messages changent
-const PREFIX = 'dernier-convoi-', BEAT = 2000, LOST = 7000, STEP = 3000, DIAL = 3500;
+const PREFIX = 'dernier-convoi-', BEAT = 2000, LOST = 7000, STEP = 3000, DIAL = [3500, 8000, 12000];   // une liaison entre deux réseaux peut prendre plusieurs secondes
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 
 class Mesh {
@@ -72,24 +72,28 @@ class Mesh {
     return this.me;
   }
   /** Cherche un maître sous ces noms et garde celui du mandat le plus récent. */
-  async probe(names) {
+  async probe(names, wait = DIAL[0]) {
     const me = await this.self();
+    this.why = me ? 'missing' : 'offline';
     if (!me || this.closed) return null;
-    const found = [];
+    const found = [], gone = new Set();
     await new Promise(done => {
       let left = names.length, soon;
-      const all = setTimeout(done, DIAL), finish = () => { clearTimeout(all); clearTimeout(soon); done(); };
-      const missing = e => { if (e.type === 'peer-unavailable' && names.some(n => String(e.message).endsWith(' ' + n)) && !--left) finish(); };
-      me.on('error', missing); setTimeout(() => me.off('error', missing), DIAL);
+      const all = setTimeout(done, wait), finish = () => { clearTimeout(all); clearTimeout(soon); done(); };
+      const missing = e => { const n = e.type === 'peer-unavailable' && names.find(n => String(e.message).endsWith(' ' + n)); if (n && !gone.has(n)) { gone.add(n); if (!--left) finish(); } };
+      me.on('error', missing); setTimeout(() => me.off('error', missing), wait);
       for (const n of names) {
         const c = me.connect(n, { reliable: true });
         if (!c) { left--; continue; }
         c.on('open', () => this.send(c, { t: 'hello', v: VERSION, id: this.id, rev: this.rev, seed: this.room && this.room.cfg.seed, tv: this.tv, away: document.hidden }));
-        c.once('data', d => { const m = this.read(d); if (m.t === 'old') this.hooks.old(); if (m.t !== 'welcome') return c.close(); found.push({ c, m }); if (!--left) finish(); else soon = soon || setTimeout(finish, 500); });
+        c.once('data', d => { const m = this.read(d); if (m.t === 'old') this.old = true; if (m.t !== 'welcome') { c.close(); if (this.old || !--left) finish(); return; } found.push({ c, m }); if (!--left) finish(); else soon = soon || setTimeout(finish, 500); });
         found.dialed = (found.dialed || []).concat(c);
       }
       if (!left) finish();
     });
+    // Le nom existe mais personne n'a répondu : les deux réseaux ne se laissent pas joindre.
+    if (!found[0] && !gone.has(names[0])) this.why = 'blocked';
+    if (this.old) this.why = 'old';
     found.sort((a, b) => b.m.term - a.m.term);
     for (const c of found.dialed || []) if (!found[0] || c !== found[0].c) c.close();
     return found[0] || null;
@@ -99,7 +103,7 @@ class Mesh {
   async search(delay) {
     const run = ++this.run, t0 = Date.now(), here = () => run === this.run && !this.closed;
     this.quit(); this.role = 'search'; this.status();
-    let ahead = 1, fails = 0;
+    let ahead = 1, fails = 0, tries = this.room ? 0 : 2;
     while (here()) {
       if (this.room && Date.now() - t0 >= delay && !(document.hidden && this.others())) {
         const term = this.term + ahead, r = await this.claim(this.name(term));
@@ -109,10 +113,11 @@ class Mesh {
         if (r.taken && ++fails % 3 === 0) ahead++;   // un maître éteint peut garder son nom un moment
       }
       const names = [this.name(0)]; for (let i = this.term ? 0 : 1; i <= ahead + 2; i++) names.push(this.name(this.term + i));
-      const got = await this.probe(names);
+      const got = await this.probe(names, DIAL[Math.min(tries++, 2)]);
       if (!here()) { if (got) got.c.close(); return; }
       if (got && this.follow(got.c, got.m)) return;
-      if (!this.room && Date.now() - t0 > 12000) this.hooks.missing();
+      if (!this.room) this.hooks.missing(this.why);
+      else if (this.old) this.hooks.missing('old');
       await sleep(500);
     }
   }

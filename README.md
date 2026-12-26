@@ -13,4 +13,4 @@ Sans Internet, sur le même Wi-Fi : `node server.js` sur un ordinateur (Node.js 
 
 Toute personne qui a le code d'une partie peut jouer pour n'importe quel joueur : c'est voulu, pour partager un seul téléphone.
 
-`?v=3` dans `index.html` évite de mélanger anciens et nouveaux fichiers dans la mémoire du navigateur : augmenter ce nombre à chaque mise en ligne.
+`?v=…` dans `index.html` évite de mélanger anciens et nouveaux fichiers dans la mémoire du navigateur : augmenter ce nombre à chaque mise en ligne.

@@ -7,6 +7,8 @@ if (!root.THREE) return;
 root.THREE.ColorManagement.legacyMode = false;   // couleurs fidèles à THEME
 const T = root.THREE, { PLATES, step } = root.Convois, { terrain } = root.ConvoisBoard;
 
+const SIDE = 122;   // largeur des cartes de joueur en portrait, comme --side-w dans style.css
+
 /* ---------- style : tout ce qui change d'une piste graphique à l'autre ---------- */
 const THEME = {
   ink: 0x17121f, ground: 0xe9a558, dune: [0xf0b469, 0xd98a45, 0xc97538], joint: 0x8d7f8f,
@@ -330,19 +332,23 @@ class Board3D {
   }
 
   /* ---------- caméra ---------- */
-  behind() { return !document.body.classList.contains('tv') && this.el.clientWidth < this.el.clientHeight * 1.7; }
+  /** Vue plateau sur un écran en hauteur : la route monte, les joueurs sont de chaque côté (voir .three-on en portrait dans style.css). */
+  tall() { return document.body.classList.contains('tv') && matchMedia('(orientation:portrait)').matches; }
+  /** L'avant de la route est-il en haut de l'écran ? */
+  behind() { return document.body.classList.contains('tv') ? this.tall() : this.el.clientWidth < this.el.clientHeight * 1.7; }
   center(x) { this.pan = 0; this.at = x; if (!this.look) this.aim(1); }
   aim(k) {
-    const b = this.v.base * W, tv = document.body.classList.contains('tv'), back = this.behind(), key = tv ? 'tv' : back ? 'back' : 'side';
+    const b = this.v.base * W, tv = document.body.classList.contains('tv'), tall = this.tall(), back = this.behind(), key = tall ? 'tall' : tv ? 'tv' : back ? 'back' : 'side';
     const x = Math.max(b, Math.min(b + 30 * W, ((this.at == null ? this.v.base + 1 : this.at) + 0.2) * W + this.pan)); this.goal = x;
-    const dir = tv ? [0, 0.82, 0.62] : back ? [-0.8, 0.92, 0] : [-0.42, 0.72, 0.62], d = new T.Vector3(...dir).normalize();
+    const dir = tall ? [-0.3, 1, 0] : tv ? [0, 0.82, 0.62] : back ? [-0.8, 0.92, 0] : [-0.42, 0.72, 0.62], d = new T.Vector3(...dir).normalize();
     const lo = -1, hi = 5 * H + 1, pts = tv ? [[b, lo], [b + 31 * W, lo], [b, hi], [b + 31 * W, hi]] : back ? [[x - 1.5, lo + 0.5], [x - 1.5, hi - 0.5], [x + 7, lo], [x + 7, hi]] : [[x - 5, lo], [x + 12, lo], [x - 4, hi], [x + 9, hi]];
     const mid = new T.Vector3(tv ? b + 15.5 * W : back ? x + 3.6 : x + 3.2, 0, tv ? MID : MID);
     const c = this.probe || (this.probe = new T.PerspectiveCamera()); c.fov = tv ? 24 : back ? 40 : 30; c.aspect = this.cam.aspect; c.updateProjectionMatrix(); c.up.set(0, 1, 0);
+    const wide = tall ? 1 - 2 * SIDE / this.el.clientWidth : 0.985;   // les cartes des joueurs couvrent les bords
     let near = 4, far = 170; const p = new T.Vector3();
     for (let i = 0; i < 14; i++) {
       const m = (near + far) / 2; c.position.copy(mid).addScaledVector(d, m); c.lookAt(mid); c.updateMatrixWorld();
-      if (pts.every(([a, z]) => { p.set(a, 0, z).project(c); return Math.abs(p.x) < 0.985 && Math.abs(p.y) < (tv ? 0.9 : 1.02) && p.z < 1; })) far = m; else near = m;
+      if (pts.every(([a, z]) => { p.set(a, 0, z).project(c); return Math.abs(p.x) < wide && Math.abs(p.y) < (tv ? 0.9 : 1.02) && p.z < 1; })) far = m; else near = m;
     }
     const pos = mid.clone().addScaledVector(d, far);
     if (!this.look || this.lookKey !== key || k === 1) { this.look = { pos, mid }; this.lookKey = key; } else { this.look.pos.lerp(pos, k); this.look.mid.lerp(mid, k); }

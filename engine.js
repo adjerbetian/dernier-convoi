@@ -58,6 +58,7 @@ class Game {
     this.seed = cfg.seed >>> 0;
     this.info = 0;            // augmente dès qu'une information nouvelle apparaît (dé, jeton)
     this.events = [];
+    this.log = [];            // tout ce qui a été annoncé depuis le début, retrouvé en rejouant
     this.answers = [];
     this.marks = [];
     this.quiet = true;
@@ -123,6 +124,7 @@ class Game {
     });
   }
   say(kind, text, extra) {
+    if (text) this.log.push({ kind, text, dice: extra && extra.dice });
     if (!this.quiet) this.events.push({ kind, text, ...extra, view: this.view() });
   }
 

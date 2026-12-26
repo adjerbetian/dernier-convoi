@@ -13,16 +13,18 @@ const store = {
 let link = null;     // partie suivie : { answer(n, a), undo(n), close(), code }
 let msg = null;      // dernier état affiché en entier
 let shown = null;    // vue affichée (peut être en cours d'animation)
-let queue = [], busy = false, sel = {}, note = null, viewMode = 'auto', centered = null, epoch = 0, urls = null, born = null;
+let queue = [], busy = false, sel = {}, note = null, viewMode = 'auto', centered = null, epoch = 0, urls = null, born = null, common = null;   // common : dernier lancer de dés spéciaux
 
 /* ---------- accueil ---------- */
 const seats = store.get('seats') || [['Rouge', 0], ['Bleu', 1], ['Jaune', 2], ['Violet', 2]].map(([name, kind]) => ({ name, kind }));
 if (seats[3] && seats[3].name === 'Vert') seats[3].name = 'Violet';
 $('seats').innerHTML = seats.map((s, i) => `<div class="seat c${i}"><i></i><input id="name${i}" aria-label="Nom du joueur ${i + 1}" maxlength="14" value="${esc(s.name)}"><select id="kind${i}" aria-label="Type du joueur ${i + 1}"><option value="0">Joueur</option><option value="1">Ordinateur</option>${i > 1 ? '<option value="2">Personne</option>' : ''}</select></div>`).join('');
 seats.forEach((s, i) => { $('kind' + i).value = s.kind; });
+$('start').value = store.get('start') || ''; $('code').value = store.get('typed') || '';
+$('setup').oninput = () => table(); $('code').oninput = () => store.set('typed', $('code').value);
 function table() {
   const all = seats.map((_, i) => ({ name: $('name' + i).value.trim() || 'Joueur ' + (i + 1), kind: +$('kind' + i).value }));
-  store.set('seats', all);
+  store.set('seats', all); store.set('start', $('start').value);
   const on = all.filter(s => s.kind < 2);
   return { names: on.map(s => s.name), bots: on.map(s => s.kind === 1), start: $('start').value };
 }
@@ -66,10 +68,19 @@ function home(error = '') {
   $('setup').hidden = at !== '/creer'; $('join').hidden = at !== '/rejoindre'; $('pick').hidden = !$('setup').hidden || !$('join').hidden;
   $('resume').hidden = !last(); $('by-code').hidden = !(urls || direct); $('no-link').hidden = !!(urls || direct);
 }
+/* Page rafraîchie : la partie se rejoue depuis la mémoire du téléphone, et ceci remet l'écran comme il était. */
+let again = null;
+function remember() {
+  const box = document.querySelector('dialog[open]');
+  store.set('page', link && msg ? { code: link.code || '', n: msg.n, sel, pan: board.pan || 0, y: scrollY, journal: $('journal').open, box: box && box.id } : null);
+}
+addEventListener('pagehide', remember);
+document.addEventListener('visibilitychange', () => { if (document.hidden) remember(); });
 function open(l) {
   if (link) link.close();
-  link = l; epoch++; $('dice').hidden = true; msg = shown = note = centered = null; queue = []; busy = false; sel = {};
+  link = l; epoch++; $('dice').hidden = true; msg = shown = note = centered = common = null; queue = []; busy = false; sel = {};
   viewMode = store.get('view') || 'auto';
+  again = store.get('page'); store.set('page', null); if (again && again.code !== (l.code || '')) again = null;
   $('home').hidden = true; $('game').hidden = false; $('peers').textContent = ''; awake(); $('invite').hidden = !l.code; $('log').innerHTML = '';
 }
 
@@ -102,8 +113,12 @@ function together(code) {
     receive, hint, keep: s => store.set('mesh', s),
     status: s => { $('peers').textContent = s.role === 'search' ? 'Recherche des appareils…' : s.count > 1 ? s.count + ' appareils reliés' + (s.role === 'master' ? ', celui-ci mène' : '') : '';
       $('invite-state').textContent = s.ready ? s.count > 1 ? s.count + ' appareils reliés.' : 'Prêt à accueillir d’autres appareils.' : 'Connexion en cours. Il faut Internet pour accueillir d’autres appareils.'; },
-    missing: () => hint('Partie ' + code + ' introuvable pour l’instant. Vérifie qu’un appareil l’a ouverte et que tu as Internet.'),
-    old: () => hint('Cet appareil n’a pas la même version du jeu que les autres. Recharge la page.'),
+    missing: why => hint({
+      old: 'Cette partie utilise une autre version du jeu. Rechargez la page sur tous les appareils, puis créez une nouvelle partie.',
+      offline: 'Le service qui relie les appareils ne répond pas. Vérifie ta connexion à Internet. Nouvel essai…',
+      blocked: 'Partie ' + code + ' trouvée, mais la liaison entre vos deux appareils ne passe pas. Mettez-vous sur le même Wi-Fi. Nouvel essai…',
+      missing: 'Partie ' + code + ' introuvable pour l’instant. Vérifie le code, et que la page est ouverte sur un appareil de la partie. Nouvel essai…',
+    }[why]),
   }, start, solo);
   if (navigator.locks) { const mine = link; Promise.resolve(solo).then(() => { if (link === mine) navigator.locks.request('convois-' + code, { mode: 'shared' }, () => new Promise(free => { mine.free = free; if (link !== mine) free(); })).catch(() => {}); }); }
   link.mesh = mesh; mesh.setTV(viewMode === 'plateau');
@@ -119,6 +134,7 @@ addEventListener('hashchange', route);
 let lock = null;
 async function awake() { try { if (link && !document.hidden && (!lock || lock.released)) lock = await navigator.wakeLock.request('screen'); } catch { /* refusé ou absent : l'écran suivra ses réglages */ } }
 document.addEventListener('visibilitychange', awake);
+const special = dice => !/mouvement|route/.test(dice[0][0]);
 const hint = t => { $('news').textContent = t; };
 
 /* ---------- lecture des événements ---------- */
@@ -128,7 +144,7 @@ async function run() {
   const mine = epoch;
   while (queue.length) {
     const m = queue.shift();
-    sel = {};
+    if (!msg || m.n !== msg.n || m.events.length) sel = {};   // simple rappel du même état : on garde le choix en cours
     for (const e of m.events) {
       if (mine !== epoch) return;
       let ms = MS[e.kind] / (queue.length > 3 ? 4 : 1);
@@ -140,15 +156,25 @@ async function run() {
         ms *= 0.45;
       } else $('dice').hidden = true;
       if (e.text) { const li = document.createElement('li'); li.textContent = e.text; $('log').prepend(li); note = e; }
+      if (e.kind === 'round') common = null; else if (e.dice && special(e.dice)) common = e.dice;
       shown = e.view; paint(null, e); board.burst(e);
       await new Promise(r => setTimeout(r, ms));
     }
     if (mine !== epoch) return;
+    if (m.log) {   // écran qui arrive, page rafraîchie ou coup annulé : on remet le journal et les derniers dés
+      $('log').innerHTML = m.log.slice(-300).reverse().map(l => '<li>' + esc(l.text) + '</li>').join('');
+      note = m.log[m.log.length - 1] || null;
+      const now = m.log.slice(m.log.map(l => l.kind).lastIndexOf('round') + 1).filter(l => l.dice && special(l.dice));
+      common = now.length ? now[now.length - 1].dice : null;
+    }
     msg = m; shown = m.view;
   }
   busy = false; $('dice').hidden = true;
   if (msg.request && msg.request.type === 'assign' && msg.request.pieces.length === 1) sel.piece = msg.request.pieces[0];
+  const back = again; again = null;
+  if (back && back.n === msg.n) sel = back.sel;
   paint(msg.request);
+  if (back) { if (board.gl) board.pan = back.pan; $('journal').open = back.journal; scrollTo(0, back.y); if (back.box === 'invite-box') $('invite').click(); else if (back.box) $(back.box).showModal(); }
 }
 
 /** Place les dés au-dessus de la partie visible de la route. */
@@ -195,7 +221,8 @@ function paint(q, e) {
   news(q, e, me);
   $('panel').hidden = tv; $('panel').className = tv ? '' : 'c' + me;
   if (!tv) panel(can ? q : null, me, q);
-  $('crews').innerHTML = v.players.filter(p => tv || p.id !== me).map(p => crew(p, q)).join('');
+  $('crews').innerHTML = tv ? v.players.map(p => crew(p, q)).join('') + middle() : v.players.filter(p => p.id !== me).map(p => crew(p, q)).join('');
+  document.body.classList.toggle('many', v.players.length > 2);
   if (tv) centered = null; else follow(q, e, me);
 }
 function news(q, e, me) {
@@ -204,6 +231,11 @@ function news(q, e, me) {
   if (e || !q) { const s = e && !e.text ? note : e || note; n.innerHTML = (s && s.dice ? s.dice.map(flat).join('') : '') + '<span>' + esc(shown.over && !e ? shown.over.text : s ? s.text : '') + '</span>'; return; }
   const wait = { assign: 'choisit un dé et un véhicule', order: 'peut donner un ordre', move: 'se déplace', bonus: 'peut prendre le bonus de route', shoot: 'peut tirer', reroll: 'peut exiger une relance', roll: q.dice && q.dice.length > 1 ? 'lance les dés' : 'lance un dé' }[q.type];
   n.textContent = shown.players[q.player].name + ' ' + wait + '.';
+}
+/** Vue plateau : ce qui est commun à tous, entre les joueurs. */
+function middle() {
+  const v = shown, box = (name, dice) => `<div><h4>${name}</h4><div class="shared">${dice}</div></div>`, none = '<span class="die none" role="img" aria-label="pas encore lancé"></span>';
+  return `<div class="middle">${box('Dé de route', v.road ? flat(['route', v.road]) : none)}${box('Dernier choc ou tir', common ? common.map(flat).join('') : none)}</div>`;
 }
 function crew(p, q) {
   const ps = shown.pieces.filter(x => x.owner === p.id), all = ['L', 'M', 'P'].map(k => [k, ps.find(y => y.size === k)]);
@@ -330,7 +362,7 @@ addEventListener('resize', () => { centered = null; if (shown) paint(act(), busy
 (async () => {
   try { const i = await (await fetch('/api/info')).json(); if (i.app !== 'convois') throw 0; urls = i.urls; }
   catch { /* pas de serveur local : partie entre appareils, ou sur celui-ci */ }
-  const boot = d => { if (d && d.save) { try { return local(d.save); } catch { /* sauvegarde d'une autre version */ } } route(); };
+  const boot = d => { if (d && d.save) { try { return local(d.save); } catch { /* sauvegarde d'une autre version */ } } if (!urls && !direct && store.get('page') && store.get('save')) try { return local(store.get('save')); } catch { store.set('save', null); } route(); };
   const hot = window.claude && window.claude.hot;
   if (hot) { if (hot.snapshot) hot.snapshot(() => (link && link.room ? { save: link.room.save() } : {})); hot.ready ? hot.ready(boot) : boot(hot.data); } else boot();
 })();

@@ -11,8 +11,8 @@ class Room {
     this.cfg = cfg; this.bots = bots; this.onChange = onChange || (() => {});
     this.listeners = new Set();
     this.game = new Game(cfg, answers || []);
-    this.intro = this.take();
-    this.schedule(this.length(this.intro));
+    this.take();
+    this.schedule(0);
   }
   take() { const e = this.game.events; this.game.events = []; return e; }
   length(events) { return events.reduce((t, e) => t + MS[e.kind], 0); }
@@ -20,7 +20,8 @@ class Room {
     const g = this.game, q = g.request;
     return { n: g.answers.length, events, view: g.view(), request: q, undo: g.canUndo() && !this.bots[q.player], bots: this.bots };
   }
-  hello() { return this.message(this.game.answers.length ? [] : this.intro); }
+  /** Pour un écran qui arrive ou après une annulation : l'état et tout le journal. */
+  hello() { return { ...this.message([]), log: this.game.log }; }
   join(fn) { this.listeners.add(fn); fn(this.hello()); this.wake(); return () => this.listeners.delete(fn); }
   /** Un écran arrive : l'ordinateur reprend s'il attendait. */
   wake() { if (this.asleep) { this.asleep = false; this.schedule(0); } }
@@ -44,7 +45,8 @@ class Room {
     if (n !== g.answers.length || !this.message([]).undo) return 'Plus rien à annuler';
     this.game = g.undone(); this.take();
     if (this.onMove) this.onMove({ n, undo: true });
-    this.send([]);
+    for (const fn of this.listeners) fn(this.hello());
+    this.onChange(this);
     return '';
   }
   schedule(wait) {
