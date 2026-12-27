@@ -135,13 +135,16 @@ svg.none{display:block;width:min(100%,64px);height:min(100%,64px);margin:auto;fi
 @media(prefers-reduced-motion:reduce){*{transition:none!important;animation-duration:.01s!important}}
 /* Vue plateau, écran en hauteur : la route monte au milieu, les joueurs à gauche et à droite, les dés communs en bas. */
 @media(orientation:portrait){
-.tv #game.three-on{--side-w:122px;display:grid;grid-template:auto auto minmax(0,1fr) 86px/minmax(0,1fr);height:100svh!important;min-height:0}
-.tv #game.three-on #board.three{grid-area:3/1;height:auto;min-height:0}
-.tv #game.three-on #crews{grid-area:3/1/5/1;display:grid;grid-template:auto auto minmax(0,1fr) 86px/var(--side-w) minmax(0,1fr) var(--side-w);gap:8px 0;padding:8px 6px 0;background:none;border:0;pointer-events:none;z-index:1}
+.tv #game.three-on{--side-w:122px;display:grid;grid-template:auto auto auto minmax(0,1fr) 86px/minmax(0,1fr);height:100svh!important;min-height:0}
+.tv #game.three-on #telemetry{grid-area:3/1}
+.tv #game.three-on #board.three{grid-area:4/1;height:auto;min-height:0}
+.tv #game.three-on #crews{grid-area:4/1/6/1;display:grid;grid-template:auto auto minmax(0,1fr) 86px/var(--side-w) minmax(0,1fr) var(--side-w);gap:8px 0;padding:8px 6px 0;background:none;border:0;pointer-events:none;z-index:1}
 .tv #game.three-on .middle{grid-area:4/1/5/4!important;margin:0 -6px;padding:8px 6px;display:flex;justify-content:center;gap:28px;background:var(--bg);border-top:var(--bd)}
 .tv #game.three-on .middle h4{font-size:14px;margin-bottom:4px}
 .tv #game.three-on .crew{align-self:start}.tv #game.three-on .crew>div{padding:4px 6px}.tv #game.three-on .crew h3{padding:3px 8px;overflow-wrap:anywhere}
-.tv #game.three-on .trio{grid-template-columns:1fr;gap:2px}.tv #game.three-on .trio>span{grid-template-columns:46px minmax(0,1fr);align-items:center;justify-items:start;text-align:left;gap:4px;font-size:15px}.tv #game.three-on .trio img{height:32px}
+.tv #game.three-on .trio{grid-template-columns:1fr;gap:2px}.tv #game.three-on .trio>span{grid-template-columns:38px minmax(0,1fr);align-items:center;justify-items:start;text-align:left;gap:4px;font-size:12px}.tv #game.three-on .trio img{height:30px}.tv #game.three-on .trio .st{max-width:100%;overflow:hidden}
+.tv #game.three-on .boss{font-size:13px;gap:4px}.tv #game.three-on .boss .chief-svg{width:24px;height:24px}
+.tv #game.three-on .crew .st .upg,.tv.many #game.three-on .crew .st .upg{font-size:10px;padding:1px 4px;margin:2px 0 0;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.tv #game.three-on .crew .st .upg .upg-ico{display:none}
 .tv #game.three-on .mini{gap:3px;flex-wrap:nowrap}.tv #game.three-on .mini .face{width:23px;height:23px;padding:2px}.tv #game.three-on .mini .face i{width:4px;height:4px;min-width:4px}
 .tv #game.three-on #board.three+#dice+#panel{display:none}}
 /* Vue plateau, téléphone couché : tout se tasse pour tenir sans défiler. */
@@ -232,7 +235,7 @@ svg.none{display:block;width:min(100%,64px);height:min(100%,64px);margin:auto;fi
 @keyframes cardDizzy{0%,100%{transform:none}25%{transform:rotate(-8deg)}60%{transform:rotate(7deg)}85%{transform:rotate(-3deg)}}
 
 /* petits téléphones : tout l'en-tête sur une ligne */
-@media(max-width:430px){header{gap:5px;padding-inline:8px}header button{padding-inline:8px}#full,#cam-btn{padding-inline:6px!important}#viewpick{padding-inline:8px 0}}
+@media(max-width:430px){header{gap:4px;padding-inline:6px}header button{padding-inline:7px;font-size:15px}#full,#cam-btn,#snd-btn{padding-inline:5px!important}#viewpick{padding-inline:6px 0;font-size:15px}}
 
 /* trajet montré quand on garde le doigt sur une case */
 .trail{fill:none;stroke:#fff;stroke-width:5;stroke-linejoin:round;stroke-linecap:round;pointer-events:none}.trail.out{stroke:#17121f;stroke-width:11}
@@ -244,10 +247,12 @@ svg.none{display:block;width:min(100%,64px);height:min(100%,64px);margin:auto;fi
 
 /* chefs et améliorations */
 .line button.choice{display:grid;gap:4px;width:100%;padding:12px 14px;text-align:left;background:#fff;border:var(--bd);border-radius:10px;font:500 16px/1.3 "Barlow Semi Condensed","Arial Narrow",sans-serif}.choice b{font:400 19px/1.15 var(--title)}.choice:nth-child(even){background:var(--soft)}
-.upg{justify-self:start;padding:1px 7px;border-radius:6px;background:var(--ink);color:#fff;font-size:13px;font-weight:700;font-style:normal}.upg.tilt{opacity:.55;transform:rotate(-4deg)}.upg.shield{background:#1f6fd1}
-.kit{border:var(--bd);border-radius:8px;background:#fff;padding:8px 12px;font-size:16px;line-height:1.3}.kit summary{font:400 17px/1.3 var(--title);cursor:pointer}.kit p{margin:6px 0 0}
-.boss{font-weight:700;font-size:15px;line-height:1.2}.crew .st .upg{display:block;width:fit-content;margin:2px auto 0;font-size:12px;line-height:1.25}
-.tv .crew .st .upg{font-size:18px}.tv .boss{font-size:20px}.tv.many .crew .st .upg{font-size:15px}
+.upg{justify-self:start;padding:1px 7px;border-radius:6px;background:var(--ink);color:#fff;font-size:13px;font-weight:700;font-style:normal;display:inline-flex;align-items:center;gap:4px}.upg.tilt{opacity:.55;transform:rotate(-4deg)}.upg.shield{background:#1f6fd1}
+.upg.u-perm{background:#523a28;color:#fff4dc}.upg.u-round{background:#1f7a78;color:#fff}.upg.u-once{background:#b3200f;color:#ffe04a}
+.upg .upg-ico{width:14px;height:14px;flex:none}
+.kit{border:var(--bd);border-radius:8px;background:#fff;padding:8px 12px;font-size:16px;line-height:1.3}.kit summary{font:400 17px/1.3 var(--title);cursor:pointer;display:flex;align-items:center;gap:8px}.kit p{margin:6px 0 0}
+.boss{font-weight:700;font-size:15px;line-height:1.2;display:flex;align-items:center;gap:6px}.crew .st .upg{display:flex;width:fit-content;margin:2px auto 0;font-size:12px;line-height:1.25}
+.tv .crew .st .upg{font-size:17px}.tv .boss{font-size:20px}.tv.many .crew .st .upg{font-size:14px}
 
 /* la Meute : cinq motos, et choix de l'équipe */
 .seat{grid-template-columns:18px minmax(0,1fr) auto auto}.seat select{min-width:0;max-width:42vw}
@@ -269,16 +274,117 @@ svg.none{display:block;width:min(100%,64px);height:min(100%,64px);margin:auto;fi
 #news,.crew h3,.fx-stamp,#home .go,.podium-title{background-image:radial-gradient(circle,rgba(23,18,31,.12) 1.25px,transparent 1.35px);background-size:9px 9px}
 button:not(.back):not(.cardpick),.card,.face,.die{box-shadow:3px 3px 0 var(--ink)}
 button:not(.back):not(.cardpick):active:not(:disabled){transform:translate(2px,2px);box-shadow:1px 1px 0 var(--ink)}
-.crew{box-shadow:4px 4px 0 var(--ink)}
+.crew{box-shadow:4px 4px 0 var(--ink);position:relative}
 .crew.now{box-shadow:0 0 0 4px #fff,6px 6px 0 var(--ink)}
 #home form{box-shadow:6px 6px 0 var(--ink)}
-#cam-btn{white-space:nowrap;padding:4px 9px}
+#cam-btn,#snd-btn{white-space:nowrap;padding:4px 9px}
+#snd-btn.muted{opacity:.65}
 /* Voile tempête de sable sur le dernier plateau (#8) */
 #board{position:relative}
 body.storm #board::after{content:"";position:absolute;inset:0;pointer-events:none;box-shadow:inset 0 0 70px 18px rgba(201,94,58,.48);z-index:3}
-/* Photo-Finish BD (#10) */
+/* Photo-Finish & Planche BD 4 cases (#5) */
 .photo-finish{display:grid;gap:8px;padding:10px;background:var(--paper);border:4px solid var(--ink);border-radius:12px;box-shadow:6px 6px 0 var(--ink);position:relative;overflow:hidden}
 .pf-cap{background:var(--c,#ffd21f);color:var(--t,var(--ink));border:var(--bd);border-radius:8px;padding:5px 10px;font:400 clamp(15px,2vw,22px)/1.1 var(--title);text-transform:uppercase;letter-spacing:.03em;box-shadow:3px 3px 0 var(--ink);background-image:radial-gradient(circle,rgba(23,18,31,.12) 1.25px,transparent 1.35px);background-size:9px 9px}
 .pf-img{display:block;width:100%;max-height:220px;object-fit:cover;border:var(--bd);border-radius:8px;background:var(--sand)}
-.tv-podium .pf-img{max-height:260px}
+.tv-podium .pf-img{max-height:240px}
 .pf-bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between}
+.comic-strip{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.comic-cell{position:relative;border:var(--bd);border-radius:8px;overflow:hidden;background:var(--sand);box-shadow:3px 3px 0 var(--ink)}
+.comic-cell img{display:block;width:100%;aspect-ratio:16/9;object-fit:cover}
+.comic-cell span{position:absolute;left:5px;top:5px;padding:2px 7px;background:#ffd21f;color:var(--ink);border:2px solid var(--ink);border-radius:5px;font:400 12px/1.1 var(--title);letter-spacing:.02em;text-transform:uppercase;box-shadow:2px 2px 0 var(--ink)}
+.tv-podium .comic-cell img{max-height:145px}
+
+/* ---------- Pack 3 « Niveau Supérieur » ---------- */
+/* Garage 3D tournant dans #setup (#7) */
+#garage-wrap{display:grid;gap:6px;background:linear-gradient(180deg,#ffcf88 0%,#e9a558 100%);border:var(--bd);border-radius:10px;padding:6px;box-shadow:4px 4px 0 var(--ink)}
+#garage{height:152px;width:100%;border-radius:6px;overflow:hidden;touch-action:pan-y}
+#garage canvas{display:block;width:100%;height:100%}
+#garage-bar{display:flex;flex-wrap:wrap;gap:6px;justify-content:center}
+#garage-bar button{min-height:32px;padding:2px 10px;font-size:14px;font-weight:700;background:#fff;border-width:2px;box-shadow:2px 2px 0 var(--ink)}
+#garage-bar button.on{background:var(--c,var(--soft));color:var(--t,var(--ink))}
+
+/* Portraits BD des 8 Chefs + Bulles de punchline (#2) */
+.chief-svg{width:34px;height:34px;flex:none;display:block;border-radius:8px}
+.tv .boss .chief-svg{width:42px;height:42px}
+.kit summary .chief-svg{width:32px;height:32px}
+.line button.choice.choice-chief,.line button.choice.choice-tarot{grid-template-columns:56px minmax(0,1fr);align-items:center;gap:4px 12px}
+.choice-chief .chief-svg{width:54px;height:54px;grid-row:1/4}
+.choice-tarot .tarot-badge{width:52px;height:58px;grid-row:1/3;display:grid;place-items:center;border:var(--bd);border-radius:8px;box-shadow:3px 3px 0 var(--ink);background:#ffdf9c;color:var(--ink)}
+.choice-tarot.u-perm .tarot-badge{background:#ffdf9c;color:#4a2b17}
+.choice-tarot.u-round .tarot-badge{background:#a8f4ff;color:#114e52}
+.choice-tarot.u-once .tarot-badge{background:#ffd1cb;color:#9b1b0e}
+.tarot-badge .upg-ico{width:36px;height:36px}
+.tarot-tag{display:inline-block;margin-left:6px;padding:1px 6px;border:2px solid var(--ink);border-radius:5px;font:700 12px/1.1 "Barlow Semi Condensed",sans-serif;text-transform:uppercase;vertical-align:middle;background:var(--paper);color:var(--ink)}
+.fx-punch{position:relative;z-index:3;display:flex;align-items:center;gap:12px;padding:10px 18px;border:4px solid var(--ink);border-radius:16px;background:#fff4dc;color:var(--ink);box-shadow:7px 7px 0 var(--ink);max-width:min(90vw,540px);transform:rotate(-2deg)}
+.fx-punch .chief-svg{width:64px;height:64px}
+.fx-punch b{display:block;font:400 clamp(16px,2.8vw,24px)/1.1 var(--title);color:var(--c,#e8412e);text-transform:uppercase}
+.fx-punch span{display:block;font:700 clamp(16px,2.6vw,22px)/1.15 "Barlow Semi Condensed",sans-serif}
+
+/* Barre de course « Télémétrie Live » sur la vue Télé (#4) */
+#telemetry{background:#17121f;color:#fff4dc;border-bottom:var(--bd);padding:6px 14px;display:grid;gap:4px}
+.tele-track{position:relative;height:26px;background:linear-gradient(90deg,#3d3042 0%,#5b4a5e 100%);border:2px solid #fff4dc;border-radius:14px;overflow:visible}
+.tele-storm{position:absolute;left:0;top:0;bottom:0;background:repeating-linear-gradient(135deg,#c95e3a 0 8px,#8a3a22 8px 16px);border-radius:12px 0 0 12px;border-right:3px solid #ff2b1f;opacity:.88}
+.tele-fin{position:absolute;right:0;top:0;bottom:0;width:14px;border-radius:0 12px 12px 0;background:repeating-conic-gradient(#17121f 0 25%,#fff 0 50%) 0 0/8px 8px}
+.tele-pip{position:absolute;top:50%;transform:translate(-50%,-50%);min-width:24px;height:24px;padding:0 5px;border-radius:99px;border:2px solid #17121f;background:var(--c,#fff);color:var(--t,#17121f);font:400 13px/1 var(--title);display:inline-grid;place-items:center;box-shadow:0 2px 0 #17121f;z-index:2;transition:left .35s ease-out}
+.tele-pip.lead{box-shadow:0 0 0 2px #ffd21f,0 2px 0 #17121f;z-index:3}
+.tele-pip.doom{box-shadow:0 0 0 2px #ff2b1f,0 2px 0 #17121f}
+.tele-meta{display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:13px;font-weight:700;letter-spacing:.02em}
+.tele-badge{display:inline-flex;align-items:center;gap:4px;padding:1px 7px;border-radius:5px;border:2px solid #17121f;font:400 12px/1.1 var(--title);text-transform:uppercase}
+.tele-badge.lead{background:#ffd21f;color:#17121f}.tele-badge.doom{background:#ff2b1f;color:#fff}
+@media(orientation:landscape) and (max-height:520px){
+  .tv #telemetry{display:none}
+  .tv .boss{font-size:12px;gap:4px}.tv .boss .chief-svg{width:20px;height:20px}
+  .tv #game.three-on .trio>span{font-size:11px;overflow:hidden;max-width:100%}
+  .tv .crew .st .upg,.tv.many .crew .st .upg{font-size:9px;padding:1px 4px;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .tv .crew .st .upg .upg-ico{display:none}
+}
+
+/* Télé en largeur : course sur une ligne et cartes à la mesure de la hauteur, pour que tout tienne sans défiler. */
+@media(orientation:landscape) and (min-height:521px){
+  .tv #telemetry{grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:14px;padding:4px 14px}.tv .tele-meta{order:2}
+  .tv #news{min-height:clamp(46px,6.5vh,92px)}
+  .tv .trio img{height:clamp(34px,min(6.4vw,7vh),130px)}
+  /* le chef passe dans le bandeau du joueur */
+  .tv .crew h3{padding-right:46%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .tv .crew .boss{position:absolute;top:0;right:4px;max-width:45%;height:calc(clamp(16px,1.4vw,27px)*1.35 + 8px);padding:0 4px;color:var(--t);font-size:clamp(12px,1.05vw,20px);line-height:1.05}
+  .tv .boss .chief-svg{width:clamp(22px,1.9vw,36px);height:clamp(22px,1.9vw,36px)}
+  .tv.full .crew .boss{height:calc(clamp(14px,1.1vw,22px)*1.35 + 8px);font-size:clamp(11px,.85vw,16px)}.tv.full .boss .chief-svg{width:clamp(20px,1.5vw,28px);height:clamp(20px,1.5vw,28px)}
+  /* trois ou quatre joueurs : le texte passe à côté du véhicule, la route garde de la place */
+  .tv.many:not(.full) .crew>div:not(.boss){padding-block:3px}
+  .tv.many:not(.full) .crew{font-size:clamp(13px,min(1.2vw,2.1vh),25px);line-height:1.15}
+  .tv.many:not(.full) .trio:not(.n5)>span{grid-template-columns:auto minmax(0,1fr);align-items:center;justify-items:start;text-align:left;gap:6px}
+  .tv.many:not(.full) .trio img{height:clamp(30px,min(5vw,6.4vh),90px);width:auto;max-width:clamp(56px,6.4vw,130px)}
+  .tv.many:not(.full) .crew .st{min-width:0;max-width:100%}
+  .tv.many:not(.full) .crew .st .upg{margin:2px 0 0;font-size:clamp(11px,.85vw,16px);max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .tv.many:not(.full) .mini .face{width:clamp(24px,min(2.6vw,3.7vh),50px);height:clamp(24px,min(2.6vw,3.7vh),50px)}
+  /* cinq ou six joueurs : améliorations sur une seule ligne */
+  .tv.full .crew .st .upg{font-size:clamp(10px,.8vw,15px);padding:1px 4px;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.tv.full .crew .st .upg .upg-ico{display:none}
+  .tv.full .crew .st{max-width:100%;line-height:1.05}.tv.full .crew>div:not(.boss){padding:2px 8px}.tv.full .crew .mini{padding-bottom:5px}.tv.full .trio>span{align-content:start}
+  .tv.full .trio img{height:clamp(26px,min(3.4vw,5vh),70px)}.tv.full #crews{gap:6px;padding-block:8px}
+  .tv.many .middle .die{width:clamp(40px,min(5.4vw,8vh),100px);height:clamp(40px,min(5.4vw,8vh),100px)}
+}
+
+/* Commentateur « Radio Pirate du Désert » (#6) */
+.pirate{display:inline-flex;align-items:center;gap:6px;margin-left:auto;padding:3px 10px;border-radius:99px;background:#17121f;color:#ffe04a;border:2px solid #fff4dc;font:700 clamp(12px,1.25vw,19px)/1.15 "Barlow Semi Condensed",sans-serif;font-style:italic;letter-spacing:.01em;max-width:100%}
+.pirate b{font:400 .92em var(--title);font-style:normal;color:#ff7a00;text-transform:uppercase;white-space:nowrap}
+
+/* Réactions BD & Klaxon (#10) */
+#react-bar{display:flex;flex-wrap:wrap;gap:6px;align-items:center;padding:6px 12px;background:var(--soft);border-top:var(--bd)}
+#react-bar button{min-height:36px;padding:3px 10px;font-size:15px;font-weight:700;background:#fff;border-width:2px}
+#react-bar .react-lbl{font:400 13px/1 var(--title);color:var(--ink);text-transform:uppercase;margin-right:4px}
+.tv #react-bar{order:9;justify-content:center;padding:4px 10px;background:var(--bg);border-top:0}
+.tv #react-bar button{min-height:32px;padding:2px 10px;font-size:14px}
+.tv #react-bar .react-lbl{color:#fff4dc}
+@media(orientation:portrait){.tv #game.three-on #react-bar{display:none}}
+@media(orientation:landscape) and (max-height:520px){.tv #react-bar{display:none}}
+.crew-bubble{position:absolute;right:6px;top:4px;z-index:12;padding:3px 10px;border:3px solid var(--ink);border-radius:12px;background:#fff4dc;color:var(--ink);font:400 15px/1.1 var(--title);white-space:nowrap;box-shadow:3px 3px 0 var(--ink);pointer-events:none}
+.crew-bubble::after{content:"";position:absolute;right:14px;bottom:-7px;width:9px;height:9px;background:#fff4dc;border-right:3px solid var(--ink);border-bottom:3px solid var(--ink);transform:rotate(45deg)}
+
+@media (prefers-reduced-motion: no-preference){
+  .card.just-assigned{animation:cardSnap .32s cubic-bezier(.2,1.4,.3,1)}
+  .fx-punch.go{animation:fxStamp 1.85s cubic-bezier(.18,.9,.24,1) forwards}
+  .crew-bubble{animation:bubblePop 1.8s ease-out forwards}
+}
+@keyframes cardSnap{0%{transform:scale(.94)}50%{transform:scale(1.05)}100%{transform:none}}
+@keyframes bubblePop{0%{opacity:0;transform:translateY(10px) scale(.6) rotate(-6deg)}16%{opacity:1;transform:translateY(-2px) scale(1.06) rotate(-2deg)}78%{opacity:1;transform:translateY(-8px) scale(1) rotate(1deg)}100%{opacity:0;transform:translateY(-18px) scale(.9)}}
+
