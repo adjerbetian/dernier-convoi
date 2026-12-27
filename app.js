@@ -91,16 +91,25 @@ for (const b of document.querySelectorAll('#home .back')) b.onclick = () => { lo
 $('join').onsubmit = e => { e.preventDefault(); const c = $('code').value.trim().toUpperCase(); if (/^[A-Z]{4,6}$/.test(c)) location.hash = c; else home('Le code compte quatre à six lettres.'); };
 const post = (u, b) => fetch(u, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(b) }).then(r => r.json());
 
-let homeDemo = null, photoFinish = '', comicFrames = {}, radio = { miss: 0, lead: -1, line: '' }, lastTurnKey = '', justAssigned = null;
+let homeDemo = null, photoFinish = '', comicFrames = {}, radio = { miss: 0, lead: -1, line: '' }, lastTurnKey = '', justAssigned = null, tensionSeen = new Set(), cinemaTimer = 0;
+function setBroadcast(on) {
+  const active = !!on && document.body.classList.contains('tv');
+  document.body.classList.toggle('broadcast', active);
+  if ($('cast-exit')) $('cast-exit').hidden = !active;
+  if ($('cast-btn')) $('cast-btn').classList.toggle('on', active);
+}
 function resetMatchFx() {
   photoFinish = ''; comicFrames = {}; radio = { miss: 0, lead: -1, line: '' }; lastTurnKey = ''; justAssigned = null;
-  document.body.classList.remove('storm');
+  tensionSeen = new Set(); clearTimeout(cinemaTimer); cinemaTimer = 0;
+  document.body.classList.remove('storm', 'cinema', 'broadcast');
   if ($('telemetry')) $('telemetry').hidden = true;
-  if ($('react-bar')) $('react-bar').hidden = true;
+  if ($('scan-tip')) $('scan-tip').hidden = true;
+  if ($('cast-exit')) $('cast-exit').hidden = true;
 }
 function home(error = '') {
   if (link) link.close();
   link = null; epoch++; resetMatchFx();
+  if (Sound && Sound.setPlaying) Sound.setPlaying(false);
   $('dice').hidden = $('alert').hidden = true; if ($('fx-layer')) $('fx-layer').innerHTML = ''; if (lock) { lock.release().catch(() => {}); lock = null; }
   $('home').hidden = false; $('game').hidden = true; $('home-error').textContent = error;
   if (!homeDemo && HomeDemo && $('home-bg')) { try { homeDemo = new HomeDemo($('home-bg')); } catch { /* sans WebGL */ } }
@@ -124,6 +133,7 @@ function open(l) {
   if (homeDemo) homeDemo.setActive(false);
   if (garageDemo) garageDemo.setActive(false);
   link = l; epoch++; resetMatchFx();
+  if (Sound && Sound.setPlaying) Sound.setPlaying(true);
   $('dice').hidden = $('alert').hidden = true; if ($('fx-layer')) $('fx-layer').innerHTML = ''; msg = shown = note = centered = common = trip = ran = back2 = null; queue = []; busy = false; sel = {};
   viewMode = store.get('view') || 'auto';
   again = store.get('page'); store.set('page', null); if (again && again.code !== (l.code || '')) again = null;
@@ -333,7 +343,7 @@ function seat() {   // joueur affiché, ou null pour la vue plateau
   const human = bots.indexOf(false);
   return human >= 0 ? human : shown.active;
 }
-$('viewpick').onchange = e => { viewMode = e.target.value; store.set('view', viewMode); centered = null; e.target.blur(); if (shown) paint(act(), busy ? note : null); };
+$('viewpick').onchange = e => { viewMode = e.target.value; store.set('view', viewMode); centered = null; if ($('scan-tip')) $('scan-tip').hidden = true; e.target.blur(); if (shown) paint(act(), busy ? note : null); };
 
 let board;
 try { if (!Board3D) throw 0; board = new Board3D($('board'), pick); $('game').classList.add('three-on'); } catch { board = new Board($('board'), pick); }   // sans WebGL : vue du dessus
@@ -344,7 +354,7 @@ board.onHold = (what, cell, hover) => {
   if (!w) { board.trail(); if (q) { lastNews = ''; news(q, null, seat()); } return false; }
   const me = byId(q.piece), cells = w.path.filter(c => c !== 'bonus'), count = f => cells.filter(f).length, some = (n, one, many) => n && n + ' ' + (n > 1 ? many : one);
   board.trail([...(me.waiting ? [] : [[me.r, me.x]]), ...cells.map(c => [c.r, c.x])]);
-  const on = t => count(c => c.x < shown.base + 30 && terrain(shown, c.r, c.x) === t);
+  const on = t => count(c => c.x < shown.base + 30 && shown.tokens[c.r + ',' + c.x] !== '?' && terrain(shown, c.r, c.x) === t);
   const met = [some(count(c => shown.tokens[c.r + ',' + c.x] === '?'), 'danger caché', 'dangers cachés'), some(on('~'), 'case de boue', 'cases de boue'), some(on('x'), 'boue toxique', 'boues toxiques'), some(on('*'), 'brasier', 'brasiers'), some(on('>'), 'tremplin', 'tremplins'),
     some(count(c => shown.pieces.some(p => p !== me && !p.waiting && p.r === c.r && p.x === c.x)), 'véhicule sur le chemin', 'véhicules sur le chemin')].filter(Boolean);
   const sum = 'Trajet de ' + cells.length + (cells.length > 1 ? ' cases' : ' case') + (w.path.includes('bonus') ? ', bonus compris' : '') + ' : ' + (met.join(', ') || 'rien sur le chemin') + '. Touche la case pour y aller.';
@@ -352,11 +362,55 @@ board.onHold = (what, cell, hover) => {
   return true;
 };
 board.onCell = cell => { const about = cellTip(...cell); if (about.length) tip(about); };
+/** Scanner tactique discret au survol souris (desktop) : véhicules, drones, dangers cachés et terrains spéciaux. */
+board.onHoverCell = cell => {
+  const box = $('scan-tip'); if (!box || !shown) return;
+  if (!cell || !$('tip').hidden) { box.hidden = true; return; }
+  const [r, x] = cell, v = shown;
+  if (x >= v.base + 30) { box.hidden = true; return; }
+  const pcs = v.pieces.filter(p => !p.waiting && p.r === r && p.x === x);
+  const drn = v.players.find(p => p.drone && p.drone.r === r && p.drone.x === x);
+  const k = v.tokens[r + ',' + x], t = terrain(v, r, x);
+  if (pcs.length) {
+    const p = pcs[0], pl = p.owner >= 0 ? v.players[p.owner] : null, ch = pl && pl.chief && CHIEFS[pl.chief];
+    const max = ROOM(p), left = Math.max(0, max - p.dmg.length);
+    const pills = [];
+    if (p.size !== 'E') pills.push(`<span class="sc-pill ${left ? 'ok' : 'bad'}">Intégrité ${left}/${max}</span>`);
+    if (p.die) pills.push(`<span class="sc-pill">Dé ${p.die}</span>`);
+    if (p.fire) pills.push('<span class="sc-pill bad">🔥 En feu</span>');
+    if (p.acid) pills.push('<span class="sc-pill bad">🧪 Corrodé</span>');
+    if (p.shield) pills.push('<span class="sc-pill ok">🛡️ Bouclier</span>');
+    if (p.card) pills.push(`<span class="sc-pill">${upgradeIcon(p.card.id)} ${esc(CARDS[p.card.id][0])}</span>`);
+    if (pcs.length > 1) pills.push(`<span class="sc-pill">+${pcs.length - 1} moto</span>`);
+    box.innerHTML = `<div class="sc-head ${pl ? 'c' + pl.id : ''}">${ch ? chiefPortrait(pl.chief, pl.id) : ''}<span>${esc(cap(nameOf(p)))}</span></div>`
+      + `<div class="sc-row">${pills.join('')}</div>`
+      + (p.dmg.length ? `<div class="sc-desc">Dégâts : ${esc(p.dmg.map(d => DAMAGE_NAME[d.type]).join(', '))}</div>` : ch ? `<div class="sc-desc">Chef : ${esc(ch.name)} — ${esc(ch.perk)}</div>` : '');
+    box.hidden = false; return;
+  }
+  if (drn) {
+    box.innerHTML = `<div class="sc-head c${drn.id}"><span>🎯 Drone ${esc(of(drn.name))}</span></div><div class="sc-desc">${esc(explain('piece:drone')[1])}</div>`;
+    box.hidden = false; return;
+  }
+  if (k === '?') {
+    const [title, desc] = explain('danger:?');
+    box.innerHTML = `<div class="sc-head" style="background:#e3151b;color:#fff"><span>⚠️ ${esc(title)}</span></div><div class="sc-desc">${esc(desc)}</div>`;
+    box.hidden = false; return;
+  }
+  if (k === 'huile' || '*x>~#°'.includes(t)) {
+    const [title, desc] = k === 'huile' ? explain('danger:huile') : explain('sol:' + t);
+    box.innerHTML = `<div class="sc-head"><span>${esc(spot(r, x))} · ${esc(title)}</span></div><div class="sc-desc">${esc(desc)}</div>`;
+    box.hidden = false; return;
+  }
+  box.hidden = true;
+};
 
 /* ---------- explications : toucher un élément, ou garder le doigt dessus s'il sert à jouer ---------- */
-/** Tout ce qu'on peut dire d'une pièce : ce qu'elle est, ses dégâts, son état, sa carte. */
+/** Tout ce qu'on peut dire d'une pièce : ce qu'elle est, son intégrité, son chef, ses dégâts, son état, sa carte. */
 function pieceTip(p) {
-  const all = [[cap(nameOf(p)), explain('piece:' + p.size)[1]]], add = k => all.push(explain(k));
+  const max = ROOM(p), left = Math.max(0, max - p.dmg.length);
+  const pl = p.owner >= 0 && shown ? shown.players[p.owner] : null, ch = pl && pl.chief && CHIEFS[pl.chief];
+  const all = [[cap(nameOf(p)) + (p.size !== 'E' ? ` (${left}/${max})` : ''), explain('piece:' + p.size)[1]]], add = k => all.push(explain(k));
+  if (ch) all.push(['Chef : ' + ch.name, ch.perk]);
   p.dmg.forEach(t => { const [name, text] = explain('degat:' + t.type); all.push([name + (t.type === 'embardee' ? ' vers l’' + DIRS[t.dir] : ''), text]); });
   if (p.size !== 'T' && p.size !== 'E' && down(p)) add('etat:horsservice');
   if (p.fire) add('etat:feu');
@@ -365,19 +419,22 @@ function pieceTip(p) {
   if (p.shield) add('etat:bouclier');
   if (p.card) add('carte:' + p.card.id);
   if (spent(p)) add('etat:joue');
+  if (shown.seen && !p.waiting && p.owner >= 0 && !'TUC'.includes(p.size) && ARC.map(d => step(p.r, p.x, d)).every(([r, x]) => r < 0 || r > 5 || terrain(shown, r, x) === '#')) add('etat:culdesac');
   return all;
 }
-/** Ce qui se trouve sur une case, puis son terrain. Une carte cachée reste cachée. */
+/** Ce qui se trouve sur une case, puis son terrain. Une case danger cachée ne révèle jamais ce qu'il y a en dessous. */
 function cellTip(r, x) {
   const v = shown, k = v.tokens[r + ',' + x];
   if (x >= v.base + 30) return [explain(v.last ? 'sol:fin' : 'sol:suite')];
   return [...v.pieces.filter(p => !p.waiting && p.r === r && p.x === x).flatMap(pieceTip),
     ...v.players.filter(p => p.drone && p.drone.r === r && p.drone.x === x).map(p => ['Drone ' + of(p.name), explain('piece:drone')[1]]),
-    k === '?' || k === 'huile' ? explain('danger:' + k) : null, explain('sol:' + terrain(v, r, x))].filter(Boolean);
+    k === '?' ? explain('danger:?') : k === 'huile' ? explain('danger:huile') : null,
+    k === '?' ? null : explain('sol:' + terrain(v, r, x))].filter(Boolean);
 }
 let press = 0, pressed = false, finger = 0;
 /** Affiche des explications, loin du doigt. lead : une phrase à mettre en tête. */
 function tip(all, lead = '') {
+  if ($('scan-tip')) $('scan-tip').hidden = true;
   $('tip').innerHTML = `${lead ? `<div class="lead">${esc(lead)}</div>` : ''}${all.map(([t, s]) => `<div><b>${esc(t)}</b>${esc(s)}</div>`).join('')}<button type="button" aria-label="Fermer l’explication">✕</button>`;
   $('tip').classList.toggle('high', finger > innerHeight * 0.55); $('tip').hidden = false; $('tip').scrollTop = 0;
 }
@@ -403,7 +460,7 @@ document.addEventListener('click', e => {
   const el = helped(e), play = e.target.closest('button:not(:disabled)');
   if (el && (!play || (play !== el && play.contains(el)))) { e.stopPropagation(); explained(el); }
 }, true);
-document.addEventListener('keydown', e => { if (e.key === 'Escape') untip(); });
+document.addEventListener('keydown', e => { if (e.key === 'Escape') { untip(); if (document.body.classList.contains('broadcast')) setBroadcast(false); } });
 /* ---------- caméra 3 modes (#5) ---------- */
 const CAMS = [['classic', '🎥', 'Caméra classique'], ['chase', '🏎️', 'Caméra poursuite rasante'], ['heli', '🚁', 'Caméra vue hélico']];
 if ($('cam-btn')) {
@@ -415,21 +472,25 @@ if ($('cam-btn')) {
     $('cam-btn').onclick = () => { ci = (ci + 1) % CAMS.length; applyCam(); };
   }
 }
-/* ---------- bouton Son (#1) ---------- */
+/* ---------- bouton Son & Tambours du Désert (3 états : 🔊 → 🥁 → 🔇) ---------- */
 if ($('snd-btn')) {
   if (!Sound) $('snd-btn').hidden = true;
   else {
     const applySnd = () => {
-      const on = Sound.isOn();
-      $('snd-btn').textContent = on ? '🔊' : '🔇';
-      $('snd-btn').classList.toggle('muted', !on);
-      $('snd-btn').title = on ? 'Couper le son' : 'Activer le son';
+      const mode = Sound.mode ? Sound.mode() : (Sound.isOn() ? 'sfx' : 'off');
+      $('snd-btn').textContent = mode === 'all' ? '🥁' : mode === 'sfx' ? '🔊' : '🔇';
+      $('snd-btn').classList.toggle('muted', mode === 'off');
+      $('snd-btn').classList.toggle('drums', mode === 'all');
+      $('snd-btn').title = mode === 'all' ? 'Sons + Tambours du Désert (cliquer pour couper)' : mode === 'sfx' ? 'Sons actifs (cliquer pour lancer les Tambours)' : 'Son coupé (cliquer pour activer)';
       $('snd-btn').setAttribute('aria-label', $('snd-btn').title);
     };
     applySnd();
-    $('snd-btn').onclick = () => { const on = Sound.toggle(); applySnd(); if (on) Sound.click(); };
+    $('snd-btn').onclick = () => { const mode = Sound.cycleMode ? Sound.cycleMode() : (Sound.toggle() ? 'sfx' : 'off'); applySnd(); if (mode !== 'off') Sound.click(); };
   }
 }
+/* ---------- Mode Diffusion Télé (#8) ---------- */
+if ($('cast-btn')) $('cast-btn').onclick = () => setBroadcast(!document.body.classList.contains('broadcast'));
+if ($('cast-exit')) $('cast-exit').onclick = () => setBroadcast(false);
 /* ---------- effets visuels BD, audio procédural, Radio Pirate, Planche BD 4 cases & Klaxon ---------- */
 const calmFx = matchMedia('(prefers-reduced-motion: reduce)');
 let lastMoveSfx = 0, nextRocketSfx = false;
@@ -533,9 +594,16 @@ function fxOverlay(cls, html, ms) {
   host.append(el); setTimeout(() => el.remove(), ms);
 }
 $('board').addEventListener('convois:fx', ev => {
-  const { kind, tone } = ev.detail || {};
+  const { kind, tone, tag, dur } = ev.detail || {};
   if (kind === 'speed') fxOverlay('fx-speed ' + (tone || ''), '', 760);
   if (kind === 'flash') fxOverlay('fx-flash ' + (tone || ''), '', 200);
+  if (kind === 'cinema' && !calmFx.matches && document.body.classList.contains('tv')) {
+    const tagEl = $('cinema') && $('cinema').querySelector('.cin-tag');
+    if (tagEl) tagEl.textContent = tag ? '🎬 ' + tag : '';
+    document.body.classList.add('cinema');
+    clearTimeout(cinemaTimer);
+    cinemaTimer = setTimeout(() => document.body.classList.remove('cinema'), Math.max(900, dur || 1300));
+  }
 });
 if ($('fx-layer')) $('fx-layer').onclick = e => { const b = e.target.closest('[data-act="save-pf"]'); if (b && shown) savePhotoFinish(shown); };
 function fxStamp(e) {
@@ -668,43 +736,26 @@ function renderTelemetry(v, tv) {
   const rightTag = doomed.length ? `<span class="tele-badge doom">⚠️ Danger tempête : ${esc(doomed.map(d => d.pl.name).join(', '))}</span>` : `<span>${v.last ? '🔥 Dernier plateau !' : v.players.length > 2 ? 'Arrivée après la première élimination' : 'Arrivée · 50 cases'}</span>`;
   el.innerHTML = `<div class="tele-meta">${leftTag}${rightTag}</div><div class="tele-track"><div class="tele-storm" style="width:${stormPct.toFixed(1)}%"></div><div class="tele-fin"></div>${pipsHtml}</div>`;
 }
-/* ---------- Réactions BD & Klaxon (#10) ---------- */
-const REACTS = [['honk', '📯', 'TUT-TUT!'], ['rip', '💀', 'R.I.P.'], ['sniper', '🎯', 'SNIPER!'], ['miss', '🤡', 'RATÉ!']];
-const reactChan = typeof BroadcastChannel !== 'undefined' ? new BroadcastChannel('convois-react') : null;
-function showReact(playerId, kind) {
-  const r = REACTS.find(x => x[0] === kind); if (!r) return;
-  if (Sound) Sound.react(kind, playerId);
-  const pl = shown && shown.players[playerId];
-  const label = r[1] + ' ' + r[2];
-  const card = $('crews') && $('crews').querySelector('.crew.c' + playerId);
-  if (card) {
-    const old = card.querySelector('.crew-bubble'); if (old) old.remove();
-    const b = document.createElement('div'); b.className = 'crew-bubble'; b.textContent = label;
-    card.append(b); setTimeout(() => b.remove(), 1850);
-  } else {
-    fxOverlay('fx-stamp c' + playerId, label + (pl ? '<small>' + esc(pl.name) + '</small>' : ''), 1150);
+/* ---------- Bannières de tension dramatique (#8) & intensité musicale (#3) ---------- */
+function checkTension(v) {
+  if (!v || !v.round || v.over) {
+    if (Sound && Sound.setIntensity) Sound.setIntensity(0);
+    return;
   }
-}
-function sendReact(kind) {
-  if (!shown) return;
-  const me = seat();
-  const pid = me != null ? me : shown.active;
-  showReact(pid, kind);
-  if (reactChan) try { reactChan.postMessage({ code: link && link.code || 'local', pid, kind }); } catch { /* noop */ }
-}
-if (reactChan) reactChan.onmessage = ev => {
-  const d = ev.data || {};
-  if (shown && d.code === (link && link.code || 'local')) showReact(d.pid, d.kind);
-};
-window.ConvoisReact = showReact;
-function renderReactBar() {
-  const bar = $('react-bar'); if (!bar) return;
-  if (!shown || shown.over) { bar.hidden = true; return; }
-  bar.hidden = false;
-  if (!bar.dataset.init) {
-    bar.dataset.init = '1';
-    bar.innerHTML = '<span class="react-lbl" data-help="jeu:ambiance">Ambiance</span>' + REACTS.map(([k, ic, txt]) => `<button type="button" data-help="jeu:ambiance" data-react="${k}" title="${txt}">${ic} ${k === 'honk' ? 'Klaxon' : txt}</button>`).join('');
-    bar.onclick = e => { const b = e.target.closest('[data-react]'); if (b) sendReact(b.dataset.react); };
+  const alive = v.players.filter(p => p.alive).length;
+  const maxCarX = v.pieces.reduce((m, p) => (!p.waiting && p.owner >= 0 && p.x > m ? p.x : m), v.base);
+  if (Sound && Sound.setIntensity) {
+    Sound.setIntensity(v.last || (v.players.length > 2 && alive <= 2) ? 2 : v.round >= 3 ? 1 : 0);
+  }
+  const fire = (key, title, sub) => {
+    if (tensionSeen.has(key)) return;
+    tensionSeen.add(key);
+    fxOverlay('fx-tension', title + '<small>' + esc(sub) + '</small>', 2100);
+  };
+  if (v.players.length > 2 && alive === 2) fire('duel', '⚡ DUEL FINAL !', 'Plus que deux convois en course !');
+  if (v.last && maxCarX >= v.base + 22) fire('sprint', '🔥 SPRINT ARRIVÉE !', 'La ligne d’arrivée est en ligne de mire !');
+  if (!v.last && maxCarX >= v.base + 25 && v.pieces.some(p => !p.waiting && p.owner >= 0 && p.x < v.base + 10)) {
+    fire('storm:' + v.base, '🌪️ TEMPÊTE IMMINENTE !', 'Le plateau arrière va être englouti !');
   }
 }
 const picture = (size, owner) => board.gl ? `<img alt="" src="${portrait(board.gl, size, owner)}">` : `<svg viewBox="-32 -20 64 40" class="c${owner}" aria-hidden="true">${CAR[size]}</svg>`;
@@ -718,6 +769,7 @@ let unveiled = null;   // joueur qui a dit tenir l'appareil, pour ses choix secr
 function paint(q, e) {
   const v = shown, me = seat(), tv = me === null;
   document.body.classList.toggle('tv', tv);
+  if (!tv && document.body.classList.contains('broadcast')) setBroadcast(false);
   document.body.classList.toggle('behind', !!board.behind && board.behind());   // l'avant de la route est en haut de l'écran
   const opts = [['auto', 'Tour en cours'], ...v.players.map(p => [String(p.id), 'Vue ' + of(p.name)]), ['plateau', 'Plateau (télé)']];
   const html = opts.map(([a, b]) => `<option value="${a}">${esc(b)}</option>`).join('');
@@ -736,9 +788,9 @@ function paint(q, e) {
   board.draw(v, { ...marks, focus });
   news(q, e, me);
   renderTelemetry(v, tv);
+  checkTension(v);
   $('panel').hidden = tv; $('panel').className = tv ? '' : 'c' + star;
   if (!tv) panel(can ? q : null, star, q, veil, done);
-  renderReactBar();
   const host = $('fx-layer'), tvPod = host && host.querySelector('.tv-podium');
   if (tv && v.over && !busy) {
     const ph = podiumHtml(v);

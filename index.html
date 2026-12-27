@@ -6,7 +6,7 @@
 <meta name="claude:search" content="Jeu de course et de combat motorisé au tour par tour, pour 2 à 4 joueurs, Chacun mène trois véhicules et un drone sur une route en hexagones qui défile, avec dés, tirs, collisions et jetons cachés. Une vue par joueur pour le téléphone et une vue plateau pour la télé. Interface en français, désert en 3D vu en biais, véhicules de ferraille aux contours épais façon bande dessinée.">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Semi+Condensed:wght@600;700&family=Bowlby+One&display=swap">
-<link rel="stylesheet" href="style.css?v=25">
+<link rel="stylesheet" href="style.css?v=26">
 </head>
 <body>
 <div id="home-bg" aria-hidden="true" hidden></div>
@@ -46,20 +46,23 @@
     <span id="round" data-help="jeu:manche"></span><span id="peers"></span>
     <button id="cam-btn" data-help="jeu:camera" type="button" title="Angle de caméra" aria-label="Changer d’angle de caméra">🎥</button>
     <button id="snd-btn" data-help="jeu:son" type="button" title="Son" aria-label="Activer ou couper le son">🔊</button>
+    <button id="cast-btn" data-help="jeu:diffusion" type="button" title="Mode diffusion télé" aria-label="Mode diffusion télé">📺</button>
     <button id="invite" hidden>Inviter</button>
     <button id="full" type="button" aria-label="Plein écran" title="Plein écran" hidden><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/></svg></button>
     <button id="help-btn">Aide</button>
     <button id="quit">Quitter</button>
   </header>
+  <button id="cast-exit" data-help="jeu:diffusion" type="button" title="Afficher les contrôles" aria-label="Afficher les contrôles" hidden>⚙️</button>
   <div id="news" role="status" aria-live="polite"></div>
   <div id="telemetry" data-help="jeu:course" aria-hidden="true" hidden></div>
   <div id="board"></div>
   <div id="dice" aria-hidden="true" hidden></div>
   <div id="alert" aria-hidden="true" hidden></div>
   <div id="fx-layer" aria-hidden="true"></div>
+  <div id="cinema" aria-hidden="true"><div class="cin-top"></div><div class="cin-bot"></div><div class="cin-tag"></div></div>
+  <div id="scan-tip" aria-hidden="true" hidden></div>
   <div id="tip" role="status" hidden></div>
   <section id="panel" aria-label="Tour en cours"></section>
-  <div id="react-bar" aria-label="Klaxon et réactions" hidden></div>
   <section id="crews" aria-label="Convois"></section>
   <details id="journal"><summary>Journal</summary><button id="copy-log" type="button">Copier le journal</button><ol id="log"></ol></details>
 </div>
@@ -81,6 +84,7 @@
   <p><b>Améliorations.</b> Chacun garde une carte sur quatre, passe le reste, trois fois, puis en donne une à chaque véhicule. Une carte ne sert plus quand son véhicule est hors service.</p>
   <p><b>La Meute.</b> Cinq motos. Six dés, deux par tour : un par moto. Une fois par manche, le deuxième dé peut payer un ordre à la place. Tu choisis la moto qui roule et tire en premier, puis c’est à l’autre. Quand toutes ont joué, une moto peut avancer jusqu’à quatre fois en roue libre. Elles se faufilent entre elles, à deux par case au plus, et peuvent tenter d’esquiver un danger caché. Le moindre dégât en élimine une.</p>
   <p><b>Le Mastodonte.</b> Un tracteur et deux remorques, jamais poussés, qui jouent trois fois par manche. Le dé donne 1, 2 ou 3 points. Le tracteur écrase les rochers (un dégât, 8 fois en tout), les épaves et les dangers ; seules les mines et les citernes le blessent. Il tire devant, la tourelle tout autour, la citerne derrière : une seule section par tour. Roquette : une cible à trois cases au plus. Plein gaz : 2 points de plus. Largage : la dernière remorque explose. Atelier : retire un dégât, le feu ou la corrosion. Le tracteur tient deux dégâts et explose au troisième, une remorque au deuxième, avec celles qui la suivent.</p>
+  <p><b>Explorateurs.</b> Une case se découvre, pour tous, quand un véhicule arrive à deux cases d’elle. La route se sépare et certaines branches sont des culs-de-sac : un véhicule qui arrive au fond s’y arrête, et il s’écrase s’il doit encore rouler. On ne fait pas demi-tour. Le drone ne se pose que sur une case découverte.</p>
   <p class="mod-routes"><b>Routes infernales.</b> Brasier : le véhicule prend feu, et lance le dé de brasier avant de rouler. Boue toxique, coût 2 : corrodé, un point de moins à chaque déplacement. Tremplin : de face, on saute du nombre de cases du dé de cascade ; de travers, le véhicule est éliminé. La boue ordinaire éteint le feu, une Réparation retire le feu ou la corrosion.</p>
   <p><b>Trajet.</b> Garde le doigt sur une case pour voir par où passera le véhicule, puis touche-la pour y aller.</p>
   <p><b>Tir.</b> Une cible dans les trois cases devant. Le dé montre les tailles touchées : S 2 fois sur 6, M 3 sur 6, L 4 sur 6.</p>
@@ -89,19 +93,19 @@
   <form method="dialog"><button class="go">Fermer</button></form></dialog>
 
 <script src="qrcode.js"></script>
-<script src="engine.js?v=25"></script>
-<script src="dice.js?v=25"></script>
-<script src="cards.js?v=25"></script>
-<script src="reach.js?v=25"></script>
-<script src="bot.js?v=25"></script>
-<script src="room.js?v=25"></script>
-<script src="board.js?v=25"></script>
-<script src="aide.js?v=25"></script>
+<script src="engine.js?v=26"></script>
+<script src="dice.js?v=26"></script>
+<script src="cards.js?v=26"></script>
+<script src="reach.js?v=26"></script>
+<script src="bot.js?v=26"></script>
+<script src="room.js?v=26"></script>
+<script src="board.js?v=26"></script>
+<script src="aide.js?v=26"></script>
 <script src="three.min.js"></script>
-<script src="board3d.js?v=25"></script>
-<script src="config.js?v=25"></script>
-<script src="migration.js?v=25"></script>
-<script src="cloud.js?v=25"></script>
-<script src="app.js?v=25"></script>
+<script src="board3d.js?v=26"></script>
+<script src="config.js?v=26"></script>
+<script src="migration.js?v=26"></script>
+<script src="cloud.js?v=26"></script>
+<script src="app.js?v=26"></script>
 </body>
 </html>

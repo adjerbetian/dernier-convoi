@@ -45,6 +45,7 @@ const TEXTS = {
     corrosion: ['Corrodé', 'Un point de moins à chaque déplacement, avec un minimum de 1. Une Réparation nettoie la corrosion.'],
     bouclier: ['Bouclier', 'Le prochain dégât de ce véhicule sera annulé, jusqu’à la fin de la manche suivante.'],
     horsservice: ['Hors service', 'Deux dégâts : le véhicule ne roule plus et ne tire plus. Un dégât de plus le détruit. Une Réparation peut le remettre en marche.'],
+    culdesac: ['Au fond d’un cul-de-sac', 'Il n’y a plus que des rochers devant lui, et on ne fait pas demi-tour. Il s’écrasera dès qu’il devra rouler, même en roue libre.'],
     joue: ['A joué', 'Ce véhicule a reçu un dé et ne roulera plus cette manche, sauf en roue libre une fois que tous les véhicules de son joueur ont joué : deux fois au plus, quatre pour une moto.'],
   },
   piece: {
@@ -93,9 +94,9 @@ const TEXTS = {
     risk: ['Orange', 'Trajet risqué : danger, choc ou route encore inconnue.'],
     course: ['La course en un coup d’œil', 'Chaque pastille montre le véhicule le plus avancé d’un joueur, jusqu’à l’arrivée. La zone hachurée a déjà disparu derrière la tempête. Une pastille cerclée de rouge : ce joueur a un véhicule sur le plateau qui va disparaître.'],
     radio: ['Radio Pirate', 'Un commentateur raconte la course. C’est seulement pour l’ambiance.'],
-    ambiance: ['Klaxon et réactions', 'Pour chambrer les autres, sans effet sur la partie. La réaction ne s’affiche que sur l’appareil où l’on appuie.'],
+    diffusion: ['Mode télé', 'Cache la barre du haut pour laisser plus de place à la route. Pour la retrouver, touche le bouton en haut à droite.'],
     camera: ['Angle de caméra', 'Change la façon dont la route est filmée.'],
-    son: ['Son', 'Active ou coupe le son sur cet appareil.'],
+    son: ['Son', 'Chaque appui passe au réglage suivant : les bruitages, puis les bruitages avec les tambours, puis le silence. Cela ne règle que cet appareil.'],
     way: ['Case pâle', 'Le véhicule devra continuer après cette case, jusqu’à dépenser tous ses points.'],
   },
 };
