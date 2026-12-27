@@ -664,7 +664,7 @@ function renderTelemetry(v, tv) {
     return `<span class="tele-pip c${pl.id} ${isLead ? 'lead' : ''} ${isDoom ? 'doom' : ''}" style="left:${pct.toFixed(1)}%" title="${esc(pl.name)}">${esc(pl.name[0].toUpperCase())}</span>`;
   }).join('');
   const leftTag = leader ? `<span class="tele-badge lead">🏁 En tête : ${esc(leader.pl.name)}</span>` : '<span>Départ de la course</span>';
-  const rightTag = doomed.length ? `<span class="tele-badge doom">⚠️ Danger tempête : ${esc(doomed.map(d => d.pl.name).join(', '))}</span>` : `<span>${v.last ? '🔥 Dernier plateau !' : 'Arrivée · 50 cases'}</span>`;
+  const rightTag = doomed.length ? `<span class="tele-badge doom">⚠️ Danger tempête : ${esc(doomed.map(d => d.pl.name).join(', '))}</span>` : `<span>${v.last ? '🔥 Dernier plateau !' : v.players.length > 2 ? 'Arrivée après la première élimination' : 'Arrivée · 50 cases'}</span>`;
   el.innerHTML = `<div class="tele-meta">${leftTag}${rightTag}</div><div class="tele-track"><div class="tele-storm" style="width:${stormPct.toFixed(1)}%"></div><div class="tele-fin"></div>${pipsHtml}</div>`;
 }
 /* ---------- Réactions BD & Klaxon (#10) ---------- */
@@ -702,7 +702,7 @@ function renderReactBar() {
   bar.hidden = false;
   if (!bar.dataset.init) {
     bar.dataset.init = '1';
-    bar.innerHTML = '<span class="react-lbl">Ambiance</span>' + REACTS.map(([k, ic, txt]) => `<button type="button" data-react="${k}" title="${txt}">${ic} ${k === 'honk' ? 'Klaxon' : txt}</button>`).join('');
+    bar.innerHTML = '<span class="react-lbl" data-help="jeu:ambiance">Ambiance</span>' + REACTS.map(([k, ic, txt]) => `<button type="button" data-help="jeu:ambiance" data-react="${k}" title="${txt}">${ic} ${k === 'honk' ? 'Klaxon' : txt}</button>`).join('');
     bar.onclick = e => { const b = e.target.closest('[data-react]'); if (b) sendReact(b.dataset.react); };
   }
 }
@@ -758,7 +758,7 @@ function news(q, e, me) {
   else {
     html = '<span>' + esc(waiting(q)) + '</span>';
   }
-  if (me === null && radio.line) html += `<span class="pirate"><b>📻 Radio Pirate</b> ${esc(radio.line)}</span>`;
+  if (me === null && radio.line) html += `<span class="pirate" data-help="jeu:radio"><b>📻 Radio Pirate</b> ${esc(radio.line)}</span>`;
   const changed = html !== lastNews; lastNews = html;
   n.className = 'c' + who;
   n.innerHTML = html;
@@ -782,7 +782,7 @@ function kit(pl) {
   const c = CHIEFS[pl.chief], cars = shown.pieces.filter(p => p.owner === pl.id && p.card);
   if (!c && !cars.length) return '';
   const use = ({ card }) => (card.used ? ' Déjà servi cette manche.' : CARDS[card.id][2] ? ' Une fois par ' + CARDS[card.id][2] + '.' : '');
-  return `<details class="kit" ${kitOpen ? 'open' : ''}><summary>${c ? chiefPortrait(pl.chief, pl.id) + '<span>' + esc(c.name) + ', ' + esc(c.role) + '</span>' : 'Améliorations'}</summary>${c ? `<p><b>Atout.</b> ${esc(c.perk)}</p><p><b>${esc(c.title)} (${span(c.dice[c.special])}).</b> ${esc(c.about)}</p>` : ''}${cars.map(p => `<p><span class="upg u-${upgradeKind(p.card.id)} ${p.card.used ? 'tilt' : ''}">${upgradeIcon(p.card.id)}${KIND[p.size]} · ${esc(CARDS[p.card.id][0])}</span> ${esc(CARDS[p.card.id][1] + use(p))}</p>`).join('')}</details>`;
+  return `<details class="kit" ${kitOpen ? 'open' : ''}><summary>${c ? chiefPortrait(pl.chief, pl.id) + '<span>' + esc(c.name) + ', ' + esc(c.role) + '</span>' : 'Améliorations'}</summary>${c ? `<p><b>Atout.</b> ${esc(c.perk)}</p><p><b>${esc(c.title)} (${span(c.dice[c.special])}).</b> ${esc(c.about)}</p>` : ''}${cars.map(p => `<p><span data-help="carte:${p.card.id}" class="upg u-${upgradeKind(p.card.id)} ${p.card.used ? 'tilt' : ''}">${upgradeIcon(p.card.id)}${KIND[p.size]} · ${esc(CARDS[p.card.id][0])}</span> ${esc(CARDS[p.card.id][1] + use(p))}</p>`).join('')}</details>`;
 }
 $('panel').addEventListener('toggle', e => { if (e.target.isConnected && e.target.open !== kitOpen) { kitOpen = e.target.open; store.set('fiche', kitOpen); } }, true);
 function crew(p, q) {
@@ -851,10 +851,10 @@ function panel(q, me, any, veil, done) {
     ask = q.ask;
     act = q.options.map((o, i) => {
       if (o.about && typeof o.token === 'string' && CHIEFS[o.token]) {
-        return `<button class="choice choice-chief" data-act="pick:${i}">${chiefPortrait(o.token, me)}<b>${esc(o.text)}</b>${o.about.map(t => `<span>${esc(t)}</span>`).join('')}</button>`;
+        return `<button class="choice choice-chief" data-help="chef:${o.token}" data-act="pick:${i}">${chiefPortrait(o.token, me)}<b>${esc(o.text)}</b>${o.about.map(t => `<span>${esc(t)}</span>`).join('')}</button>`;
       }
       if (o.about && typeof o.token === 'number' && CARDS[o.token]) {
-        return `<button class="choice choice-tarot u-${upgradeKind(o.token)}" data-act="pick:${i}"><span class="tarot-badge">${upgradeIcon(o.token)}</span><b>${esc(o.text)}<i class="tarot-tag">${upgradeLabel(o.token)}</i></b>${o.about.map(t => `<span>${esc(t)}</span>`).join('')}</button>`;
+        return `<button class="choice choice-tarot u-${upgradeKind(o.token)}" data-help="carte:${o.token}" data-act="pick:${i}"><span class="tarot-badge">${upgradeIcon(o.token)}</span><b>${esc(o.text)}<i class="tarot-tag">${upgradeLabel(o.token)}</i></b>${o.about.map(t => `<span>${esc(t)}</span>`).join('')}</button>`;
       }
       return o.about ? `<button class="choice" data-act="pick:${i}"><b>${esc(o.text)}</b>${o.about.map(t => `<span>${esc(t)}</span>`).join('')}</button>` : o.cell && q.options.length > 8 ? '' : `<button class="${o.token == null || o.token === false ? '' : 'go'}" data-act="pick:${i}">${esc(o.text)}</button>`;
     }).join('');
