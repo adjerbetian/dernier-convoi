@@ -92,9 +92,9 @@ const TEXTS = {
     risk: ['Orange', 'Trajet risqué : danger, choc ou route encore inconnue.'],
     course: ['La course en un coup d’œil', 'Chaque pastille montre le véhicule le plus avancé d’un joueur, jusqu’à l’arrivée. La zone hachurée a déjà disparu derrière la tempête. Une pastille cerclée de rouge : ce joueur a un véhicule sur le plateau qui va disparaître.'],
     radio: ['Radio Pirate', 'Un commentateur raconte la course. C’est seulement pour l’ambiance.'],
-    ambiance: ['Klaxon et réactions', 'Pour chambrer les autres, sans effet sur la partie. La réaction ne s’affiche que sur l’appareil où l’on appuie.'],
+    diffusion: ['Mode télé', 'Cache la barre du haut pour laisser plus de place à la route. Pour la retrouver, touche le bouton en haut à droite.'],
     camera: ['Angle de caméra', 'Change la façon dont la route est filmée.'],
-    son: ['Son', 'Active ou coupe le son sur cet appareil.'],
+    son: ['Son', 'Chaque appui passe au réglage suivant : les bruitages, puis les bruitages avec les tambours, puis le silence. Cela ne règle que cet appareil.'],
     way: ['Case pâle', 'Le véhicule devra continuer après cette case, jusqu’à dépenser tous ses points.'],
   },
 };
