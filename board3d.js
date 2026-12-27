@@ -193,14 +193,19 @@ const MODELS = {
     k.box(0.6, 0.05, 0.56, c, [-0.42, 0.43, 0]).box(0.06, 0.26, 0.6, c, [-0.73, 0.56, 0], { rot: [0.05, 0, 0.08] }).box(0.07, 0.12, 0.16, RUST, [-0.735, 0.6, 0.12], { rot: [0.2, 0, 0.08] }); for (const s of SIDES) k.box(0.36, 0.04, 0.2, c, [-0.48, 0.56, s * 0.42]);
     for (const s of SIDES) { k.box(0.62, 0.11, 0.05, s > 0 ? c : CLOTH, [-0.42, 0.52, s * 0.29], { rot: [0, 0, s * 0.04] }).box(0.58, 0.09, 0.05, s > 0 ? RUST : c, [-0.43, 0.65, s * 0.29], { rot: [0, 0, -s * 0.05] }); }
     driver(k, -0.52, 0.86, 0, c, 1.05);
-    k.rod(0.05, 0.3, dark, [-0.3, 0.6, 0], [0, 0, 0], 6).box(0.045, 0.3, 0.4, STEEL, [-0.2, 0.86, 0], { rot: [0, 0, 0.18] }).box(0.05, 0.12, 0.14, RUST, [-0.18, 0.9, 0.12], { rot: [0, 0, 0.18] });
-    k.rod(0.045, 0.66, dark, [0.02, 0.9, 0], X, 7).rod(0.07, 0.12, metal, [0.34, 0.9, 0], X, 7);
+    k.rod(0.05, 0.3, dark, [-0.3, 0.6, 0], [0, 0, 0], 6);
     // pare-chocs tordu : rail et dents
     k.box(0.09, 0.15, 0.8, metal, [0.79, 0.3, 0], { rot: [0.07, 0.07, 0] });
     for (const [z, l] of [[-0.33, 0.24], [-0.12, 0.17], [0.1, 0.26], [0.32, 0.18]]) spike(k, cream, 0.83 + l / 2, 0.3 + z * -0.06, z, X, l, 0.06);
     drum(k, -0.34, 0.6, -0.14, RUST, [0, 0, 0], 0.08, 0.24);
     addClanKit(k, 'M', owner, c);
     return k;
+  },
+  /** Tourelle pivotante du Rafistolé (montée sur [-0.3, 0.6, 0]). */
+  turretM() {
+    const k = new Kit(), { metal, dark } = THEME;
+    k.box(0.045, 0.3, 0.4, STEEL, [0.1, 0.26, 0], { rot: [0, 0, 0.18] }).box(0.05, 0.12, 0.14, RUST, [0.12, 0.3, 0.12], { rot: [0, 0, 0.18] });
+    return k.rod(0.045, 0.66, dark, [0.32, 0.3, 0], X, 7).rod(0.07, 0.12, metal, [0.64, 0.3, 0], X, 7);
   },
   /** La Vieille Citerne : cuve rapiécée, passerelle, soc en poutrelles. */
   P(c, owner = 0) {
@@ -236,9 +241,14 @@ const MODELS = {
     for (const x of [-0.56, -0.12]) for (const s of [-1, 1]) k.wheel(0.23, 0.22, x, s * 0.42);
     k.rod(0.05, 0.6, metal, [0.86, 0.36, 0], X).box(1.4, 0.2, 0.76, c, [-0.02, 0.48, 0]).box(1.2, 0.06, 0.64, dark, [-0.02, 0.6, 0]);
     for (const s of [-1, 1]) for (const x of [-0.5, 0, 0.5]) k.box(0.4, 0.26, 0.06, x ? metal : cream, [x, 0.7, s * 0.37], { rot: [0, 0, x * 0.1] });
-    k.rod(0.34, 0.16, metal, [0, 0.72, 0], [0, 0, 0], 12).box(0.52, 0.32, 0.5, c, [-0.04, 0.95, 0], { front: 0.7, top: 0.8 });
-    for (const s of [-1, 1]) k.rod(0.055, 0.8, dark, [0.48, 0.98, s * 0.12], X).rod(0.075, 0.12, metal, [0.86, 0.98, s * 0.12], X);
-    return k.rod(0.12, 0.06, dark, [-0.1, 1.13, 0]);
+    return k.rod(0.34, 0.16, metal, [0, 0.72, 0], [0, 0, 0], 12);
+  },
+  /** Tourelle double canon 360° du Mastodonte (montée sur [0, 0.72, 0]). */
+  turretU(c) {
+    const k = new Kit(), { metal, dark } = THEME;
+    k.box(0.52, 0.32, 0.5, c, [-0.04, 0.23, 0], { front: 0.7, top: 0.8 });
+    for (const s of [-1, 1]) k.rod(0.055, 0.8, dark, [0.48, 0.26, s * 0.12], X).rod(0.075, 0.12, metal, [0.86, 0.26, s * 0.12], X);
+    return k.rod(0.12, 0.06, dark, [-0.1, 0.41, 0]);
   },
   C(c) {
     const k = new Kit(), { metal, dark, cream } = THEME;
@@ -338,6 +348,10 @@ const MAT = {
   shieldRing: new T.MeshBasicMaterial({ color: 0x8be2ff, transparent: true, opacity: 0.72, depthWrite: false }),
   hitch: toon({ color: 0x6f687a }),
   rocket: toon({ color: 0xe8412e }),
+  acidGlow: new T.MeshBasicMaterial({ color: 0xb6e02c, transparent: true, opacity: 0.42, depthWrite: false }),
+  harpoonBar: new T.MeshBasicMaterial({ color: 0xd8dce8 }),
+  harpoonHead: toon({ color: 0xffd21f }),
+  dangerSlab: toon({ color: 0x2b1822 }),
   acidPuff: [0xb6e02c, 0x8fae1f, 0xdcf774],
 };
 const shapes = {}, SCALE = { B: 0.56, L: 0.54, M: 0.76, P: 0.94, E: 0.78, T: 0.94, U: 0.84, C: 0.84, drone: 0.82 };
@@ -353,6 +367,11 @@ const FXGEO = {
   wing: (() => { const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute([0, 0, 0, -0.35, 0.04, 0.18, -0.22, 0, 0.58, 0.16, 0, 0.24], 3)); g.setIndex([0, 1, 2, 0, 2, 3]); g.computeVertexNormals(); return g; })(),
   tumble: new T.IcosahedronGeometry(0.32, 0),
   crater: new T.PlaneGeometry(1.55, 1.55).rotateX(-Math.PI / 2),
+  scorch: new T.PlaneGeometry(0.68, 0.54).rotateX(-Math.PI / 2),
+  acidRing: new T.RingGeometry(0.36, 0.78, 18).rotateX(-Math.PI / 2),
+  shockwave: new T.RingGeometry(0.68, 1.0, 26).rotateX(-Math.PI / 2),
+  harpoonBar: new T.BoxGeometry(1, 0.05, 0.05),
+  harpoonHead: new T.ConeGeometry(0.16, 0.42, 4).rotateZ(-Math.PI / 2),
   shrapnel: new T.OctahedronGeometry(0.2, 0),
   flag: (() => { const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute([0, 0.16, 0, 0, -0.16, 0, -0.52, 0.02, 0, -0.34, -0.14, 0], 3)); g.setIndex([0, 1, 2, 1, 3, 2]); g.computeVertexNormals(); return g; })(),
   chevron: (() => { const s = new T.Shape(); s.moveTo(0.32, 0); s.lineTo(-0.18, 0.28); s.lineTo(-0.04, 0); s.lineTo(-0.18, -0.28); s.closePath(); return new T.ShapeGeometry(s).rotateX(-Math.PI / 2); })(),
@@ -527,11 +546,66 @@ function iconTex(kind) {
   return comics[key];
 }
 
+/** Texture hexagonale pleine pour les cases de danger caché : masque totalement le terrain en dessous. */
+function dangerTileTex(behind) {
+  const key = 'dangerHex:' + (behind ? 1 : 0);
+  if (!comics[key]) {
+    const c = document.createElement('canvas'); c.width = c.height = 256;
+    const g = c.getContext('2d'), cx = 128, cy = 128, R = 122;
+    const hexPath = r => {
+      g.beginPath();
+      for (let i = 0; i < 6; i++) {
+        const a = Math.PI / 6 + i * Math.PI / 3;
+        const x = cx + Math.cos(a) * r, y = cy + Math.sin(a) * r;
+        i ? g.lineTo(x, y) : g.moveTo(x, y);
+      }
+      g.closePath();
+    };
+    hexPath(R); g.fillStyle = '#f8e2b2'; g.fill();
+    g.save(); g.clip();
+    // Légères hachures BD diagonales façon tôle peinte
+    g.strokeStyle = 'rgba(227,21,27,0.12)'; g.lineWidth = 10;
+    for (let d = -260; d < 520; d += 28) { g.beginPath(); g.moveTo(d, 0); g.lineTo(d - 256, 256); g.stroke(); }
+    g.restore();
+    // Bordure extérieure encre + liseré rouge de danger en pointillés
+    hexPath(R - 4); g.lineWidth = 12; g.strokeStyle = '#17121f'; g.stroke();
+    hexPath(R - 17); g.save(); g.setLineDash([18, 10]); g.lineWidth = 7; g.strokeStyle = '#e3151b'; g.stroke(); g.restore();
+    // Grand triangle rouge de danger centré et orienté vers la caméra
+    g.save(); g.translate(cx, cy); if (behind) g.rotate(Math.PI / 2);
+    const tri = (r, oy) => {
+      g.beginPath();
+      g.moveTo(0, oy - r); g.lineTo(r * 0.94, oy + r * 0.68); g.lineTo(-r * 0.94, oy + r * 0.68);
+      g.closePath();
+    };
+    g.lineJoin = 'round';
+    tri(78, 8); g.fillStyle = '#e3151b'; g.fill(); g.lineWidth = 11; g.strokeStyle = '#17121f'; g.stroke();
+    tri(49, 10); g.fillStyle = '#fff9eb'; g.fill();
+    // Point d'exclamation BD bien lisible
+    g.fillStyle = '#17121f';
+    g.beginPath(); g.moveTo(-10, -24); g.lineTo(10, -24); g.lineTo(6, 17); g.lineTo(-6, 17); g.closePath(); g.fill();
+    g.beginPath(); g.arc(0, 31, 8.5, 0, Math.PI * 2); g.fill();
+    g.restore();
+    const t = new T.CanvasTexture(c); t.encoding = T.sRGBEncoding;
+    comics[key] = new T.MeshBasicMaterial({ map: t });
+  }
+  return comics[key];
+}
+
 function model(kind, owner) {
   const g = new T.Group(), geo = shape(kind, owner), body = new T.Mesh(geo, MAT.paint), edge = new T.Mesh(geo, MAT.line);
   body.castShadow = true;
   const chassis = new T.Group(); chassis.add(body, edge); g.add(chassis);
   g.scale.setScalar(SCALE[kind]); g.body = body; g.edge = edge; g.chassis = chassis;
+
+  if (kind === 'M' || kind === 'U') {
+    const tgeo = shape(kind === 'M' ? 'turretM' : 'turretU', owner);
+    const turret = new T.Group(), gun = new T.Group();
+    const tb = new T.Mesh(tgeo, MAT.paint), te = new T.Mesh(tgeo, MAT.line);
+    tb.castShadow = true; gun.add(tb, te); turret.add(gun);
+    turret.position.set(kind === 'M' ? -0.3 : 0, kind === 'M' ? 0.6 : 0.72, 0);
+    chassis.add(turret);
+    g.turret = turret; g.turretGun = gun; g.turretBody = tb;
+  }
 
   if (kind === 'L' || kind === 'M' || kind === 'P') {
     // Roues séparées qui tournent et braquent (#4) + pics pour le clan Violet (#2)
@@ -629,7 +703,7 @@ function model(kind, owner) {
     wr.scale.setScalar(0.55); wr.position.set(0, kind === 'B' ? 1.15 : 1.65, 0); wr.renderOrder = 12; wr.visible = false;
     chassis.add(wr); g.wrench = wr;
   }
-  // Dôme Bouclier 3D translucide (Anselme Carapace, #3)
+  // Dôme Bouclier 3D translucide + stigmates de dégâts progressifs (capot noirci, flaque toxique)
   if ('LMPBTUC'.includes(kind)) {
     const sh = new T.Group(); sh.visible = false;
     const dome = new T.Mesh(FXGEO.dome, MAT.shieldDome); dome.renderOrder = 8;
@@ -638,6 +712,16 @@ function model(kind, owner) {
     const sx = kind === 'B' ? 0.68 : 'PTUC'.includes(kind) ? 1.28 : 1.05;
     sh.scale.set(sx, kind === 'B' ? 0.92 : 'PTUC'.includes(kind) ? 1.38 : 1.05, kind === 'B' ? 0.62 : 0.9);
     chassis.add(sh); g.shieldDome = sh;
+    // Capot noirci dès 1 dégât
+    const scMat = shapes.scorchDecal || (shapes.scorchDecal = new T.MeshBasicMaterial({ map: iconTex('crater'), transparent: true, opacity: 0.78, depthWrite: false }));
+    const sc = new T.Mesh(FXGEO.scorch, scMat);
+    sc.position.set(kind === 'P' ? 0.65 : kind === 'T' ? 0.45 : kind === 'M' ? 0.35 : 0.25, kind === 'P' ? 0.78 : kind === 'T' ? 0.87 : kind === 'M' ? 0.61 : kind === 'B' ? 0.44 : 0.41, 0);
+    sc.scale.setScalar(kind === 'B' ? 0.55 : 'PTUC'.includes(kind) ? 1.15 : 0.85);
+    sc.visible = false; sc.renderOrder = 5; chassis.add(sc); g.scorch = sc;
+    // Halo toxique au sol si corrodé
+    const ar = new T.Mesh(FXGEO.acidRing, MAT.acidGlow);
+    ar.position.y = 0.04; ar.scale.setScalar(kind === 'B' ? 0.7 : 'PTUC'.includes(kind) ? 1.25 : 0.95);
+    ar.visible = false; ar.renderOrder = 3; g.add(ar); g.acidRing = ar;
   }
   if (kind === 'drone') {
     g.rotors = [1, 3, 5, 7].map(a => { const m = new T.Mesh(new T.CylinderGeometry(0.27, 0.27, 0.02, 14), new T.MeshBasicMaterial({ color: 0xfff6e2, transparent: true, opacity: 0.62 })); m.position.set(Math.cos(a * Math.PI / 4) * 0.52, 0.14, Math.sin(a * Math.PI / 4) * 0.52); const b = new T.Mesh(new T.BoxGeometry(0.5, 0.03, 0.05), new T.MeshBasicMaterial({ color: THEME.ink })); m.add(b); chassis.add(m); return m; });
@@ -649,8 +733,20 @@ function model(kind, owner) {
 
 const hexShape = r => { const s = new T.Shape(); for (let i = 0; i < 6; i++) { const a = Math.PI / 6 + i * Math.PI / 3; s[i ? 'lineTo' : 'moveTo'](r * Math.cos(a), r * Math.sin(a)); } s.closePath(); return s; };
 const flat = g => g.rotateX(-Math.PI / 2);
+function hexCapGeo(r) {
+  const g = new T.ShapeGeometry(hexShape(r)), P = g.attributes.position, U = g.attributes.uv;
+  for (let i = 0; i < P.count; i++) U.setXY(i, 0.5 + P.getX(i) / (2 * r), 0.5 + P.getY(i) / (2 * r));
+  return flat(g);
+}
 const ringShape = (() => { const s = hexShape(0.93); s.holes.push(hexShape(0.76)); return s; })();
-const GEO = { fill: flat(new T.ShapeGeometry(hexShape(0.93))), ring: flat(new T.ShapeGeometry(ringShape)), puff: new T.IcosahedronGeometry(1, 1), tile: new T.CylinderGeometry(0.975, 0.985, 0.4, 6).translate(0, -0.2, 0) };
+const GEO = {
+  fill: flat(new T.ShapeGeometry(hexShape(0.93))),
+  ring: flat(new T.ShapeGeometry(ringShape)),
+  puff: new T.IcosahedronGeometry(1, 1),
+  tile: new T.CylinderGeometry(0.975, 0.985, 0.4, 6).translate(0, -0.2, 0),
+  dangerSlab: new T.CylinderGeometry(0.975, 0.985, 0.08, 6).translate(0, 0.04, 0),
+  dangerCap: hexCapGeo(0.96),
+};
 const HALO = { focus: new T.MeshBasicMaterial({ color: 0xffffff, transparent: true, depthWrite: false }), live: new T.MeshBasicMaterial({ color: THEME.aim, transparent: true, depthWrite: false }) };
 const height = { '*': 0.1, x: -0.05, '>': 0, '=': 0, '.': 0.1, '~': -0.07, '#': 0.1 };
 
@@ -663,7 +759,7 @@ class Board3D {
     this.el = el; this.onPick = onPick; this.items = new Map(); this.picks = []; this.sig = ''; this.pan = 0; this.look = null;
     this.shake = 0; this.time = 0; this.hitstop = 0; this.slowmo = null; this.actionCam = null; this.prevBase = null; this.sunset = 0;
     this.camMode = 'classic';   // classic | chase | heli (#5)
-    this.paths = null; this.shooter = null; this.hoverPick = null; this.rearDoom = false; this.lightningT = 0; this.nextBolt = 4.5;
+    this.paths = null; this.shooter = null; this.hoverPick = null; this.hoverCellKey = ''; this.rearDoom = false; this.lightningT = 0; this.nextBolt = 4.5;
 
     const gl = this.gl = new T.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
     gl.outputEncoding = T.sRGBEncoding; gl.shadowMap.enabled = true; gl.shadowMap.type = T.PCFShadowMap;
@@ -694,6 +790,7 @@ class Board3D {
     sc.add(this.doomBorder);
 
     this.tracks = []; this.bits = []; this.pops = []; this.debris = []; this.shrapnel = []; this.rockets = []; this.craters = []; this.falling = []; this.fireworks = []; this.acidCells = [];
+    this.flips = []; this.shockwaves = []; this.harpoons = []; this.biomeZones = []; this.dominantBiome = 'sand'; this.lastShotFrom = null;
     this.wall = 0; this.stormSurge = 0; this.finishX = null; this.nextRocket = false;
     this.initAmbient();
     this.input();
@@ -738,17 +835,23 @@ class Board3D {
     this.cam.aspect = w / h; this.look = null; if (this.v) this.frame(0);
   }
 
-  /* ---------- décor + accessoires thématiques par plateau (#3) ---------- */
+  /* ---------- décor + accessoires thématiques & biomes par plateau ---------- */
   build(v) {
-    this.blazes = []; this.acidCells = [];
+    this.blazes = []; this.acidCells = []; this.biomeZones = [];
     this.world.traverse(o => { if (o.isInstancedMesh) o.dispose(); if (o.userData.own) { o.geometry.dispose(); } }); this.world.clear();
     const at = new T.Matrix4(), q = new T.Quaternion(), e = new T.Euler(), col = new T.Color(), up = [], put = (m, i, x, y, z, ry, s) => { q.setFromEuler(e.set(0, ry, 0)); at.compose(new T.Vector3(x, y, z), q, Array.isArray(s) ? new T.Vector3(...s) : new T.Vector3(s, s, s)); m.setMatrixAt(i, at); };
     const tiles = new T.InstancedMesh(GEO.tile, toon({}), 180); tiles.receiveShadow = true;
     const rocks = [], ruts = [], cracks = [];
     let i = 0;
     for (let c = v.base; c < v.base + 30; c++) for (let r = 0; r < 6; r++) {
+      const k = v.tokens[r + ',' + c], hid = k === '?';
       const t = terrain(v, r, c), p = t === '=' ? THEME.road : t === '.' || t === '*' ? THEME.side : t === '~' ? THEME.mud : t === 'x' ? THEME.acid : t === '>' ? THEME.ramp : THEME.rock, x = px(r, c), z = pz(r), h = hash(r, c);
-      put(tiles, i, x, height[t], z, 0, 1); tiles.setColorAt(i++, col.set(p[Math.floor(h * p.length)]));
+      // Case danger caché : hauteur et socle uniformes pour ne rien révéler du terrain en dessous
+      put(tiles, i, x, hid ? 0.06 : height[t], z, 0, 1); tiles.setColorAt(i++, col.set(hid ? 0x2b1822 : p[Math.floor(h * p.length)]));
+      if (hid) {
+        this.token('?', x, 0.06, z);
+        continue;
+      }
       if (t === '#') rocks.push([x, 0, z, h * 6, 0.95 + h * 0.3, h]);
       if (v.rubble && v.rubble[r + ',' + c]) for (let j = 0; j < 5; j++) { const a = j * 1.26 + h * 6, d = 0.62 + 0.2 * hash(r, c, j); rocks.push([x + Math.cos(a) * d, 0.06, z + Math.sin(a) * d, a * 3, 0.15 + 0.13 * hash(c, r, j), h]); }
       if (t === '~') ruts.push([x, z, h]);
@@ -756,15 +859,19 @@ class Board3D {
       if (t === '=' && h > 0.72) cracks.push([x, z, h]);
       if (t === '.' && h > 0.8) up.push([x + 0.35, z - 0.3, h]);
       if ('*x>'.includes(t)) this.hazard(t, x, height[t], z, h);
-      const k = v.tokens[r + ',' + c];
       if (k) this.token(k, x, height[t], z);
     }
     this.world.add(tiles);
 
-    // Accessoires de bord de route propres au nom de chaque plateau (#3)
+    // Accessoires de bord de route + météo de biome par plateau
     const propBuckets = { barrier: [], cone: [], pillar: [], crane: [], reed: [], drum: [], signpost: [] };
     for (const pl of v.plates) {
       const title = PLATES[pl.face][0];
+      const biome = /Fournaise|Raffinerie|carburant/.test(title) ? 'fire'
+        : /rejet|Digue/.test(title) ? 'acid'
+        : /Marécage|boueux/.test(title) ? 'swamp'
+        : /Casse|Défilé|Faille|Carrière|Pont|Chantier/.test(title) ? 'rust' : 'sand';
+      this.biomeZones.push({ minX: pl.base * W, maxX: (pl.base + 10) * W, kind: biome });
       for (let j = 0; j < 6; j++) {
         const s = j % 2, x = (pl.base + 1 + j * 1.55 + hash(pl.base, j) * 0.6) * W;
         const z = s ? 5 * H + 2.1 + hash(pl.base, j, 2) * 2.1 : -2.2 - hash(pl.base, j, 2) * 2.2;
@@ -786,6 +893,8 @@ class Board3D {
         }
       }
     }
+    const specialZone = this.biomeZones.find(z => z.kind !== 'sand');
+    this.dominantBiome = specialZone ? specialZone.kind : 'sand';
     for (const key in propBuckets) {
       const list = propBuckets[key];
       if (!list.length) continue;
@@ -860,15 +969,11 @@ class Board3D {
   }
   token(kind, x, y, z) {
     if (kind === '?') {
-      if (!shapes.sign) {
-        const up = [-Math.PI / 2, 0, 0], tri = (r, h) => new T.CylinderGeometry(r, r, h, 3);
-        shapes.sign = new Kit().add(tri(0.72, 0.1), THEME.sign, [0, 0, 0], up).add(tri(0.44, 0.04), 0xffffff, [0, 0, 0.045], up).geometry();
-        const c = document.createElement('canvas'); c.width = c.height = 128; const d = c.getContext('2d'); d.fillStyle = '#17121f';
-        d.beginPath(); d.moveTo(47, 8); d.lineTo(81, 8); d.lineTo(73, 82); d.lineTo(55, 82); d.fill(); d.beginPath(); d.arc(64, 105, 15, 0, 7); d.fill();
-        const t = new T.CanvasTexture(c); t.encoding = T.sRGBEncoding; shapes.bang = new T.MeshBasicMaterial({ map: t, transparent: true }); shapes.pane = new T.PlaneGeometry(0.42, 0.42);
-      }
-      const g = new T.Group(), m = new T.Mesh(shapes.sign, MAT.paint), s = new T.Mesh(shapes.pane, shapes.bang); m.castShadow = true; s.position.set(0, 0.03, 0.07); g.add(m, new T.Mesh(shapes.sign, MAT.line), s);
-      g.rotation.order = 'YXZ'; g.rotation.set(-0.55, this.behind() ? -Math.PI / 2 : document.body.classList.contains('tv') ? 0 : -0.6, 0); g.position.set(x, y + 0.36, z); this.world.add(g);
+      // Dalle hexagonale pleine recouvrant toute la case pour cacher complètement le dessous
+      const g = new T.Group();
+      const slab = new T.Mesh(GEO.dangerSlab, MAT.dangerSlab); slab.castShadow = true; slab.receiveShadow = true;
+      const cap = new T.Mesh(GEO.dangerCap, dangerTileTex(this.behind())); cap.position.y = 0.084;
+      g.add(slab, cap); g.position.set(x, y, z); this.world.add(g);
     } else if (kind === 'huile') {
       if (!shapes.oil) { shapes.oil = new T.SphereGeometry(0.5, 18, 6); shapes.oilm = new T.MeshPhongMaterial({ color: 0x15101c, specular: 0xb9a8ff, shininess: 60 }); }
       for (const [a, b, s] of [[0, 0, 1.1], [0.42, 0.3, 0.55], [-0.4, 0.28, 0.5], [0.2, -0.42, 0.45]]) { const m = new T.Mesh(shapes.oil, shapes.oilm); m.scale.set(s, 0.06, s * 0.85); m.position.set(x + a, y + 0.01, z + b); this.world.add(m); }
@@ -880,6 +985,7 @@ class Board3D {
     if (pickKey === this.lastGuide) return;
     this.lastGuide = pickKey;
     while (this.guides.children.length) { const ch = this.guides.children.pop(); if (ch.material && ch.userData.ownMat) ch.material.dispose(); if (ch.geometry && ch.userData.ownGeo) ch.geometry.dispose(); }
+    for (const it of this.items.values()) it.aimYaw = null;
     if (!pickKey || !this.v) return;
     if (pickKey.startsWith('way:') && this.paths && this.paths[pickKey]) {
       const { pts, tone } = this.paths[pickKey];
@@ -909,6 +1015,10 @@ class Board3D {
       const ret = new T.Mesh(new T.PlaneGeometry(1.7, 1.7).rotateX(-Math.PI / 2), new T.MeshBasicMaterial({ map: iconTex('reticle'), transparent: true, depthWrite: false }));
       ret.position.set(b.x, 0.16, b.z); ret.renderOrder = 7; ret.userData = { spin: true, ownGeo: true, ownMat: true };
       this.guides.add(tube, ret);
+      // Oriente la tourelle 3D du tireur (M ou U) vers la cible visée
+      const shPiece = this.v.pieces.find(p => !p.waiting && p.r === this.shooter[0] && p.x === this.shooter[1] && (p.size === 'M' || p.size === 'U'));
+      const shItem = shPiece && this.items.get('p' + shPiece.id);
+      if (shItem && shItem.g.turret) shItem.aimYaw = -Math.atan2(b.z - a.z, b.x - a.x) - (shItem.g.rotation.y || 0);
     }
   }
 
@@ -1004,6 +1114,32 @@ class Board3D {
     g.position.set(ax, 1.1, az); this.fx.add(g);
     this.rockets.push({ g, ax, az, bx, bz, hit, t: 0, dur: 0.52 });
   }
+  spawnTokenFlip(x, z) {
+    if (calm.matches) return;
+    const g = new T.Group();
+    const slab = new T.Mesh(GEO.dangerSlab, MAT.dangerSlab);
+    const cap = new T.Mesh(GEO.dangerCap, dangerTileTex(this.behind())); cap.position.y = 0.084;
+    g.add(slab, cap); g.position.set(x, 0.12, z);
+    this.fx.add(g);
+    this.flips.push({ g, x, z, t: 0, dur: 0.56 });
+  }
+  spawnShockwave(x, z, color = 0xffa21f, maxR = 2.9, dur = 0.52) {
+    if (calm.matches) return;
+    const mat = new T.MeshBasicMaterial({ color, transparent: true, opacity: 0.92, depthWrite: false, side: T.DoubleSide });
+    const m = new T.Mesh(FXGEO.shockwave, mat);
+    m.position.set(x, 0.15, z); m.scale.setScalar(0.25); m.renderOrder = 6;
+    this.fx.add(m);
+    this.shockwaves.push({ m, mat, maxR, t: 0, dur });
+  }
+  spawnHarpoon(ax, az, bx, bz) {
+    if (calm.matches) return;
+    const g = new T.Group();
+    const bar = new T.Mesh(FXGEO.harpoonBar, MAT.harpoonBar);
+    const head = new T.Mesh(FXGEO.harpoonHead, MAT.harpoonHead);
+    head.add(new T.Mesh(FXGEO.harpoonHead, outline(0.03)));
+    g.add(bar, head); this.fx.add(g);
+    this.harpoons.push({ g, bar, head, ax, az, bx, bz, t: 0, dur: 0.62 });
+  }
   spawnFireworks(x, z, winnerColor) {
     const palette = [winnerColor, 0xffe04a, 0xffffff, 0xff5a2e, 0x56d8ff];
     for (let b = 0; b < 5; b++) {
@@ -1011,9 +1147,10 @@ class Board3D {
     }
     if (this.finishX != null) for (const pz2 of [-1.7, 5 * H + 1.7]) this.puff(this.finishX + 0.5, 3.3, pz2, 24, [winnerColor, 0xfff3b0, 0xffffff], 0.36, 2.8, 2.1, -1.2);
   }
-  focusAction(x, z, dur = 1.15, strength = 0.32) {
+  focusAction(x, z, dur = 1.15, strength = 0.32, tag = '') {
     if (calm.matches || !document.body.classList.contains('tv')) return;
-    this.actionCam = { x, z, t: 0, dur, strength };
+    this.actionCam = { x, z, t: 0, dur, strength, sweep: (Math.random() < 0.5 ? 1 : -1) * 0.24 };
+    if (tag) this.cue({ kind: 'cinema', tag, dur: Math.round(dur * 1000) });
   }
 
   /* ---------- état de la partie ---------- */
@@ -1024,15 +1161,18 @@ class Board3D {
     for (const d of this.debris) this.fx.remove(d.g); this.debris = [];
     for (const sh of this.shrapnel) { this.fx.remove(sh.m); sh.m.material.dispose(); } this.shrapnel = [];
     for (const rk of this.rockets) this.fx.remove(rk.g); this.rockets = [];
+    for (const fl of this.flips) this.fx.remove(fl.g); this.flips = [];
+    for (const sw of this.shockwaves) { this.fx.remove(sw.m); sw.mat.dispose(); } this.shockwaves = [];
+    for (const hp of this.harpoons) this.fx.remove(hp.g); this.harpoons = [];
     for (const f of this.falling) { this.fx.remove(f.mesh); f.mesh.dispose(); } this.falling = [];
     this.hitches.clear();
-    this.fireworks = []; this.bits = []; this.actionCam = null; this.slowmo = null; this.hitstop = 0; this.stormSurge = 0; this.nextRocket = false;
+    this.fireworks = []; this.bits = []; this.actionCam = null; this.slowmo = null; this.hitstop = 0; this.stormSurge = 0; this.nextRocket = false; this.lastShotFrom = null;
   }
   /** Dessine un trajet : liste de cases, dans l'ordre. Vide : efface. */
   trail(cells = []) {
     if (!this.way) { this.way = new T.Group(); this.scene.add(this.way); this.ink = [new T.MeshBasicMaterial({ color: THEME.ink, depthTest: false, transparent: true }), new T.MeshBasicMaterial({ color: 0xffffff, depthTest: false, transparent: true })]; this.bar = new T.BoxGeometry(1, 0.02, 1); this.dot = new T.CylinderGeometry(1, 1, 0.02, 20); }
     this.way.clear();
-    const at = cells.map(([r, x]) => [px(r, x), (height[terrain(this.v, r, x)] || 0) + 0.12, pz(r)]);
+    const at = cells.map(([r, x]) => [px(r, x), this.v && this.v.tokens[r + ',' + x] === '?' ? 0.19 : (height[terrain(this.v, r, x)] || 0) + 0.12, pz(r)]);
     this.ink.forEach((mat, k) => at.forEach(([x, y, z], i) => {
       const add = (geo, sx, sz, X, Z, turn) => { const o = new T.Mesh(geo, mat); o.scale.set(sx, 1, sz); o.position.set(X, y, Z); o.rotation.y = turn; o.renderOrder = 12 + k; this.way.add(o); };
       const size = (i === at.length - 1 ? 0.27 : 0.15) - k * 0.06; add(this.dot, size, size, x, z, 0);
@@ -1063,7 +1203,7 @@ class Board3D {
     if (msig !== this.msig) {
       this.msig = msig; this.trail(); this.marks.clear(); this.picks = []; this.cursor = -1; this.updateGuides(null);
       for (const c of cells) {
-        const tone = ['bad', 'aim', 'go', 'plus', 'risk'].includes(c.tone) ? c.tone : 'pick', dim = c.dim || c.tone === 'free', t = terrain(v, c.r, c.x), y = (height[t] || 0) + 0.04, x = px(c.r, c.x), z = pz(c.r), key = tone + (c.dim ? '-f' : c.tone === 'free' ? 'f' : '');
+        const tone = ['bad', 'aim', 'go', 'plus', 'risk'].includes(c.tone) ? c.tone : 'pick', dim = c.dim || c.tone === 'free', t = terrain(v, c.r, c.x), hid = v.tokens[c.r + ',' + c.x] === '?', y = hid ? 0.165 : (height[t] || 0) + 0.04, x = px(c.r, c.x), z = pz(c.r), key = tone + (c.dim ? '-f' : c.tone === 'free' ? 'f' : '');
         const m = this.tones || (this.tones = {});
         if (!m[key]) m[key] = [new T.MeshBasicMaterial({ color: THEME[tone], transparent: true, opacity: c.dim ? 0.2 : dim ? 0.12 : 0.5, depthWrite: false }), new T.MeshBasicMaterial({ color: THEME[tone], transparent: true, opacity: c.dim ? 0.55 : dim ? 0.35 : 1, depthWrite: false })];
         for (const [g, mat] of [[GEO.fill, m[key][0]], [GEO.ring, m[key][1]]]) { const o = new T.Mesh(g, mat); o.position.set(x, y, z); o.renderOrder = 2; this.marks.add(o); }
@@ -1083,6 +1223,7 @@ class Board3D {
       if (!it) {
         it = make(); it.g.position.set(tx, 0, tz); it.x = tx; it.z = tz; it.r = r; it.cx = x; it.yaw = 0; it.lift = 0;
         it.turboT = 0; it.driftT = 0; it.repairT = 0; it.oilT = 0; it.dizzyT = 0; it.droneDropT = it.drone ? 0.55 : 0; it.trackAcc = 0; it.bounceT = 0; it.brakeT = 0; it.wheelRot = 0; it.corkscrew = false;
+        it.turretYaw = 0; it.turretHold = 0; it.recoilT = 0; it.aimYaw = null;
         this.cars.add(it.g); this.items.set(key, it);
       }
       if (it.x !== tx || it.z !== tz) {
@@ -1108,6 +1249,7 @@ class Board3D {
       it.g.body.material = it.dead ? MAT.dead : it.out ? MAT.faded : MAT.paint; it.halo.visible = live.includes(p.id) || focus === p.id; it.halo.material = live.includes(p.id) ? HALO.live : HALO.focus;
       const done = p.played && v.car !== p.id && v.mate !== p.id && !it.out && !it.dead;
       if (done) it.g.body.material = MAT.done;
+      if (it.g.turretBody) it.g.turretBody.material = it.g.body.material;
       const mark = (p.die || '') + (done ? 'd' : '') + p.dmg.length + (p.fire ? 'f' : '') + (p.acid ? 'c' : '') + (p.shield ? 's' : '') + (p.card ? 'u' + (p.card.used ? '1' : '0') : '') + (p.blaze || '');
       if (it.mark !== mark) {
         it.mark = mark; it.n = p.dmg.length; it.pips.clear();
@@ -1143,6 +1285,15 @@ class Board3D {
     const it = e.piece != null ? this.items.get('p' + e.piece) : null;
     if (e.kind === 'shot') {
       const a = new T.Vector3(px(...e.from), 0.75, pz(e.from[0])), b = new T.Vector3(px(...e.cell), 0.5, pz(e.cell[0]));
+      this.lastShotFrom = [a.x, a.z];
+      // Braquage + recul instantané de la tourelle 3D du tireur (M ou U)
+      const shPiece = this.v && this.v.pieces.find(p => !p.waiting && p.r === e.from[0] && p.x === e.from[1] && (p.size === 'M' || p.size === 'U'));
+      const shItem = (shPiece && this.items.get('p' + shPiece.id)) || it;
+      if (shItem && shItem.g.turret) {
+        shItem.turretYaw = -Math.atan2(b.z - a.z, b.x - a.x) - (shItem.g.rotation.y || 0);
+        shItem.turretHold = 1.15;
+        shItem.recoilT = 0.28;
+      }
       if (!e.hit) b.add(new T.Vector3(0.6, 0.5, 0.7));
       if (this.nextRocket) {
         this.nextRocket = false;
@@ -1181,6 +1332,12 @@ class Board3D {
           this.addTrack(it.x, it.z, 0.65, 0x1e1824, it.size, true);
         }
         this.cue({ kind: 'speed', tone: 'drift' });
+      } else if (txt.startsWith('Harpon') && it) {
+        const from = this.lastShotFrom || [it.x - 2.6, it.z];
+        this.spawnHarpoon(from[0], from[1], it.x, it.z);
+        this.popComic('HARPON!', it.x, 2.0, it.z, '#ffd21f', '#17121f', 1.75);
+        this.puff(it.x, 0.65, it.z, 16, THEME.weld, 0.14, 4.0, 0.55, 7);
+        this.focusAction(it.x, it.z, 1.15, 0.28);
       } else if (/^(Réparation|Atelier|Pièces)/.test(txt) && it) {
         it.repairT = 1.4; it.bounceT = 0.45;
         this.popComic('CLAC!', it.x, 2.0, it.z, '#a8f4ff', '#17121f', 1.55);
@@ -1195,8 +1352,9 @@ class Board3D {
         this.popComic('ROQUETTE!', it.x, 2.15, it.z, '#e3151b', '#ffe04a', 1.8);
         this.puff(it.x - 0.5, 1.1, it.z, 18, THEME.smoke, 0.26, 2.8, 0.9, -0.6);
       } else if (txt.startsWith('Largage') && it) {
-        this.boom(it.x, it.z, 1.45); this.spawnDebris(it.x, it.z, 4);
+        this.boom(it.x, it.z, 1.45); this.spawnDebris(it.x, it.z, 4); this.spawnShockwave(it.x, it.z, 0xff6a14, 3.4, 0.58);
         this.popComic('LARGAGE!', it.x, 2.2, it.z, '#ff6a14', '#fff', 1.95);
+        this.focusAction(it.x, it.z, 1.3, 0.34, 'LARGAGE !');
         this.cue({ kind: 'flash', tone: 'boom' });
       } else if (txt.includes('pulvérise') && e.cell) {
         const rx = px(...e.cell), rz = pz(e.cell[0]);
@@ -1264,7 +1422,7 @@ class Board3D {
       this.spawnFireworks(fx, fz, wcol);
       this.popComic('VICTOIRE!', fx, 2.7, fz, '#ffd21f', '#17121f', 2.3, 2.6);
       if (!calm.matches) this.slowmo = { t: 0, dur: 1.1, rate: 0.3 };
-      this.focusAction(fx, fz, 2.0, 0.32);
+      this.focusAction(fx, fz, 2.1, 0.32, 'PHOTO-FINISH !');
       return;
     }
     if (e.kind === 'out') {
@@ -1275,15 +1433,16 @@ class Board3D {
     if (!e.cell) return;
     const x = px(...e.cell), z = pz(e.cell[0]);
     if (e.kind === 'token') {
+      this.spawnTokenFlip(x, z);
       if (e.token === 'route') { this.popComic('OUF!', x, 1.75, z, '#1fae3c', '#fff', 1.45); this.puff(x, 0.4, z, 12, [0x4be36d, 0xfff3b0, 0xffffff], 0.16, 2.4, 0.7, 2); }
-      else if (e.token === 'mine') { this.popComic('MINE!', x, 1.9, z, '#e3151b', '#ffe04a', 1.7); this.puff(x, 0.25, z, 14, THEME.fire, 0.25, 2.4, 0.65); }
+      else if (e.token === 'mine') { this.popComic('MINE!', x, 1.9, z, '#e3151b', '#ffe04a', 1.7); this.puff(x, 0.25, z, 14, THEME.fire, 0.25, 2.4, 0.65); this.spawnShockwave(x, z, 0xe3151b, 2.5, 0.48); }
       else if (e.token === 'boue') { this.popComic('SPLASH!', x, 1.65, z, '#7a4d33', '#fff4dc', 1.45); this.puff(x, 0.15, z, 16, THEME.mud, 0.22, 2.8, 0.75, 7); }
       else if (e.token === 'huile') { this.popComic('GLISS!', x, 1.65, z, '#2a1d3d', '#ffd21f', 1.45); this.puff(x, 0.15, z, 14, THEME.oil, 0.18, 2.6, 0.7, 6); }
       else if (e.token === 'epave') { this.popComic('ÉPAVE!', x, 1.85, z, '#6d6470', '#fff', 1.55); this.puff(x, 0.2, z, 12, THEME.dust, 0.24, 2.0, 0.7); }
       else if (e.token === 'nappe') { this.popComic('BRASIER!', x, 1.95, z, '#ff6a14', '#ffe04a', 1.75); this.puff(x, 0.3, z, 20, THEME.fire, 0.28, 3.2, 0.85, -1); }
       else if (e.token === 'toxique') { this.popComic('SPLORCH!', x, 1.8, z, '#8fae1f', '#17121f', 1.65); this.puff(x, 0.2, z, 18, MAT.acidPuff, 0.22, 3.0, 0.85, 5); }
       else if (e.token === 'tremplin') { this.popComic('SAUT!', x, 2.0, z, '#ffd21f', '#17121f', 1.75); this.puff(x, 0.2, z, 14, THEME.dust, 0.24, 3.2, 0.65, 2); }
-      else if (e.token === 'citerne') { this.boom(x, z, 1.45); this.popComic('KABOOM!', x, 2.2, z, '#e3151b', '#ffe04a', 2.1); }
+      else if (e.token === 'citerne') { this.boom(x, z, 1.45); this.spawnShockwave(x, z, 0xff6a14, 3.6, 0.6); this.popComic('KABOOM!', x, 2.2, z, '#e3151b', '#ffe04a', 2.1); this.focusAction(x, z, 1.25, 0.34, 'KABOOM !'); }
       else if (e.token === 'caisse') { this.popComic('BONUS!', x, 1.85, z, '#1fae3c', '#fff', 1.6); this.puff(x, 0.4, z, 16, THEME.weld, 0.14, 3.4, 0.7, 4); }
       return;
     }
@@ -1292,10 +1451,11 @@ class Board3D {
       this.puff(x, 0.5, z, abordage ? 28 : 20, [0xfff3b0, 0xffd21f, 0xffffff], 0.14, 4.8, 0.55, 6);
       this.puff(x, 0.3, z, 10, abordage ? THEME.fire : THEME.dust, 0.32, 2.4, 0.85);
       this.spawnDebris(x, z, abordage ? 4 : 2);
+      if (abordage) this.spawnShockwave(x, z, 0xff7a00, 2.6, 0.48);
       this.popComic(abordage ? 'ABORDAGE!' : 'CRASH!', x, 1.95, z, abordage ? '#e3151b' : '#ff7a00', abordage ? '#ffe04a' : '#fff', abordage ? 2.0 : 1.85);
       this.shake = Math.max(this.shake, abordage ? 0.28 : 0.22);
       if (!calm.matches) this.hitstop = 0.07;
-      this.focusAction(x, z, 1.15, 0.32);
+      this.focusAction(x, z, 1.2, 0.32, abordage ? 'ABORDAGE !' : '');
       this.cue({ kind: 'flash', tone: abordage ? 'boom' : 'crash' });
       return;
     }
@@ -1306,14 +1466,14 @@ class Board3D {
       this.popComic(word, x, 2.0, z, tp === 'explosion' || tp === 'incendie' ? '#e3151b' : tp === 'fuite' ? '#8fae1f' : '#ffe04a', tp === 'explosion' || tp === 'incendie' ? '#ffe04a' : '#17121f', tp === 'explosion' ? 2.05 : 1.6);
       if (tp === 'sonne' && it) it.dizzyT = 3.8;
       if (it) it.bounceT = 0.55;
-      if (tp === 'explosion') { this.spawnDebris(x, z, 4); if (!calm.matches) this.hitstop = 0.08; this.focusAction(x, z, 1.25, 0.34); this.cue({ kind: 'flash', tone: 'boom' }); }
+      if (tp === 'explosion') { this.spawnDebris(x, z, 4); this.spawnShockwave(x, z, 0xff9d1f, 3.0, 0.55); if (!calm.matches) this.hitstop = 0.08; this.focusAction(x, z, 1.25, 0.34, 'KABOOM !'); this.cue({ kind: 'flash', tone: 'boom' }); }
       return;
     }
     if (e.kind === 'kill') {
-      this.boom(x, z, 1.55); this.spawnDebris(x, z, 5); this.addCrater(x, z);
+      this.boom(x, z, 1.55); this.spawnDebris(x, z, 5); this.addCrater(x, z); this.spawnShockwave(x, z, 0xff2b1f, 3.6, 0.62);
       this.popComic('K.O.!', x, 2.25, z, '#e3151b', '#ffe04a', 2.2, 1.45);
       if (!calm.matches) { this.hitstop = 0.085; this.slowmo = { t: 0, dur: 0.72, rate: 0.32 }; }
-      this.focusAction(x, z, 1.35, 0.36); this.cue({ kind: 'flash', tone: 'ko' });
+      this.focusAction(x, z, 1.45, 0.36, 'K.O. !'); this.cue({ kind: 'flash', tone: 'ko' });
     }
   }
   boom(x, z, k) {
@@ -1367,6 +1527,7 @@ class Board3D {
       const w = u < 0.2 ? u / 0.2 : u > 0.65 ? (1 - u) / 0.35 : 1;
       const ease = w * w * (3 - 2 * w);
       mid.x = lerp(mid.x, ac.x, ease * 0.55); mid.z = lerp(mid.z, ac.z, ease * 0.45);
+      d.x += (ac.sweep || 0) * Math.sin(u * Math.PI) * ease; d.normalize();
       far *= 1 - ac.strength * ease;
     }
     const pos = mid.clone().addScaledVector(d, far);
@@ -1376,7 +1537,7 @@ class Board3D {
     if (s.right !== r) { s.left = -r; s.right = r; s.top = tv ? 14 : r; s.bottom = tv ? -14 : -r; s.near = 1; s.far = 80; s.updateProjectionMatrix(); }
   }
 
-  /* ---------- cycle lumineux Midi → Coucher de soleil + éclairs de tempête (#8, #19) ---------- */
+  /* ---------- cycle lumineux Midi → Coucher de soleil + teinte de biome + éclairs ---------- */
   updateLighting(dt, mid) {
     const target = this.targetSunset || 0;
     this.sunset += (target - this.sunset) * Math.min(1, dt * 1.4);
@@ -1391,8 +1552,12 @@ class Board3D {
     const noonSun = new T.Color(THEME.sun), duskSun = new T.Color(0xff7236);
     const noonSky = new T.Color(THEME.sky), duskSky = new T.Color(0xff8c4a);
     const noonShade = new T.Color(THEME.shade), duskShade = new T.Color(0x5b2b5c);
-    this.scene.background.copy(noonBg).lerp(duskBg, s * 0.85).lerp(new T.Color(0xfff4e0), bolt);
+    const biomeTint = { fire: 0xd95428, acid: 0xc2c85c, swamp: 0xbba868, rust: 0xd67c46 }[this.dominantBiome];
+    this.scene.background.copy(noonBg).lerp(duskBg, s * 0.85);
+    if (biomeTint) this.scene.background.lerp(new T.Color(biomeTint), 0.14);
+    this.scene.background.lerp(new T.Color(0xfff4e0), bolt);
     this.groundMat.color.copy(noonBg).lerp(duskBg, s * 0.55);
+    if (biomeTint) this.groundMat.color.lerp(new T.Color(biomeTint), 0.1);
     this.sun.color.copy(noonSun).lerp(duskSun, s);
     this.sun.intensity = lerp(0.8, 1.05, s) + bolt * 0.9;
     this.hemi.color.copy(noonSky).lerp(duskSky, s);
@@ -1493,23 +1658,42 @@ class Board3D {
       it.dizzyT = Math.max(0, (it.dizzyT || 0) - dt);
       it.bounceT = Math.max(0, (it.bounceT || 0) - dt);
       it.brakeT = Math.max(0, (it.brakeT || 0) - dt);
+      it.turretHold = Math.max(0, (it.turretHold || 0) - dt);
+      it.recoilT = Math.max(0, (it.recoilT || 0) - dt);
 
-      // Rotation des roues, braquage (#4) & roue voilée si pneu crevé
+      // Rotation des roues, braquage, roue voilée (pneu crevé) & roues affaissées (hors service)
       if (g.wheels) {
         it.wheelRot = (it.wheelRot || 0) - stepDist * 4.5 - (it.turboT > 0 ? dt * 16 : 0);
         g.wheels.forEach((w, wi) => {
           w.spin.rotation.z = it.wheelRot / (w.r / 0.21);
           if (w.front) w.pivot.rotation.y += (steer - w.pivot.rotation.y) * Math.min(1, dt * 14);
           w.pivot.rotation.x = it.flatTire && wi === 0 && !calm.matches ? Math.sin(t * (moving ? 26 : 6)) * 0.22 : 0;
+          w.pivot.rotation.z = it.out ? (wi % 2 ? 1 : -1) * 0.28 : 0;
         });
       }
-      // Suspensions rebondissantes sur le châssis (#4)
+      // Tourelle pivotante & recul au tir (Rafistolé M & Tourelle du Mastodonte U)
+      if (g.turret) {
+        const want = it.turretHold > 0 ? (it.turretYaw || 0) : it.aimYaw != null ? it.aimYaw : 0;
+        let diff = want - g.turret.rotation.y;
+        while (diff > Math.PI) diff -= Math.PI * 2;
+        while (diff < -Math.PI) diff += Math.PI * 2;
+        g.turret.rotation.y += diff * Math.min(1, dt * 12);
+        if (g.turretGun) g.turretGun.position.x = it.recoilT > 0 && !calm.matches ? -Math.sin((it.recoilT / 0.28) * Math.PI) * 0.22 : 0;
+      }
+      // Suspensions rebondissantes + dégâts progressifs (rattle à 1 dégât, châssis affaissé si hors service)
       if (g.chassis) {
         const bounce = it.bounceT > 0 && !calm.matches ? -Math.sin((it.bounceT / 0.55) * Math.PI * 2.5) * 0.14 * (it.bounceT / 0.55) : 0;
-        const idle = !it.out && it.owner >= 0 && !calm.matches ? Math.sin(t * 31 + it.z) * 0.009 : 0;
-        g.chassis.position.y = bounce + idle;
+        const rattle = it.hurt === 1 ? 0.022 : 0.009;
+        const idle = !it.out && it.owner >= 0 && !calm.matches ? Math.sin(t * (it.hurt === 1 ? 42 : 31) + it.z) * rattle : 0;
+        const slump = it.out ? -0.065 : 0;
+        g.chassis.position.y = bounce + idle + slump;
         const brakeDive = it.brakeT > 0 && !calm.matches ? -Math.sin((it.brakeT / 0.26) * Math.PI) * 0.12 : 0;
         g.chassis.rotation.z = brakeDive;
+      }
+      if (g.scorch) g.scorch.visible = it.hurt >= 1 && !it.dead;
+      if (g.acidRing) {
+        g.acidRing.visible = !!it.acid && !it.dead;
+        if (g.acidRing.visible && !calm.matches) g.acidRing.scale.setScalar((it.size === 'B' ? 0.7 : 'PTUC'.includes(it.size) ? 1.25 : 0.95) * (0.94 + 0.1 * Math.sin(t * 5 + it.x)));
       }
       // Fanion au vent du clan Jaune (#2)
       if (g.flag && !calm.matches) g.flag.rotation.y = Math.sin(t * (this.v.last ? 18 : 9) + it.x) * (this.v.last ? 0.45 : 0.25);
@@ -1567,15 +1751,16 @@ class Board3D {
       if (it.t == null) g.position.y = it.turboT > 0 && !calm.matches ? 0.06 : 0;
       it.halo.scale.setScalar((calm.matches ? 1 : 1 + Math.sin(t * 5) * 0.05) / SCALE[it.size]);
 
-      if (it.acid && !it.dead && !calm.matches && Math.random() < dt * 3.4) {
-        this.puff(g.position.x + (Math.random() - 0.5) * 0.5, 0.35, g.position.z + (Math.random() - 0.5) * 0.4, 1, MAT.acidPuff, 0.13, 0.55, 0.9, -0.8);
+      if (it.acid && !it.dead && !calm.matches) {
+        if (Math.random() < dt * 2.8) this.puff(g.position.x + (Math.random() - 0.5) * 0.5, 0.35, g.position.z + (Math.random() - 0.5) * 0.4, 1, MAT.acidPuff, 0.13, 0.55, 0.9, -0.8);
+        if (Math.random() < dt * 4.5) this.puff(g.position.x + (Math.random() - 0.5) * 0.7, 0.42, g.position.z + (Math.random() - 0.5) * 0.45, 1, MAT.acidPuff, 0.085, 0.45, 0.45, 7.5);
       }
       if (it.out || it.owner < 0) {
         wreckTargets.push([g.position.x, g.position.z]);
-        if (Math.random() < dt * 6) this.puff(g.position.x, 0.72, g.position.z, 1, THEME.smoke, 0.22, 0.55, 1.55, -1.2);
+        if (Math.random() < dt * 8.5) this.puff(g.position.x, 0.72, g.position.z, 1, THEME.smoke, 0.25, 0.6, 1.65, -1.25);
       } else if (it.hurt === 1) {
-        if (Math.random() < dt * 1.8) this.puff(g.position.x - 0.2, 0.7, g.position.z, 1, THEME.smoke, 0.13, 0.35, 1.1, -0.9);
-        if (!calm.matches && Math.random() < dt * 0.9) this.puff(g.position.x + 0.2, 0.65, g.position.z, 3, [0xffe04a, 0xffffff], 0.07, 2.2, 0.35, 8);
+        if (Math.random() < dt * 2.2) this.puff(g.position.x - 0.2, 0.7, g.position.z, 1, THEME.smoke, 0.14, 0.35, 1.15, -0.9);
+        if (!calm.matches && Math.random() < dt * 1.2) this.puff(g.position.x + 0.2, 0.65, g.position.z, 3, [0xffe04a, 0xffffff], 0.07, 2.2, 0.35, 8);
       }
     }
 
@@ -1607,6 +1792,15 @@ class Board3D {
       // Bulles vert fluo sur les cases de boue toxique (#3)
       for (const [ax, az] of this.acidCells || []) {
         if (Math.random() < dt * 1.1) this.puff(ax + (Math.random() - 0.5) * 0.9, 0.08, az + (Math.random() - 0.5) * 0.9, 1, MAT.acidPuff, 0.14, 0.65, 1.0, -0.7);
+      }
+      // Météo & particules d'ambiance par biome de plateau (braises, brume acide, marais, poussière rouille)
+      for (const bz of this.biomeZones || []) {
+        if (bz.kind === 'sand') continue;
+        const rx = lerp(bz.minX, bz.maxX, Math.random()), rz = -2.2 + Math.random() * (5 * H + 4.4);
+        if (bz.kind === 'fire' && Math.random() < dt * 6.5) this.puff(rx, 0.25 + Math.random() * 0.6, rz, 1, [0xff7a14, 0xffe04a, 0xe3151b], 0.095, 0.9, 1.35, -1.65);
+        else if (bz.kind === 'acid' && Math.random() < dt * 4.2) this.puff(rx, 0.18, rz, 1, MAT.acidPuff, 0.22, 0.45, 1.6, -0.55);
+        else if (bz.kind === 'swamp' && Math.random() < dt * 3.8) this.puff(rx, 0.35 + Math.random() * 0.7, rz, 1, [0xd4de9e, 0x99b36b, 0xebe4be], 0.15, 0.55, 1.5, -0.35);
+        else if (bz.kind === 'rust' && Math.random() < dt * 3.6) this.puff(rx, 0.15 + Math.random() * 0.5, rz, 1, [0xc96a38, 0xa9552b, 0xf4cd90], 0.17, 1.35, 1.25, -0.2);
       }
     }
     // Vautours au-dessus des épaves / véhicules hors-service (#11)
@@ -1665,10 +1859,39 @@ class Board3D {
         this.puff(nx, ny, nz, 1, THEME.fire, 0.14, 0.6, 0.35);
       }
       if (u >= 1) {
-        if (rk.hit) this.boom(rk.bx, rk.bz, 1.15);
+        if (rk.hit) { this.boom(rk.bx, rk.bz, 1.15); this.spawnShockwave(rk.bx, rk.bz, 0xff7a00, 2.6, 0.5); }
         else this.puff(rk.bx, 0.5, rk.bz, 16, THEME.dust, 0.28, 3.2, 0.7);
         this.fx.remove(rk.g); return false;
       }
+      return true;
+    });
+
+    this.flips = this.flips.filter(fl => {
+      fl.t += rawDt; const u = Math.min(1, fl.t / fl.dur);
+      fl.g.position.set(fl.x, 0.12 + Math.sin(u * Math.PI) * 2.15, fl.z);
+      fl.g.rotation.set(u * Math.PI * 1.75, 0, u * 0.85);
+      fl.g.scale.setScalar(u > 0.72 ? Math.max(0.01, (1 - u) / 0.28) : 1);
+      if (u >= 1) { this.fx.remove(fl.g); return false; }
+      return true;
+    });
+
+    this.shockwaves = this.shockwaves.filter(sw => {
+      sw.t += rawDt; const u = Math.min(1, sw.t / sw.dur), ease = 1 - Math.pow(1 - u, 3);
+      sw.m.scale.setScalar(lerp(0.25, sw.maxR, ease));
+      sw.mat.opacity = 0.92 * (1 - u);
+      if (u >= 1) { this.fx.remove(sw.m); sw.mat.dispose(); return false; }
+      return true;
+    });
+
+    this.harpoons = this.harpoons.filter(hp => {
+      hp.t += rawDt; const u = Math.min(1, hp.t / hp.dur);
+      const ext = u < 0.28 ? u / 0.28 : u > 0.72 ? (1 - u) / 0.28 : 1;
+      const ex = lerp(hp.ax, hp.bx, ext), ez = lerp(hp.az, hp.bz, ext);
+      const dx = ex - hp.ax, dz = ez - hp.az, len = Math.max(0.05, Math.hypot(dx, dz)), yaw = -Math.atan2(dz, dx);
+      hp.bar.position.set((hp.ax + ex) / 2, 0.65, (hp.az + ez) / 2);
+      hp.bar.rotation.y = yaw; hp.bar.scale.set(len, 1, 1);
+      hp.head.position.set(ex, 0.65, ez); hp.head.rotation.y = yaw;
+      if (u >= 1) { this.fx.remove(hp.g); return false; }
       return true;
     });
 
@@ -1797,15 +2020,21 @@ class Board3D {
       if (ok && buzz && navigator.vibrate) navigator.vibrate(12);
       return ok;
     };
+    const scanHover = cell => {
+      const k = cell ? cell[0] + ',' + cell[1] : '';
+      if (k === this.hoverCellKey) return;
+      this.hoverCellKey = k;
+      if (this.onHoverCell) this.onHoverCell(cell);
+    };
     c.addEventListener('contextmenu', e => e.preventDefault());
-    c.addEventListener('pointerleave', e => { this.updateGuides(null); if (e.pointerType === 'mouse' && !from && last) show({ clientX: -1e4, clientY: -1e4 }); });
-    c.addEventListener('pointerdown', e => { last = ''; clearTimeout(timer); timer = setTimeout(() => { if (from && !from.drag && show(e, true)) from.hold = true; }, 320); from = { x: e.clientX, y: e.clientY, pan: (this.goal || 0) - ((this.at == null ? this.v.base + 1 : this.at) + 0.2) * W, drag: false }; c.setPointerCapture(e.pointerId); });
+    c.addEventListener('pointerleave', e => { this.updateGuides(null); scanHover(null); if (e.pointerType === 'mouse' && !from && last) show({ clientX: -1e4, clientY: -1e4 }); });
+    c.addEventListener('pointerdown', e => { last = ''; scanHover(null); clearTimeout(timer); timer = setTimeout(() => { if (from && !from.drag && show(e, true)) from.hold = true; }, 320); from = { x: e.clientX, y: e.clientY, pan: (this.goal || 0) - ((this.at == null ? this.v.base + 1 : this.at) + 0.2) * W, drag: false }; c.setPointerCapture(e.pointerId); });
     c.addEventListener('pointermove', e => {
       if (!from) {
         const h = this.hit(e.clientX, e.clientY);
         c.style.cursor = h ? 'pointer' : 'grab';
         this.updateGuides(h ? h.pick : null);
-        if (e.pointerType === 'mouse') show(e);
+        if (e.pointerType === 'mouse') { show(e); scanHover(this.cellAt(e.clientX, e.clientY)); }
         return;
       }
       if (from.hold) { show(e, true); return; }
