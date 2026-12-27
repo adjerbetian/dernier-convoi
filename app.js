@@ -21,7 +21,8 @@ let queue = [], busy = false, sel = {}, note = null, viewMode = 'auto', centered
 /* ---------- accueil ---------- */
 const COLORS = ['Rouge', 'Bleu', 'Jaune', 'Violet', 'Vert', 'Rose'], MIN = 2, CONVOYS = 4;
 const seats = store.get('joueurs') || ['', ''];
-let mods = (store.get('mods') || []).filter(m => MODS[m]), teams = store.get('equipes') || [];   // teams : l'équipe de chaque joueur, une clé de TEAMS
+// Au départ, toutes les extensions sont cochées, sans leurs variantes (of), et chaque joueur a un convoi. teams : l'équipe de chaque joueur, une clé de TEAMS
+let mods = (store.get('extensions') || Object.keys(MODS).filter(m => !MODS[m].of)).filter(m => MODS[m]), teams = [];
 const extra = () => Object.keys(TEAMS).filter(t => mods.includes(TEAMS[t].mod));   // équipes ouvertes par les extensions, une de chaque au plus
 /** Remet la liste d'accord avec les règles : équipes permises, chacune une fois, et quatre convois au plus. last : joueur dont le choix passe avant les autres. */
 function fit(last = -1) {
@@ -51,12 +52,12 @@ function setup() {
   $('mods').innerHTML = Object.entries(MODS).filter(([, m]) => !m.of || mods.includes(m.of)).map(([k, m]) => `<label class="mod ${m.of ? 'sub' : ''}"><input type="checkbox" value="${k}" ${mods.includes(k) ? 'checked' : ''}><span><b>${m.name}</b>${m.about}</span></label>`).join('');
   syncGarage();
 }
-function keep() { store.set('joueurs', seats); store.set('start', $('start').value); store.set('mods', mods); store.set('equipes', teams); }
+function keep() { store.set('joueurs', seats); store.set('start', $('start').value); store.set('extensions', mods); }
 $('seats').onchange = e => { const i = +e.target.id.slice(4); if (!e.target.id.startsWith('team')) return; teams[i] = e.target.value; garageSeat = i; fit(i); keep(); setup(); $('team' + i).focus(); };
 $('seats').oninput = e => { if (e.target.id.startsWith('name')) { seats[+e.target.id.slice(4)] = e.target.value; syncGarage(); } keep(); };
 $('seats').onclick = e => { const b = e.target.closest('[data-drop]'); if (b) { seats.splice(+b.dataset.drop, 1); teams.splice(+b.dataset.drop, 1); keep(); setup(); } };
 $('add-seat').onclick = () => { seats.push(''); garageSeat = seats.length - 1; keep(); setup(); $('name' + (seats.length - 1)).focus(); };
-$('mods').onchange = e => { const k = e.target.value; mods = mods.filter(m => m !== k && (e.target.checked || MODS[m].of !== k)); if (e.target.checked) { mods.push(k); const t = Object.keys(TEAMS).find(t => TEAMS[t].mod === k); if (t) { fit(); const i = teams.lastIndexOf('convoi'); teams[i] = t; garageSeat = i; } } setup(); keep(); $('mods').querySelector(`[value="${k}"]`).focus(); };
+$('mods').onchange = e => { const k = e.target.value; mods = mods.filter(m => m !== k && (e.target.checked || MODS[m].of !== k)); if (e.target.checked) mods.push(k); setup(); keep(); $('mods').querySelector(`[value="${k}"]`).focus(); };
 $('start').onchange = keep; $('code').oninput = () => store.set('typed', $('code').value);
 setup();
 const random = () => crypto.getRandomValues(new Uint32Array(1))[0];
@@ -85,7 +86,7 @@ function last() {
   return save && (() => local(save));
 }
 $('resume').onclick = () => { try { last()(); } catch { store.set('save', null); home('Cette partie ne peut plus être reprise.'); } };
-$('new').onclick = () => { location.hash = '/creer'; };
+$('new').onclick = () => { teams = []; setup(); location.hash = '/creer'; };
 $('enter').onclick = () => { location.hash = '/rejoindre'; };
 for (const b of document.querySelectorAll('#home .back')) b.onclick = () => { location.hash = ''; };
 $('join').onsubmit = e => { e.preventDefault(); const c = $('code').value.trim().toUpperCase(); if (/^[A-Z]{4,6}$/.test(c)) location.hash = c; else home('Le code compte quatre à six lettres.'); };
