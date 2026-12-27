@@ -13,7 +13,7 @@ const SIDE = 122;   // largeur des cartes de joueur en portrait, comme --side-w 
 /* ---------- style : tout ce qui change d'une piste graphique à l'autre ---------- */
 const THEME = {
   ink: 0x17121f, ground: 0xe9a558, dune: [0xf0b469, 0xd98a45, 0xc97538], joint: 0x8d7f8f,
-  road: [0xb9a8b4, 0xb2a0ad, 0xc0afba], side: [0xf3c574, 0xefbd69, 0xf6cd82], mud: [0x7a4d33, 0x714530], fog: [0x5d4e66, 0x54465c, 0x4c3f55], rock: [0xb5562c, 0xc96a38, 0xa04a26],
+  road: [0xb9a8b4, 0xb2a0ad, 0xc0afba], side: [0xf3c574, 0xefbd69, 0xf6cd82], mud: [0x7a4d33, 0x714530], fog: [0xcdc6cf, 0xc8c1cb, 0xd2cbd3], rock: [0xb5562c, 0xc96a38, 0xa04a26],
   players: [0xe8412e, 0x2b8fd0, 0xf7c21c, 0x8f55c0, 0x2f9e4f, 0xe56aa8], wreck: 0x6d6470,
   metal: 0xa59fb0, dark: 0x37303f, tyre: 0x2a2432, glass: 0x9fe0e6, cream: 0xf6ead0, cactus: 0x3f9160,
   dust: [0xffecc4, 0xfbdca6, 0xf4cd90], smoke: [0x4a4350, 0x5d5563, 0x38323e], fire: [0xffe04a, 0xff9d1f, 0xf0432a, 0xfff3b0],
@@ -403,6 +403,16 @@ function fireMat(i) {
 }
 /** Une flamme posée sur sa base, toujours face à la caméra. */
 function flame(size, i = 0) { const s = new T.Sprite(fireMat(i)); s.center.set(0.5, 0.07); s.scale.set(size * 0.83, size, 1); return s; }
+/** Nappe de brume pâle aux bords fondus, posée à plat sur les cases pas encore découvertes. */
+function mistMat() {
+  if (shapes.mist) return shapes.mist;
+  const c = document.createElement('canvas'), g = c.getContext('2d'); c.width = c.height = 256;
+  const blob = (x, y, rad, color, a) => { const f = g.createRadialGradient(x, y, 0, x, y, rad); f.addColorStop(0, `rgba(${color},${a})`); f.addColorStop(0.55, `rgba(${color},${a * 0.75})`); f.addColorStop(1, `rgba(${color},0)`); g.fillStyle = f; g.fillRect(0, 0, 256, 256); };
+  for (let i = 0; i < 7; i++) { const a = i * 0.9, d = 46 + 14 * hash(i, 21); blob(128 + d * Math.cos(a), 132 + d * Math.sin(a), 62, '222,216,220', 0.3); }   // voile
+  for (const [x, y, rad] of [[100, 118, 58], [156, 108, 50], [138, 150, 46], [84, 150, 34], [186, 138, 32]]) blob(x, y, rad, '250,247,244', 0.5);   // volutes
+  const t = new T.CanvasTexture(c); t.encoding = T.sRGBEncoding;
+  return (shapes.mist = new T.MeshBasicMaterial({ map: t, transparent: true, opacity: 0.8, depthWrite: false }));
+}
 /** Sable noirci et braises, au pied d'un brasier. */
 function scorchMat() {
   if (shapes.scorch) return shapes.scorch;
@@ -841,7 +851,7 @@ class Board3D {
     this.world.traverse(o => { if (o.isInstancedMesh) o.dispose(); if (o.userData.own) { o.geometry.dispose(); } }); this.world.clear();
     const at = new T.Matrix4(), q = new T.Quaternion(), e = new T.Euler(), col = new T.Color(), up = [], put = (m, i, x, y, z, ry, s) => { q.setFromEuler(e.set(0, ry, 0)); at.compose(new T.Vector3(x, y, z), q, Array.isArray(s) ? new T.Vector3(...s) : new T.Vector3(s, s, s)); m.setMatrixAt(i, at); };
     const tiles = new T.InstancedMesh(GEO.tile, toon({}), 180); tiles.receiveShadow = true;
-    const rocks = [], ruts = [], cracks = [], dust = [];   // dust : nuages sur les cases pas encore découvertes
+    const rocks = [], ruts = [], cracks = [], dust = [];   // dust : brume sur les cases pas encore découvertes
     let i = 0;
     for (let c = v.base; c < v.base + 30; c++) for (let r = 0; r < 6; r++) {
       const k = v.tokens[r + ',' + c], hid = k === '?';
@@ -853,7 +863,7 @@ class Board3D {
         continue;
       }
       if (t === '#') rocks.push([x, 0, z, h * 6, 0.95 + h * 0.3, h]);
-      if (t === '°') for (let j = 0; j < 2; j++) dust.push([x + (hash(r, c, j + 7) - 0.5) * 0.9, z + (hash(c, r, j + 7) - 0.5) * 0.9, 0.42 + hash(r, c, j + 9) * 0.3, h]);
+      if (t === '°') for (let j = 0; j < 2; j++) dust.push([x + (hash(r, c, j + 7) - 0.5) * 0.7, z + (hash(c, r, j + 7) - 0.5) * 0.6, 0.85 + hash(r, c, j + 9) * 0.3, h * 6 + j * 2.2, 0.16 + j * 0.1]);
       if (v.rubble && v.rubble[r + ',' + c]) for (let j = 0; j < 5; j++) { const a = j * 1.26 + h * 6, d = 0.62 + 0.2 * hash(r, c, j); rocks.push([x + Math.cos(a) * d, 0.06, z + Math.sin(a) * d, a * 3, 0.15 + 0.13 * hash(c, r, j), h]); }
       if (t === '~') ruts.push([x, z, h]);
       if (t === 'x') this.acidCells.push([x, z]);
@@ -925,9 +935,11 @@ class Board3D {
     cracks.forEach((o, n) => { const a = o[2] * 40; put(cr, n * 2, o[0], 0.004, o[1], a, 1); put(cr, n * 2 + 1, o[0] + Math.cos(a + 0.9) * 0.3, 0.004, o[1] - Math.sin(a + 0.9) * 0.3, a + 1.3, 0.8); });
     for (const m of [rm, rl, cm, cl, tuft, pud, cr]) { m.frustumCulled = false; this.world.add(m); }
     tiles.frustumCulled = false;
+    this.mist = null;
     if (dust.length) {
-      const dc = new T.InstancedMesh(GEO.puff, toon({}), dust.length); dc.frustumCulled = false;
-      dust.forEach((o, n) => { put(dc, n, o[0], 0.1, o[1], o[3] * 6, [o[2] * 1.25, o[2] * 0.55, o[2]]); dc.setColorAt(n, col.set(THEME.fog[n % 3]).multiplyScalar(1.25)); });
+      if (!shapes.mistPlane) shapes.mistPlane = flat(new T.PlaneGeometry(2.5, 2.2));
+      const dc = this.mist = new T.InstancedMesh(shapes.mistPlane, mistMat(), dust.length); dc.frustumCulled = false; dc.renderOrder = 2;
+      dust.forEach((o, n) => put(dc, n, o[0], o[4], o[1], o[3], o[2]));
       this.world.add(dc);
     }
     // dunes
@@ -1201,7 +1213,7 @@ class Board3D {
     this.v = v; this.focus = focus; this.paths = paths; this.shooter = shooter;
     const sig = JSON.stringify([v.plates, v.tokens, v.rubble, v.last, v.seen, this.behind(), document.body.className]);
     if (sig !== this.sig) { this.sig = sig; this.build(v); }
-    if (v.seen) {   // les nuages se dissipent sur les cases qu'on vient de découvrir
+    if (v.seen) {   // la brume se dissipe sur les cases qu'on vient de découvrir
       const old = this.known; this.known = new Set(Object.keys(v.seen));
       if (old && !reset) for (const k of this.known) if (!old.has(k)) { const [r, x] = k.split(',').map(Number); this.puff(px(r, x), 0.3, pz(r), 3, THEME.fog, 0.26, 1.8, 0.6); }
     } else this.known = null;
@@ -1803,6 +1815,7 @@ class Board3D {
     }
     for (; hi < this.hitches.children.length; hi++) this.hitches.children[hi].visible = false;
 
+    if (this.mist && !calm.matches) this.mist.position.set(0.14 * Math.sin(t * 0.5), 0, 0.09 * Math.cos(t * 0.37));   // la brume dérive doucement
     if (!calm.matches) {
       for (const [m, o] of this.blazes || []) m.material = fireMat(Math.floor(t * 9 + o));
       if (this.blazes && this.blazes.length && Math.random() < dt * 5) { const [m] = this.blazes[Math.floor(Math.random() * this.blazes.length)], p = m.position; this.puff(p.x, p.y + m.scale.y * 0.8, p.z, 1, Math.random() < 0.5 ? THEME.smoke : THEME.fire, 0.07, 0.5, 0.7); }
