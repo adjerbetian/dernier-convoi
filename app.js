@@ -48,14 +48,30 @@ function setup() {
   fit();
   $('seats').innerHTML = seats.map((name, i) => `<div class="seat c${i}"><i></i><input id="name${i}" aria-label="Nom du joueur ${i + 1}" placeholder="${COLORS[i]}" maxlength="14" autocomplete="off" value="${esc(name)}">${extra().length ? `<select id="team${i}" aria-label="Équipe du joueur ${i + 1}">${['convoi', ...extra()].map(t => `<option value="${t}" ${teams[i] === t ? 'selected' : ''}>${TEAMS[t].name}</option>`).join('')}</select>` : ''}${seats.length > MIN ? `<button type="button" data-drop="${i}" aria-label="Retirer le joueur ${i + 1}">✕</button>` : ''}</div>`).join('');
   $('add-seat').hidden = seats.length >= CONVOYS + extra().length;
-  $('mods').innerHTML = Object.entries(MODS).filter(([, m]) => !m.of || mods.includes(m.of)).map(([k, m]) => `<label class="mod ${m.of ? 'sub' : ''}"><input type="checkbox" value="${k}" ${mods.includes(k) ? 'checked' : ''}><span><b>${m.name}</b>${m.about}</span></label>`).join('');
+  $('mods').innerHTML = Object.entries(MODS).filter(([, m]) => !m.of || mods.includes(m.of)).map(([k, m]) => `<label class="mod ${m.of ? 'sub' : ''}"><input type="checkbox" value="${k}" ${mods.includes(k) ? 'checked' : ''}><span><b>${m.name}</b>${m.about}</span></label>${takers(k)}`).join('');
   syncGarage();
 }
+/** Le joueur i prend cette équipe. Celui qui l'avait reçoit la sienne en échange : aucune extension cochée ne reste sans joueur par accident. */
+function take(i, team) {
+  const had = team === 'convoi' ? -1 : teams.indexOf(team);
+  if (had >= 0) teams[had] = teams[i];
+  teams[i] = team; garageSeat = i; fit(i); keep(); setup();
+}
+/** Sous une extension cochée qui apporte une équipe : un bouton par joueur, pour dire qui la prend. */
+function takers(k) {
+  const t = extra().find(t => TEAMS[t].mod === k);
+  return t ? `<div class="who" role="group" aria-label="Qui prend ${TEAMS[t].name} ?"><b>Qui prend ${TEAMS[t].name} ?</b>${seats.map((n, i) => `<button type="button" class="c${i} ${teams[i] === t ? 'on' : ''}" aria-pressed="${teams[i] === t}" data-take="${t}:${i}">${esc(n.trim() || COLORS[i])}</button>`).join('')}</div>` : '';
+}
 function keep() { store.set('joueurs', seats); store.set('start', $('start').value); store.set('mods', mods); store.set('equipes', teams); }
-$('seats').onchange = e => { const i = +e.target.id.slice(4); if (!e.target.id.startsWith('team')) return; teams[i] = e.target.value; garageSeat = i; fit(i); keep(); setup(); $('team' + i).focus(); };
-$('seats').oninput = e => { if (e.target.id.startsWith('name')) { seats[+e.target.id.slice(4)] = e.target.value; syncGarage(); } keep(); };
+$('seats').onchange = e => { const i = +e.target.id.slice(4); if (!e.target.id.startsWith('team')) return; take(i, e.target.value); $('team' + i).focus(); };
+$('seats').oninput = e => { if (e.target.id.startsWith('name')) { const i = +e.target.id.slice(4); seats[i] = e.target.value; syncGarage(); $('mods').querySelectorAll(`[data-take$=":${i}"]`).forEach(b => { b.textContent = e.target.value.trim() || COLORS[i]; }); } keep(); };
 $('seats').onclick = e => { const b = e.target.closest('[data-drop]'); if (b) { seats.splice(+b.dataset.drop, 1); teams.splice(+b.dataset.drop, 1); keep(); setup(); } };
 $('add-seat').onclick = () => { seats.push(''); garageSeat = seats.length - 1; keep(); setup(); $('name' + (seats.length - 1)).focus(); };
+$('mods').onclick = e => {
+  const b = e.target.closest('[data-take]'); if (!b) return;
+  const [t, i] = b.dataset.take.split(':');
+  take(+i, t); $('mods').querySelector(`[data-take="${b.dataset.take}"]`).focus({ preventScroll: true });
+};
 $('mods').onchange = e => { const k = e.target.value; mods = mods.filter(m => m !== k && (e.target.checked || MODS[m].of !== k)); if (e.target.checked) { mods.push(k); const t = Object.keys(TEAMS).find(t => TEAMS[t].mod === k); if (t) { fit(); const i = teams.lastIndexOf('convoi'); teams[i] = t; garageSeat = i; } } setup(); keep(); $('mods').querySelector(`[value="${k}"]`).focus(); };
 $('start').onchange = keep; $('code').oninput = () => store.set('typed', $('code').value);
 setup();
