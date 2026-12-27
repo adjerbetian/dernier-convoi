@@ -1,12 +1,12 @@
 /* L'écran : une vue joueur (téléphone), une vue plateau (télé), et les commandes du tour. */
 {
 'use strict';
-const { explain } = ConvoisAide, { BLAZE_SIGN, forPlayer, ROOM, CREW, ROWS, DIRS, KIND, of, DAMAGE_NAME, MODS, TEAMS, CHIEFS, CARDS, ordersOf, ARC, step } = Convois, { Room, MS } = ConvoisRoom, { Cloud, OLDEST, follow: announced } = ConvoisCloud, { back: cardBack, flip, chiefPortrait, chiefPunchline, upgradeIcon, upgradeKind, upgradeLabel } = ConvoisCards, { throwDice, flat, pips, say } = ConvoisDice, { reach } = ConvoisReach, { Board, Board3D, HomeDemo, GarageDemo, CAR, terrain, portrait } = ConvoisBoard;
+const { explain } = ConvoisAide, { BLAZE_SIGN, forPlayer, ROOM, RIG, RIG_ABOUT, faces, CREW, ROWS, DIRS, KIND, of, DAMAGE_NAME, SCARS, MODS, TEAMS, CHIEFS, CARDS, ordersOf, ARC, step } = Convois, { Room, MS } = ConvoisRoom, { Cloud, OLDEST, follow: announced } = ConvoisCloud, { back: cardBack, flip, chiefPortrait, chiefPunchline, upgradeIcon, upgradeKind, upgradeLabel } = ConvoisCards, { throwDice, flat, pips, say } = ConvoisDice, { reach } = ConvoisReach, { Board, Board3D, HomeDemo, GarageDemo, CAR, terrain, portrait } = ConvoisBoard;
 const Sound = window.ConvoisSound || null;
 const $ = id => document.getElementById(id);
 const esc = s => String(s).replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
-const ORDER = { frappe: 'Frappe', turbo: 'Turbo', derapage: 'Dérapage', reparation: 'Réparation', ralliement: 'Ralliement', abordage: 'Abordage', renfort: 'Renfort', roquette: 'Roquette', gaz: 'Plein gaz', largage: 'Largage', atelier: 'Atelier' };
-for (const c of Object.values(CHIEFS)) ORDER[c.special] = c.title;
+const ORDER = { frappe: 'Frappe', turbo: 'Turbo', derapage: 'Dérapage', reparation: 'Réparation' };
+for (const c of Object.values(CHIEFS)) for (const [k, title] of c.specials) ORDER[k] = title;
 /** Valeurs de dé d'un ordre : « 1 à 3 », « 4 ou 5 », « 6 ». */
 const span = l => (l.length > 2 ? l[0] + ' à ' + l[l.length - 1] : l.join(' ou '));
 const store = {
@@ -65,7 +65,7 @@ const direct = !window.claude && !!window.CONVOIS_DB;
 $('setup').onsubmit = async e => {
   e.preventDefault();
   const t = { names: seats.map((n, i) => n.trim() || COLORS[i]), start: $('start').value, mods, ...(extra().length ? { kinds: teams } : {}) };
-  if (!urls) return create({ cfg: { ...t, cards: true, seed: random() }, bots: t.names.map(() => false) });
+  if (!urls) return create({ cfg: { ...t, seed: random() }, bots: t.names.map(() => false) });
   try {
     const r = await post('/api/new', t);
     if (r.error) home(r.error); else location.hash = r.code;
@@ -373,18 +373,17 @@ board.onHoverCell = cell => {
   const k = v.tokens[r + ',' + x], t = terrain(v, r, x);
   if (pcs.length) {
     const p = pcs[0], pl = p.owner >= 0 ? v.players[p.owner] : null, ch = pl && pl.chief && CHIEFS[pl.chief];
-    const max = ROOM(p), left = Math.max(0, max - p.dmg.length);
+    const [left, max] = life(p);
     const pills = [];
     if (p.size !== 'E') pills.push(`<span class="sc-pill ${left ? 'ok' : 'bad'}">Intégrité ${left}/${max}</span>`);
     if (p.die) pills.push(`<span class="sc-pill">Dé ${p.die}</span>`);
     if (p.fire) pills.push('<span class="sc-pill bad">🔥 En feu</span>');
     if (p.acid) pills.push('<span class="sc-pill bad">🧪 Corrodé</span>');
-    if (p.shield) pills.push('<span class="sc-pill ok">🛡️ Bouclier</span>');
-    if (p.card) pills.push(`<span class="sc-pill">${upgradeIcon(p.card.id)} ${esc(CARDS[p.card.id][0])}</span>`);
+    for (const c of upgrades(p)) pills.push(`<span class="sc-pill">${upgradeIcon(c.id)} ${esc(CARDS[c.id][0])}</span>`);
     if (pcs.length > 1) pills.push(`<span class="sc-pill">+${pcs.length - 1} moto</span>`);
     box.innerHTML = `<div class="sc-head ${pl ? 'c' + pl.id : ''}">${ch ? chiefPortrait(pl.chief, pl.id) : ''}<span>${esc(cap(nameOf(p)))}</span></div>`
       + `<div class="sc-row">${pills.join('')}</div>`
-      + (p.dmg.length ? `<div class="sc-desc">Dégâts : ${esc(p.dmg.map(d => DAMAGE_NAME[d.type]).join(', '))}</div>` : ch ? `<div class="sc-desc">Chef : ${esc(ch.name)} — ${esc(ch.perk)}</div>` : '');
+      + (p.dmg.length ? `<div class="sc-desc">Dégâts : ${esc(wounds(p).join(', '))}</div>` : ch ? `<div class="sc-desc">Chef : ${esc(ch.name)} — ${esc(ch.perk)}</div>` : '');
     box.hidden = false; return;
   }
   if (drn) {
@@ -396,8 +395,9 @@ board.onHoverCell = cell => {
     box.innerHTML = `<div class="sc-head" style="background:#e3151b;color:#fff"><span>⚠️ ${esc(title)}</span></div><div class="sc-desc">${esc(desc)}</div>`;
     box.hidden = false; return;
   }
-  if (k === 'huile' || '*x>~#°'.includes(t)) {
-    const [title, desc] = k === 'huile' ? explain('danger:huile') : explain('sol:' + t);
+  const seen = k === 'huile' || k === 'mine';
+  if (seen || '*x>~#°'.includes(t)) {
+    const [title, desc] = seen ? explain('danger:' + k) : explain('sol:' + t);
     box.innerHTML = `<div class="sc-head"><span>${esc(spot(r, x))} · ${esc(title)}</span></div><div class="sc-desc">${esc(desc)}</div>`;
     box.hidden = false; return;
   }
@@ -407,19 +407,17 @@ board.onHoverCell = cell => {
 /* ---------- explications : toucher un élément, ou garder le doigt dessus s'il sert à jouer ---------- */
 /** Tout ce qu'on peut dire d'une pièce : ce qu'elle est, son intégrité, son chef, ses dégâts, son état, sa carte. */
 function pieceTip(p) {
-  const max = ROOM(p), left = Math.max(0, max - p.dmg.length);
+  const [left, max] = life(p);
   const pl = p.owner >= 0 && shown ? shown.players[p.owner] : null, ch = pl && pl.chief && CHIEFS[pl.chief];
   const all = [[cap(nameOf(p)) + (p.size !== 'E' ? ` (${left}/${max})` : ''), explain('piece:' + p.size)[1]]], add = k => all.push(explain(k));
   if (ch) all.push(['Chef : ' + ch.name, ch.perk]);
-  p.dmg.forEach(t => { const [name, text] = explain('degat:' + t.type); all.push([name + (t.type === 'embardee' ? ' vers l’' + DIRS[t.dir] : ''), text]); });
+  p.dmg.forEach(t => { const [name, text] = t.order ? [RIG[p.size][t.order] + ' en panne', explain('degat:panne')[1]] : explain(harm(t)); all.push([name + (t.type === 'embardee' ? ' vers l’' + DIRS[t.dir] : ''), text]); });
   if (p.size !== 'T' && p.size !== 'E' && down(p)) add('etat:horsservice');
   if (p.fire) add('etat:feu');
   if (heat(p)) add('brasier:' + p.blaze[0]);
   if (p.acid) add('etat:corrosion');
-  if (p.shield) add('etat:bouclier');
-  if (p.card) add('carte:' + p.card.id);
+  for (const c of upgrades(p)) add('carte:' + c.id);
   if (spent(p)) add('etat:joue');
-  if (shown.seen && !p.waiting && p.owner >= 0 && !'TUC'.includes(p.size) && ARC.map(d => step(p.r, p.x, d)).every(([r, x]) => r < 0 || r > 5 || terrain(shown, r, x) === '#')) add('etat:culdesac');
   return all;
 }
 /** Ce qui se trouve sur une case, puis son terrain. Une case danger cachée ne révèle jamais ce qu'il y a en dessous. */
@@ -493,7 +491,7 @@ if ($('cast-btn')) $('cast-btn').onclick = () => setBroadcast(!document.body.cla
 if ($('cast-exit')) $('cast-exit').onclick = () => setBroadcast(false);
 /* ---------- effets visuels BD, audio procédural, Radio Pirate, Planche BD 4 cases & Klaxon ---------- */
 const calmFx = matchMedia('(prefers-reduced-motion: reduce)');
-let lastMoveSfx = 0, nextRocketSfx = false;
+let lastMoveSfx = 0;
 function playEventSfx(e) {
   if (!Sound) return;
   const txt = e.text || '';
@@ -505,12 +503,11 @@ function playEventSfx(e) {
       Sound.engine(p ? p.size : 'M');
     }
   } else if (e.kind === 'order') {
-    if (txt.startsWith('Roquette')) nextRocketSfx = true;
     Sound.order(txt);
   } else if (e.kind === 'bonus') {
     Sound.order('Bonus');
   } else if (e.kind === 'shot') {
-    Sound.shot(!!e.hit, nextRocketSfx); nextRocketSfx = false;
+    Sound.shot(!!e.hit);
     if (e.hit) Sound.vibe('hit');
   } else if (e.kind === 'crash') {
     Sound.crash(); Sound.vibe('hit');
@@ -541,14 +538,10 @@ function updateRadio(e) {
     }
   } else if (e.kind === 'kill') {
     if (/propre drone/i.test(txt)) radio.line = 'Auto-sabotage ! Quelqu’un a oublié où il avait garé son drone !';
-    else if (/sacrifiée/i.test(txt)) radio.line = 'Kamikaze sur deux roues ! La Meute ne connaît pas la peur !';
     else radio.line = 'Un tas de ferraille fumant de plus sur l’asphalte !';
-  } else if (e.kind === 'crash' && txt.startsWith('Abordage')) {
-    radio.line = 'Abordage plein gaz ! Ça va laisser des traces sur la carrosserie !';
   } else if (e.kind === 'order') {
     if (txt.includes('pulvérise')) radio.line = 'Le Mastodonte fait du gravier ! Plus rien ne l’arrête !';
-    else if (txt.startsWith('Largage')) radio.line = 'Remorque larguée ! Attention aux éclats derrière !';
-    else if (pl && pl.chief && CHIEFS[pl.chief] && txt.startsWith(CHIEFS[pl.chief].title)) {
+    else if (pl && pl.chief && CHIEFS[pl.chief] && CHIEFS[pl.chief].specials.some(([, t]) => txt.startsWith(t))) {
       radio.line = pl.name + ' sort la botte secrète de ' + CHIEFS[pl.chief].name + ' !';
     }
   } else if (e.kind === 'dice' && txt.includes('s’envole')) {
@@ -614,9 +607,9 @@ function fxStamp(e) {
     if (!photoFinish && board.snapshot) photoFinish = board.snapshot();
     fxOverlay('fx-stamp c' + (e.view.over ? e.view.over.winner : 0), 'Victoire !<small>' + esc(e.text) + '</small>', 1500);
   } else if ((e.kind === 'order' || e.kind === 'dice') && e.text && e.view) {
-    const pl = e.view.players[e.view.active], c = pl && pl.chief && CHIEFS[pl.chief];
-    if (c && e.text.startsWith(c.title)) {
-      fxOverlay('fx-punch c' + pl.id, `${chiefPortrait(pl.chief, pl.id)}<div><b>${esc(c.name)} · ${esc(c.title)}</b><span>« ${esc(chiefPunchline(pl.chief))} »</span></div>`, 1900);
+    const pl = e.view.players[e.view.active], c = pl && pl.chief && CHIEFS[pl.chief], own = c && c.specials.find(([, t]) => e.text.startsWith(t));
+    if (own) {
+      fxOverlay('fx-punch c' + pl.id, `${chiefPortrait(pl.chief, pl.id)}<div><b>${esc(c.name)} · ${esc(own[1])}</b><span>« ${esc(chiefPunchline(pl.chief))} »</span></div>`, 1900);
     }
   }
 }
@@ -796,13 +789,15 @@ function paint(q, e) {
     const ph = podiumHtml(v);
     if (host && ph && !tvPod) { const d = document.createElement('div'); d.className = 'tv-podium'; d.innerHTML = ph; host.append(d); }
   } else if (tvPod) tvPod.remove();
-  $('crews').innerHTML = tv ? v.players.map(p => crew(p, q)).join('') + middle() : v.players.filter(p => p.id !== star).sort((a, b) => (b.id === me) - (a.id === me)).map(p => crew(p, q)).join('');
+  const oppList = v.players.filter(p => p.id !== star).sort((a, b) => (b.id === me) - (a.id === me));
+  const oppHead = !tv && oppList.length ? `<div class="opp-head"><b>Adversaires</b><span class="opp-dice">${v.road ? `<span class="opp-tag" data-help="de:route">Route ${flat(['route', v.road])}</span>` : ''}${common ? `<span class="opp-tag">${common.map(flat).join('')}</span>` : ''}</span></div>` : '';
+  $('crews').innerHTML = tv ? v.players.map(p => crew(p, q)).join('') + middle() : oppHead + oppList.map(p => crew(p, q, true)).join('');
   document.body.classList.toggle('many', v.players.length > 2);  document.body.classList.toggle('full', v.players.length > 4);
   if (tv) centered = null; else follow(q, e, star);
 }
 /** Ce que ce joueur est en train de décider. */
 const names = ids => ids.map(i => shown.players[i].name).join(', ').replace(/, ([^,]*)$/, ' et $1');
-const waiting = q => q.left ? names(q.left) + (q.left.length > 1 ? ' choisissent' : ' choisit encore') + '.' : shown.players[q.player].name + ' ' + { assign: 'choisit un dé et un véhicule', order: 'peut donner un ordre', move: 'se déplace', bonus: 'peut prendre le bonus de route', shoot: 'peut tirer', reroll: 'peut exiger une relance', pick: 'fait un choix', reveal: q.what === 'danger' ? 'retourne la carte danger' : 'retourne la carte dégât', roll: q.dice && q.dice.length > 1 ? 'lance les dés' : 'lance un dé' }[q.type] + '.';
+const waiting = q => q.left ? names(q.left) + (q.left.length > 1 ? ' choisissent' : ' choisit encore') + '.' : shown.players[q.player].name + ' ' + { assign: 'choisit un dé et un véhicule', order: 'peut donner un ordre', move: 'se déplace', bonus: 'peut prendre le bonus de route', shoot: 'peut tirer', reroll: 'peut exiger une relance', pick: 'fait un choix', reveal: 'retourne la carte ' + { danger: 'danger', degat: 'dégât', sequelle: 'séquelle' }[q.what], roll: q.dice && q.dice.length > 1 ? 'lance les dés' : 'lance un dé' }[q.type] + '.';
 let lastNews = '';
 function news(q, e, me) {
   const n = $('news'), who = e ? shown.active : q ? q.player : shown.over ? shown.over.winner : shown.active;
@@ -824,29 +819,43 @@ function middle() {
 }
 /** Le véhicule a fini son tour pour cette manche. */
 const spent = x => !!x && x.played && shown.car !== x.id && shown.mate !== x.id && !down(x);
+/** Améliorations d'un véhicule : une, parfois deux. */
+const upgrades = p => [p.card, p.card2].filter(Boolean);
+/** Section du camion : ses dégâts sont des ordres en panne. */
+const semi = p => 'TUC'.includes(p.size);
+/** Nom d'un dégât, et son explication : pour une séquelle, ceux de sa carte. */
+const hurt = t => (t.card ? SCARS[t.card][0] : DAMAGE_NAME[t.type]), harm = t => (t.card ? 'sequelle:' + t.card : 'degat:' + t.type);
+/** Ce qu'il lui reste à encaisser, et son maximum. */
+const life = p => { const max = semi(p) ? 2 : ROOM(p); return [Math.max(0, max - p.dmg.length), max]; };
+const wounds = p => p.dmg.map(t => (t.order ? RIG[p.size][t.order] + ' en panne' : hurt(t)));
 /** Hors service : plus d'emplacement de dégât libre. */
 const down = x => x.dmg.length >= ROOM(x);
 /** Le dé affecté à ce véhicule. */
 const given = x => (x && x.die ? `<span class="face given" role="img" aria-label="Dé affecté : ${x.die}">${pips(x.die)}</span>` : '') + (x && heat(x) ? `<span class="heat" data-help="brasier:${x.blaze[0]}">${heat(x)}</span>` : '');
 /** Effet du dé de brasier lancé pour ce véhicule cette manche ; rien en roue libre, où les points de plus ne comptent pas. */
 const heat = x => (x.blaze && (x.blaze[1] || !/panique|fournaise/.test(x.blaze[0])) ? BLAZE_SIGN[x.blaze[0]] : '');
-const ills = x => (x.shield ? ', protégé' : '') + (x.fire ? ', en feu' : '') + (x.acid ? ', corrodé' : '');
+/** Pièce hors du plateau : pas encore partie, ou section du camion qui attend de revenir. */
+const late = x => (semi(x) && shown.pieces.some(p => p.owner === x.owner && !p.waiting) ? 'suit' : 'au départ');
+const ills = x => (x.fire ? ', en feu' : '') + (x.acid ? ', corrodé' : '');
 /** Chef et améliorations d'un joueur, avec leurs effets. */
 let kitOpen = store.get('fiche') !== false;
 function kit(pl) {
   const c = CHIEFS[pl.chief], cars = shown.pieces.filter(p => p.owner === pl.id && p.card);
   if (!c && !cars.length) return '';
-  const use = ({ card }) => (card.used ? ' Déjà servi cette manche.' : CARDS[card.id][2] ? ' Une fois par ' + CARDS[card.id][2] + '.' : '');
-  return `<details class="kit" ${kitOpen ? 'open' : ''}><summary>${c ? chiefPortrait(pl.chief, pl.id) + '<span>' + esc(c.name) + ', ' + esc(c.role) + '</span>' : 'Améliorations'}</summary>${c ? `<p><b>Atout.</b> ${esc(c.perk)}</p><p><b>${esc(c.title)} (${span(c.dice[c.special])}).</b> ${esc(c.about)}</p>` : ''}${cars.map(p => `<p><span data-help="carte:${p.card.id}" class="upg u-${upgradeKind(p.card.id)} ${p.card.used ? 'tilt' : ''}">${upgradeIcon(p.card.id)}${KIND[p.size]} · ${esc(CARDS[p.card.id][0])}</span> ${esc(CARDS[p.card.id][1] + use(p))}</p>`).join('')}</details>`;
+  const use = card => (card.used ? ' Plus rien à poser.' : card.left ? ' Encore ' + card.left + ' fois.' : '');
+  return `<details class="kit" ${kitOpen ? 'open' : ''}><summary>${c ? chiefPortrait(pl.chief, pl.id) + '<span>' + esc(c.name) + ', ' + esc(c.role) + '</span>' : 'Améliorations'}</summary>${c ? `<p><b>Pouvoir.</b> ${esc(c.perk)}</p>${c.specials.map(([k, title, about]) => `<p><b>${esc(title)} (${faces(c.dice[k])}).</b> ${esc(about)}</p>`).join('')}` : ''}${cars.flatMap(p => upgrades(p).map(card => `<p><span data-help="carte:${card.id}" class="upg u-${upgradeKind(card.id)} ${card.used ? 'tilt' : ''}">${upgradeIcon(card.id)}${KIND[p.size]} · ${esc(CARDS[card.id][0])}</span> ${esc(CARDS[card.id][1] + use(card))}</p>`)).join('')}</details>`;
 }
 $('panel').addEventListener('toggle', e => { if (e.target.isConnected && e.target.open !== kitOpen) { kitOpen = e.target.open; store.set('fiche', kitOpen); } }, true);
-function crew(p, q) {
+/** Jetons Ordre encore à dépenser cette manche. */
+const coins = p => (p.gems ? `<span class="coins" data-help="jeu:jeton" role="img" aria-label="Jetons Ordre : ${p.gems}">${'<i>★</i>'.repeat(p.gems)}</span>` : '');
+function crew(p, q, opp = false) {
   const all = roster(p);
-  const state = x => !x ? (p.kind === 'meute' ? '✕' : 'éliminé') : x.waiting ? 'au départ' : down(x) ? 'hors service' : spot(x.r, x.x) + (x.dmg.length ? ', ' + x.dmg.length + (x.dmg.length > 1 ? ' dégâts' : ' dégât') : '') + ills(x);
-  return `<div class="crew c${p.id} ${q && (q.left ? q.left.includes(p.id) : q.player === p.id) ? 'now' : ''} ${p.alive ? '' : 'out'}"><h3>${esc(p.name)}${p.alive ? '' : ', éliminé'}</h3>${p.chief ? `<div class="boss" data-help="chef:${p.chief}">${chiefPortrait(p.chief, p.id)}<span>${esc(CHIEFS[p.chief].name)}</span></div>` : ''}
-  <div class="trio n${all.length}">${all.map(([k, name, x]) => `<span data-help="${x ? 'vu:' + x.id : 'piece:' + k}" class="${x ? spent(x) ? 'spent-car' : '' : 'no'}"><span class="pic">${picture(k, p.id)}${given(x)}</span><span class="st"><b>${name}</b>${state(x)}${x && x.card ? `<i data-help="carte:${x.card.id}" class="upg u-${upgradeKind(x.card.id)} ${x.card.used ? 'tilt' : ''}">${upgradeIcon(x.card.id)}${CARDS[x.card.id][0]}</i>` : ''}</span></span>`).join('')}</div>
-  <div class="list">${all.map(([k, name, x]) => `<span data-help="${x ? 'vu:' + x.id : 'piece:' + k}">` + (k === 'B' ? 'Moto ' : '') + name + ' : ' + state(x) + (x && x.die ? ', dé ' + x.die : '') + (x && x.card ? ', ' + CARDS[x.card.id][0] : '') + (spent(x) ? ', a joué' : '') + '</span>').join('<br>')}</div>
-  <div class="mini" data-help="de:mouvement">${p.dice.map(d => `<span class="face ${d.used ? 'u' : ''}" role="img" aria-label="${d.v}">${pips(d.v)}</span>`).join('')}</div></div>`;
+  const state = x => !x ? (p.kind === 'meute' ? '✕' : 'éliminé') : x.waiting ? late(x) : down(x) ? 'hors service' : spot(x.r, x.x) + (x.dmg.length ? ', ' + x.dmg.length + (x.dmg.length > 1 ? ' dégâts' : ' dégât') : '') + ills(x);
+  const ordTag = opp && p.alive && shown.round && Object.keys(ordersOf(p)).length ? (p.order ? `<span class="crew-ord used" data-help="ordre:${p.order}">✓ ${esc(ORDER[p.order] || p.order)}</span>` : '<span class="crew-ord">Ordre dispo</span>') : '';
+  return `<div class="crew c${p.id} ${q && (q.left ? q.left.includes(p.id) : q.player === p.id) ? 'now' : ''} ${p.alive ? '' : 'out'}"><h3><span>${esc(p.name)}${p.alive ? '' : ', éliminé'}</span>${ordTag}</h3>${p.chief ? `<div class="boss" data-help="chef:${p.chief}">${chiefPortrait(p.chief, p.id)}<span>${esc(CHIEFS[p.chief].name)}</span></div>` : ''}
+  <div class="trio n${all.length}">${all.map(([k, name, x]) => `<span data-help="${x ? 'vu:' + x.id : 'piece:' + k}" class="${x ? spent(x) ? 'spent-car' : '' : 'no'}"><span class="pic">${picture(k, p.id)}${given(x)}</span><span class="st"><b>${name}</b>${state(x)}${x ? upgrades(x).map(c => `<i data-help="carte:${c.id}" class="upg u-${upgradeKind(c.id)} ${c.used ? 'tilt' : ''}">${upgradeIcon(c.id)}${CARDS[c.id][0]}</i>`).join('') : ''}</span></span>`).join('')}</div>
+  <div class="list">${all.map(([k, name, x]) => `<span data-help="${x ? 'vu:' + x.id : 'piece:' + k}">` + (k === 'B' ? 'Moto ' : '') + name + ' : ' + state(x) + (x && x.die ? ', dé ' + x.die : '') + (x ? upgrades(x).map(c => ', ' + CARDS[c.id][0]).join('') : '') + (spent(x) ? ', a joué' : '') + '</span>').join('<br>')}</div>
+  <div class="mini" data-help="de:mouvement">${p.dice.map(d => `<span class="face ${d.used ? 'u' : ''}" role="img" aria-label="${d.v}">${pips(d.v)}</span>`).join('')}${coins(p)}</div></div>`;
 }
 function follow(q, e, me) {
   const mine = shown.pieces.filter(p => p.owner === me && !p.waiting), ids = mine.map(p => p.id);
@@ -864,6 +873,8 @@ function follow(q, e, me) {
 }
 
 /* ---------- choix du joueur ---------- */
+/** L'ordre choisi est-il payé, par un dé ou par un jeton Ordre ? */
+const paid = () => sel.die != null || !!sel.gem;
 function choices(q) {
   const cells = [], live = [], paths = {};
   let shooter = null;
@@ -883,11 +894,11 @@ function choices(q) {
   if (q.type === 'reveal') cells.push({ r: q.cell[0], x: q.cell[1], pick: 'reveal', tone: 'aim', aria: 'Retourner la carte' });
   if (q.type === 'shoot') { shooter = q.from; q.targets.forEach((id, i) => { const p = byId(id); cells.push({ r: p.r, x: p.x, pick: 'target:' + id, tone: 'aim', label: q.odds[i] + '/6', aria: 'Tirer sur ' + nameOf(p) }); live.push(id); }); }
   if (q.type === 'reroll') { const bad = q.to[0] < 0 || q.to[0] > 5 || q.to[1] < shown.base || terrain(shown, ...q.to) === '#'; if (q.to[0] >= 0 && q.to[0] <= 5) cells.push({ r: q.to[0], x: q.to[1], tone: bad ? 'bad' : 'aim' }); }
-  if (q.type === 'order' && sel.order === 'frappe' && sel.die != null)
+  if (q.type === 'order' && sel.order === 'frappe' && paid())
     for (let x = shown.base; x < shown.base + 30; x++) for (let r = 0; r < 6; r++) {
       const t = terrain(shown, r, x);
       if (t !== '#' && t !== '°' && !shown.tokens[r + ',' + x] && !shown.pieces.some(p => !p.waiting && p.r === r && p.x === x) && !shown.players.some(p => p.drone && p.drone.r === r && p.drone.x === x)) {
-        const near = (shown.players[q.player].chief === 'iris' ? [0, 1, 2, 3, 4, 5] : ARC).some(d => { const [a, b] = step(r, x, d); return shown.pieces.some(p => !p.waiting && p.owner !== q.player && p.owner >= 0 && p.r === a && p.x === b); });
+        const near = ARC.some(d => { const [a, b] = step(r, x, d); return shown.pieces.some(p => !p.waiting && p.owner !== q.player && p.owner >= 0 && p.r === a && p.x === b); });
         cells.push({ r, x, pick: 'drone:' + r + ',' + x, tone: near ? 'aim' : 'free', aria: 'Poser le drone en ' + spot(r, x) });
       }
     }
@@ -901,21 +912,59 @@ const ILL = { fire: 'feu', acid: 'corrosion' };
 /** Effet de chaque ordre en une phrase courte, pour le tableau de commande. Le détail est dans aide.js ; l'ordre spécial d'un chef a son texte dans CHIEFS. */
 const EFFECT = {
   frappe: 'Pose ton drone sur une case libre, puis tire.', turbo: 'Ajoute la valeur de ce dé au déplacement.', derapage: 'Traverse le premier véhicule rencontré.', reparation: 'Retire un dégât, le feu ou la corrosion.',
-  ralliement: 'Une autre moto avance de deux cases.', abordage: 'Sacrifie une moto pour abîmer un véhicule voisin.', renfort: 'Ramène une moto perdue à l’arrière.',
-  roquette: 'Tire jusqu’à trois cases du camion.', gaz: 'Le camion gagne 2 points.', largage: 'Fais exploser ta dernière remorque.', atelier: 'Retire un dégât, le feu ou la corrosion.',
 };
+const ORDER_ICO = {
+  bricolage: '🧰', transfert: '🔁', petard: '✨', flammes: '🔥', belier: '🐏', emballement: '⏩', mille: '🎯',
+  frappe: '🎯', turbo: '⚡', derapage: '💨', reparation: '🔧',
+};
+const ORDER_SHORT = { reparation: 'Répar.', derapage: 'Dérap.' };
+/** Ordres sans effet à la première manche. */
+const NO_WAR = /^(frappe|flammes|mille)$/;
+/** Valeurs de dé d'un ordre, pour un losange. Étoile : seulement avec un jeton. */
+const range = l => (!l.length ? '★' : l.length > 1 ? l[0] + '-' + l[l.length - 1] : String(l[0]));
+/** État anticipé de chaque ordre du joueur selon ses dés libres (et après le dé présélectionné en phase assign). */
+function orderStates(pl, ranges, kind) {
+  const boss = pl.chief && CHIEFS[pl.chief], marks = pl.marks || [];
+  const used = pl.order || (pl.dice.find(d => d.used && ORDER[d.used]) || {}).used || null;
+  const freeAll = pl.dice.filter(d => !d.used).map(d => d.v);
+  const previewDrop = kind === 'assign' && sel.die != null;
+  const freeAfter = previewDrop ? pl.dice.filter((d, i) => !d.used && i !== sel.die).map(d => d.v) : freeAll;
+  const items = Object.keys(ranges).map(k => {
+    const l = ranges[k], own = boss && boss.specials.find(x => x[0] === k), gem = pl.gems > 0;
+    const r1 = shown.round === 1 && NO_WAR.test(k), done = used === k || marks.includes(k);
+    const hasNow = !r1 && (gem || (!used && freeAll.some(n => l.includes(n))));
+    const hasAfter = !r1 && (gem || (!used && freeAfter.some(n => l.includes(n))));
+    const state = done ? 'done' : r1 ? 'r1' : hasAfter ? 'ok' : used ? 'spent' : hasNow ? 'lose' : 'no';
+    const why = done ? 'Déjà donné cette manche' : r1 ? 'Pas à la manche 1' : state === 'spent' ? 'Un seul ordre par manche avec un dé' : state === 'lose' ? 'Perdu si tu joues ce dé' : l.length ? 'Pas de dé compatible' : 'Il faut un jeton Ordre';
+    const title = ORDER[k];
+    return { k, l, own: !!own, title, desc: own ? own[2] : EFFECT[k], rng: range(l), ico: ORDER_ICO[k] || '⭐', short: ORDER_SHORT[k] || (title.length > 10 ? title.slice(0, 9) + '…' : title), state, why };
+  });
+  return { used, previewDrop, items };
+}
+/** Option 1 (mobile) : barre d'ordres compacte toujours visible sous les dés hors phase d'ordre. */
+function orderStrip(pl, ranges, kind) {
+  const { used, previewDrop, items } = orderStates(pl, ranges, kind);
+  const head = used ? `<span class="ob-tag done">✓ ${esc(ORDER[used] || used)}</span>` : previewDrop ? '<span class="ob-tag warn">Après ce dé</span>' : '<span class="ob-tag">Ordres</span>';
+  return `<div class="order-bar" aria-label="Ordres disponibles">${head}${items.map(o => `<span class="ob-pill st-${o.state} ${o.own ? 'boss' : ''}" data-help="ordre:${o.k}" title="${esc(o.title + ' (' + o.rng + ') — ' + (o.state === 'ok' ? o.desc : o.why))}"><i>${o.ico}</i><b>${esc(o.short)}</b><u>${o.rng}</u></span>`).join('')}</div>`;
+}
+/** Option 2 (grand écran) : tableau de commande permanent en tôle boulonnée (aperçu en temps réel hors phase d'ordre). */
+function orderRefBoard(pl, ranges, kind) {
+  const { used, previewDrop, items } = orderStates(pl, ranges, kind);
+  const badge = used ? `<span class="ord-badge done">✓ Utilisé : ${esc(ORDER[used] || used)}</span>` : previewDrop ? '<span class="ord-badge warn">Aperçu après ce dé</span>' : '<span class="ord-badge">1 par manche</span>';
+  return `<div class="ord-head"><b>Ordres du convoi</b>${badge}</div><div class="orders preview ${used ? 'used' : ''}">${items.map(o => `<div class="ord-tile st-${o.state} ${o.own ? 'boss' : ''}" data-help="ordre:${o.k}" tabindex="0" role="button"><i class="gem" role="img" aria-label="Dé : ${faces(o.l)}"><u>${o.rng}</u></i><b>${o.ico} ${esc(o.title)}</b><span>${esc(o.state === 'ok' ? o.desc : o.state === 'lose' ? '⚠ ' + o.why : o.why)}</span></div>`).join('')}</div>`;
+}
 /** Tableau de commande : un ordre par quart, ses valeurs de dé dans le losange du coin, et l'ordre spécial d'un chef en bandeau. Une fois l'ordre choisi, il reste seul. */
 function orderBoard(q, pl, ranges) {
-  const boss = pl.chief && CHIEFS[pl.chief], free = pl.dice.filter(d => !d.used).map(d => d.v);
-  const why = k => !free.some(n => ranges[k].includes(n)) ? 'Pas de dé pour ça' : shown.round === 1 && /frappe|roquette|abordage/.test(k) ? 'Pas à la manche 1' : 'Inutile pour l’instant';
-  return `<div class="orders ${sel.order ? 'slim' : ''}">${Object.keys(ranges).map(k => {
-    const l = ranges[k], own = boss && boss.special === k;
-    return `<button data-act="order:${k}" data-help="ordre:${k}" class="${own ? 'boss' : ''} ${sel.order === k ? 'on' : ''}" ${q.orders[k] ? '' : 'disabled'}><i class="gem" role="img" aria-label="Dé ${span(l)}"><u>${l.length > 1 ? l[0] + '-' + l[l.length - 1] : l[0]}</u></i><b>${own ? esc(boss.title) : ORDER[k]}</b><span>${q.orders[k] ? esc(own ? boss.about : EFFECT[k]) : why(k)}</span></button>`;
+  const free = pl.dice.filter(d => !d.used).map(d => d.v), given = k => pl.order === k || (pl.marks || []).includes(k);
+  const why = k => given(k) ? 'Déjà donné cette manche' : shown.round === 1 && NO_WAR.test(k) ? 'Pas à la manche 1' : !pl.gems && !ranges[k].length ? 'Il faut un jeton Ordre' : !pl.gems && pl.order ? 'Un seul ordre avec un dé' : !pl.gems && !free.some(n => ranges[k].includes(n)) ? 'Pas de dé pour ça' : 'Inutile pour l’instant';
+  return `<div class="orders ${sel.order ? 'slim' : ''}">${orderStates(pl, ranges, 'order').items.map(({ k, l, own, title, desc, rng }) => {
+    const o = q.orders[k];
+    return `<button data-act="order:${k}" data-help="ordre:${k}" class="${own ? 'boss' : ''} ${sel.order === k ? 'on' : ''}" ${o ? '' : 'disabled'}><i class="gem" role="img" aria-label="Dé : ${faces(l)}"><u>${rng}</u></i><b>${esc(title)}${o && !o.dice.length ? ' ★' : ''}</b><span>${o ? esc(desc) : why(k)}</span></button>`;
   }).join('')}</div>`;
 }
 function panel(q, me, any, veil, done) {
-  const pl = shown.players[me], v = shown, kind = q && q.type;
-  let ask = '', act = '', dice = [], key = [];
+  const pl = shown.players[me], v = shown, kind = q && q.type, ranges = ordersOf(pl);
+  let ask = '', act = '', dice = [], key = [], orderHtml = '';
   if (kind === 'reveal') { ask = q.ask; act = `<button class="cardpick" data-act="reveal" aria-label="Retourner la carte">${cardBack(q.what)}</button>`; }
   if (kind === 'pick') {
     ask = q.ask;
@@ -930,23 +979,22 @@ function panel(q, me, any, veil, done) {
     }).join('');
   }
   if (kind === 'roll') { ask = q.ask; act = `<button class="go throw" data-act="roll">${q.dice.length > 1 ? 'Lancer les dés' : 'Lancer le dé'}</button>`; }
-  const pack6 = pl.kind === 'meute' && pl.dice.length > 4;   // un dé par moto, deux par tour
-  if (kind === 'assign') { dice = q.dice; ask = pl.kind === 'camion' ? 'Choisis un dé pour ton camion : 1 ou 2 donne 1 point, 3 ou 4 donne 2, 5 ou 6 donne 3.' : pl.kind === 'meute' ? (q.wheel ? (q.second ? 'Deuxième dé, en roue libre' : 'Roue libre') + ' : choisis un dé à dépenser et une moto qui avance d’une case.' : q.second ? 'Deuxième dé : choisis-le, puis la moto qui le reçoit.' : pack6 ? 'Premier dé : choisis-le, puis la moto qui le reçoit.' : 'Choisis un dé et une moto. Tu pourras en ajouter une deuxième.') : q.wheel ? 'Roue libre : choisis un dé à dépenser et un véhicule qui avance d’une case.' : 'Choisis un dé et le véhicule qui le reçoit.'; }
+  if (kind === 'assign') { dice = q.dice; ask = pl.kind === 'camion' ? (q.steer ? 'Direction : choisis le dé qui fixe combien de fois ton camion pourra se décaler cette manche, puis touche le tracteur.' : 'Choisis un dé, puis la section qui le reçoit : il fait rouler le camion et active un de ses ordres.') : pl.kind === 'meute' ? (q.wheel ? (q.second ? 'Deuxième dé, en roue libre' : 'Roue libre') + ' : choisis un dé à dépenser et une moto qui avance d’une case.' : q.second ? 'Deuxième dé : choisis-le, puis la moto qui le reçoit.' : 'Premier dé : choisis-le, puis la moto qui le reçoit.') : q.wheel ? 'Roue libre : choisis un dé à dépenser et un véhicule qui avance d’une case.' : q.forced ? 'Démarrage forcé : ' + nameOf(byId(q.pieces[0])) + ' doit jouer en premier. Choisis son dé.' : 'Choisis un dé et le véhicule qui le reçoit.'; }
   if (kind === 'order') {
     const o = sel.order && q.orders[sel.order];
-    ask = !o ? (pack6 ? 'Ton deuxième dé : une autre moto, ou un ordre ?' : 'Veux-tu donner un ordre avant de rouler ?') : sel.die == null ? ORDER[sel.order] + ' : choisis le dé à dépenser.' : sel.order === 'frappe' ? 'Touche la case où poser ton drone. En jaune, il aura un adversaire en ligne de mire.' : 'Touche ce que tu veux retirer.';
-    if (o && sel.die == null) dice = o.dice;
-    const ranges = ordersOf(pl);
-    act = orderBoard(q, pl, ranges) + (o ? `<button data-act="order:${sel.order}">Autre ordre</button>` : '<button class="go" data-act="none">' + (pack6 ? 'Jouer une autre moto' : 'Rouler sans ordre') + '</button>');
+    ask = !o ? (pl.order || (pl.marks || []).length && !pl.dice.some(d => !d.used) ? 'Veux-tu donner un autre ordre ?' : pl.kind === 'meute' ? 'Ton deuxième dé : une autre moto, ou un ordre ?' : 'Veux-tu donner un ordre avant de rouler ?') : !paid() ? ORDER[sel.order] + ' : choisis le dé à dépenser' + (o.gem ? ', ou un jeton Ordre' + (['turbo', 'emballement'].includes(sel.order) && ranges[sel.order].length ? ', qui vaut ' + ranges[sel.order][0] : '') : '') + '.' : sel.order === 'frappe' ? 'Touche la case où poser ton drone. En jaune, il aura un adversaire en ligne de mire.' : 'Touche ce que tu veux retirer.';
+    if (o && !paid()) dice = o.dice;
+    orderHtml = `<div class="ord-head live"><b>Ordres du convoi</b><span class="ord-badge live">À toi de choisir</span></div>` + orderBoard(q, pl, ranges);
+    act = (o ? (o.gem && !paid() ? '<button class="go" data-act="gem">★ Jeton Ordre</button>' : '') + `<button data-act="order:${sel.order}">Autre ordre</button>` : '<button class="go" data-act="none">' + (pl.order || (pl.marks || []).length ? 'Rouler' : pl.kind === 'meute' ? 'Jouer une autre moto' : 'Rouler sans ordre') + '</button>');
   }
   if (kind === 'move') {
     const mv = v.mv;
-    ask = mv.wheel ? 'Avance d’une case.' : 'Touche la case où aller : ' + mv.pts + (mv.pts > 1 ? ' points.' : ' point.');
+    ask = mv.wheel ? 'Avance d’une case.' : 'Touche la case où aller : ' + mv.pts + (mv.pts > 1 ? ' points' : ' point') + (mv.steer == null ? '.' : ', ' + (mv.steer ? 'encore ' + mv.steer + (mv.steer > 1 ? ' écarts' : ' écart') : 'plus d’écart') + ' à gauche ou à droite.');
     key = ways(q);
     if (q.stop) act = `<button class="go" data-act="stop">${esc(q.stop)}</button>`;
   }
   if (kind === 'bonus') { key = ways(q); ask = 'Bonus de route : avance encore de ' + q.n + (q.n > 1 ? ' cases' : ' case') + ', ou arrête-toi là.'; act = '<button class="go" data-act="yes">Prendre le bonus</button><button data-act="no">S’arrêter là</button>'; }
-  if (kind === 'shoot') { ask = q.rocket ? 'Roquette : choisis ta cible.' : q.pack ? (pl.kind === 'camion' ? 'Une section de ton camion peut tirer.' : (pack6 ? 'Ta moto ' + byId(q.piece).num : 'Une de tes motos') + ' peut tirer.') : q.piece == null ? 'Ton drone peut tirer.' : 'Tu peux tirer.'; act = q.targets.map((id, i) => { const p = byId(id); return `<button class="${p.owner === me ? '' : 'go'}" data-act="target:${id}">Tirer sur ${esc(nameOf(p))} (${q.odds[i]} sur 6)</button>`; }).join('') + '<button data-act="none">Ne pas tirer</button>'; }
+  if (kind === 'shoot') { ask = q.pack ? (pl.kind === 'camion' ? 'Ton camion peut tirer, devant ou derrière.' : 'Ta moto ' + byId(q.piece).num + ' peut tirer.') : q.piece == null ? 'Ton drone peut tirer.' : 'Tu peux tirer.'; act = q.targets.map((id, i) => { const p = byId(id); return `<button class="${p.owner === me ? '' : 'go'}" data-act="target:${id}">Tirer sur ${esc(nameOf(p))} (${q.odds[i]} sur 6)</button>`; }).join('') + '<button data-act="none">Ne pas tirer</button>'; }
   if (kind === 'reroll') { const p = byId(q.pushed); ask = cap(nameOf(p)) + ' va être poussé' + ('EBUC'.includes(p.size) ? 'e' : '') + ' vers l’' + DIRS[q.dir] + '. ' + (q.why ? q.why + ' peut' : 'Tu as le plus gros véhicule : tu peux') + ' exiger une relance.'; act = '<button class="go" data-act="yes">Relancer</button><button data-act="no">Garder ce résultat</button>'; }
   if (!q) {
     if (v.over) { ask = v.over.text; act = '<button class="go" data-act="again">Nouvelle partie</button>'; }
@@ -963,21 +1011,24 @@ function panel(q, me, any, veil, done) {
   const has = t => key.some(c => c.tone === t), legend = [has('go') && ['go', 'Sûr'], has('plus') && ['plus', 'Avec le dé de route'], has('risk') && ['risk', 'Risqué : danger, choc ou inconnu'], key.some(c => !c.end) && ['way', 'Pâle : il faudra continuer']].filter(Boolean).map(([t, s]) => `<span data-help="jeu:${t}"><i class="k-${t}"></i>${s}</span>`).join('');
   const cards = roster(pl).map(([s, name, p]) => {
     const can = kind === 'assign' && p && q.pieces.includes(p.id);
-    const fix = kind === 'order' && sel.order === 'reparation' && sel.die != null && p;
+    const fix = kind === 'order' && sel.order === 'reparation' && paid() && p;
     const tag = can ? 'button' : 'div';
     return `<${tag} data-help="${p ? 'vu:' + p.id : 'piece:' + s}" class="card c${me} ${p ? '' : 'gone'} ${p && sel.piece === p.id ? 'on' : ''} ${p && justAssigned === p.id ? 'just-assigned' : ''} ${spent(p) ? 'spent-car' : ''}" ${can ? `data-act="piece:${p.id}"` : ''}><span class="pic">${picture(s, me)}${given(p)}</span><b>${name}</b>
-    <span>${!p ? 'BUC'.includes(s) ? 'Perdue' : 'Éliminé' : down(p) ? 'Hors service' : (p.waiting ? 'Au départ' : 'En ' + spot(p.r, p.x))}</span>${spent(p) ? '<span class="over" data-help="etat:joue">A joué</span>' : ''}
-    ${p && p.card ? `<span data-help="carte:${p.card.id}" class="upg u-${upgradeKind(p.card.id)} ${p.card.used ? 'tilt' : ''}">${upgradeIcon(p.card.id)}${CARDS[p.card.id][0]}</span>` : ''}${p && p.shield ? '<span class="upg shield" data-help="etat:bouclier">Bouclier</span>' : ''}
+    <span>${!p ? 'BUC'.includes(s) ? 'Perdue' : 'Éliminé' : down(p) ? 'Hors service' : (p.waiting ? cap(late(p)) : 'En ' + spot(p.r, p.x))}</span>${spent(p) ? '<span class="over" data-help="etat:joue">A joué</span>' : ''}
+    ${p ? upgrades(p).map(c => `<span data-help="carte:${c.id}" class="upg u-${upgradeKind(c.id)} ${c.used ? 'tilt' : ''}">${upgradeIcon(c.id)}${CARDS[c.id][0]}</span>`).join('') : ''}
     ${p ? ['fire', 'acid'].filter(k => p[k]).map(k => fix ? `<button class="dmg" data-act="fix:${p.id},${k}" data-help="etat:${ILL[k]}">${{ fire: 'Éteindre le feu', acid: 'Nettoyer la corrosion' }[k]}</button>` : `<span class="dmg ill-${k}" data-help="etat:${ILL[k]}">${{ fire: 'En feu', acid: 'Corrodé' }[k]}</span>`).join('') : ''}
-    ${p ? p.dmg.map((t, j) => fix ? `<button class="dmg" data-act="fix:${p.id},${j}" data-help="degat:${t.type}">Retirer ${DAMAGE_NAME[t.type]}</button>` : `<span class="dmg" data-help="degat:${t.type}">${DAMAGE_NAME[t.type]}</span>`).join('') : ''}</${tag}>`;
+    ${p && semi(p) ? Object.entries(RIG[p.size]).map(([k, title]) => { const ko = p.dmg.some(t => t.order === k); return `<span class="rigo ${ko ? 'ko' : ''}" data-help="camion:${k}">${k === 'soin' ? '3 · ' : ''}${title}${ko ? ' ✕' : ''}</span>`; }).join('') : p ? p.dmg.map((t, j) => fix ? `<button class="dmg" data-act="fix:${p.id},${j}" data-help="${harm(t)}">Retirer ${hurt(t)}</button>` : `<span class="dmg" data-help="${harm(t)}">${hurt(t)}</span>`).join('') : ''}</${tag}>`;
   }).join('');
   justAssigned = null;
   const old = document.activeElement && document.activeElement.dataset ? document.activeElement.dataset.act : null;
   const endPod = !q && v.over ? podiumHtml(v) : '';
-  const hot = v.mv && byId(v.mv.id), fired = hot && hot.owner === me && hot.blaze ? `<div class="fired">${flat(['brasier', hot.blaze[0]])}<span>${hot.blaze[1] ? hot.blaze[1] + (hot.blaze[1] > 1 ? ' points de plus, déjà comptés.' : ' point de plus, déjà compté.') : { eteint: 'Le feu est éteint.', brulure: 'Un dégât, et il ne roule pas.' }[hot.blaze[0]] || 'Sans effet en roue libre.'}</span></div>` : '';
-  $('panel').innerHTML = `<div class="ask">${esc(ask)}</div>${fired}${legend ? `<div class="legend">${legend}</div>` : ''}${act ? `<div class="line">${act}</div>` : ''}${endPod}
-  <div class="line" aria-label="Dés">${pl.dice.map((d, i) => d.used ? `<span class="spent" data-help="${ORDER[d.used] ? 'ordre:' + d.used : 'de:mouvement'}"><span class="face" role="img" aria-label="Dé ${d.v}">${pips(d.v)}</span>${ORDER[d.used] || KIND[d.used] || d.used}</span>` : `<button class="face ${sel.die === i ? 'on' : ''}" data-act="die:${i}" data-help="de:mouvement" aria-label="Dé ${d.v}" ${dice.includes(i) ? '' : 'disabled'}>${pips(d.v)}</button>`).join('')}</div>
-  <div class="cards ${({ meute: 'five', camion: 'rig' })[pl.kind] || ''}">${cards}</div>${kit(pl)}`;
+  const hot = v.mv && byId(v.mv.id), fired = hot && hot.owner === me && hot.blaze ? `<div class="fired">${flat(['brasier', hot.blaze[0]])}<span>${hot.blaze[1] ? hot.blaze[1] + (hot.blaze[1] > 1 ? ' points de plus, déjà comptés.' : ' point de plus, déjà compté.') : { eteint: 'Le feu est éteint.' }[hot.blaze[0]] || 'Sans effet en roue libre.'}</span></div>` : '';
+  const showRef = v.round >= 1 && !v.over && pl.alive && Object.keys(ranges).length > 0;
+  const stripHtml = showRef && kind !== 'order' ? orderStrip(pl, ranges, kind) : '';
+  const deckOrdersHtml = kind === 'order' ? `<div class="deck-orders is-active">${orderHtml}</div>` : showRef ? `<div class="deck-orders">${orderRefBoard(pl, ranges, kind)}</div>` : '';
+  $('panel').innerHTML = `<div class="panel-top"><div class="ask">${esc(ask)}</div>${fired}${legend ? `<div class="legend">${legend}</div>` : ''}${act ? `<div class="line">${act}</div>` : ''}${endPod}
+  <div class="line dice-line" aria-label="Dés">${pl.dice.map((d, i) => d.used ? `<span class="spent" data-help="${ORDER[d.used] ? 'ordre:' + d.used : 'de:mouvement'}"><span class="face" role="img" aria-label="Dé ${d.v}">${pips(d.v)}</span>${ORDER[d.used] || KIND[d.used] || d.used}</span>` : `<button class="face ${sel.die === i ? 'on' : ''}" data-act="die:${i}" data-help="de:mouvement" aria-label="Dé ${d.v}" ${dice.includes(i) ? '' : 'disabled'}>${pips(d.v)}</button>`).join('')}${coins(pl)}</div>${stripHtml}</div>
+  ${deckOrdersHtml}<div class="deck-cars"><div class="cards ${({ meute: 'five', camion: 'rig' })[pl.kind] || ''}">${cards}</div>${kit(pl)}</div>`;
   if (old) { const b = $('panel').querySelector(`[data-act="${CSS.escape(old)}"]`); if (b) b.focus({ preventScroll: true }); }
 }
 $('panel').onclick = e => { const b = e.target.closest('[data-act]'); if (b && !b.disabled) pick(b.dataset.act); };
@@ -1004,10 +1055,12 @@ function pick(what) {
     if (sel.die != null && sel.piece != null) { justAssigned = sel.piece; return send({ die: sel.die, piece: sel.piece }); }
   } else if (q.type === 'order') {
     if (k === 'none') return send({ order: null });
-    if (k === 'order') { const o = q.orders[arg]; sel = sel.order === arg ? {} : { order: arg, die: o.dice.length === 1 ? o.dice[0] : null }; }
-    if (sel.die != null && sel.order && sel.order !== 'frappe' && sel.order !== 'reparation') return send({ order: sel.order, die: sel.die });
-    if (k === 'drone') { const [r, x] = arg.split(',').map(Number); return send({ order: 'frappe', die: sel.die, r, x }); }
-    if (k === 'fix') { const [piece, t] = arg.split(','); return send({ order: 'reparation', die: sel.die, piece: +piece, token: t === 'fire' || t === 'acid' ? t : +t }); }
+    if (k === 'order') { const o = q.orders[arg], ways = o.dice.length + (o.gem ? 1 : 0); sel = sel.order === arg ? {} : { order: arg, die: ways === 1 && o.dice.length ? o.dice[0] : null, gem: ways === 1 && !o.dice.length }; }
+    if (k === 'gem') sel.gem = true;
+    const pay = sel.gem ? { gem: true } : { die: sel.die };
+    if (paid() && sel.order && sel.order !== 'frappe' && sel.order !== 'reparation') return send({ order: sel.order, ...pay });
+    if (k === 'drone') { const [r, x] = arg.split(',').map(Number); return send({ order: 'frappe', ...pay, r, x }); }
+    if (k === 'fix') { const [piece, t] = arg.split(','); return send({ order: 'reparation', ...pay, piece: +piece, token: t === 'fire' || t === 'acid' ? t : +t }); }
   } else if (q.type === 'move') { if (k === 'stop') return send({ stop: true }); if (k === 'opt') return send({ option: +arg }); }
   else if (q.type === 'shoot') { if (k === 'none') return send({ target: null }); if (k === 'target' || k === 'piece') return send({ target: +arg }); }
   else if (k === 'yes' || k === 'no') return send({ yes: k === 'yes' });

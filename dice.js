@@ -28,10 +28,10 @@ function throwDice(box, dice, owner, ms) {
   const calm = matchMedia('(prefers-reduced-motion:reduce)').matches;
   box.className = 'c' + owner; box.hidden = false;
   box.innerHTML = dice.map(([kind, v]) => {
-    const same = DICE[kind].map((f, i) => (f === v ? i : -1)).filter(i => i >= 0), up = same[Math.floor(Math.random() * same.length)];
+    const same = DICE[kind].map((f, i) => (f === v ? i : -1)).filter(i => i >= 0), up = same.length ? same[Math.floor(Math.random() * same.length)] : 0;
     const jp = isJackpot(kind, v), miss = kind === 'tir' && !v;
     const sparks = jp ? '<span class="die-sparks" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i></span>' : '';
-    return `<div class="fly${isCrit(kind) ? ' crit' : ''}${jp ? ' jackpot' : ''}${miss ? ' miss' : ''}"><div class="cube d-${kind}" data-up="${up}">${DICE[kind].map((f, i) => `<div class="side" style="transform:rotateX(${SIDE[i][0]}deg) rotateY(${SIDE[i][1]}deg) translateZ(calc(var(--d)/2))">${FACE[kind](f)}</div>`).join('')}</div>${sparks}</div>`;
+    return `<div class="fly${isCrit(kind) ? ' crit' : ''}${jp ? ' jackpot' : ''}${miss ? ' miss' : ''}"><div class="cube d-${kind}" data-up="${up}">${DICE[kind].map((f, i) => (same.length || i !== up ? f : v)).map((f, i) => `<div class="side" style="transform:rotateX(${SIDE[i][0]}deg) rotateY(${SIDE[i][1]}deg) translateZ(calc(var(--d)/2))">${FACE[kind](f)}</div>`).join('')}</div>${sparks}</div>`;
   }).join('');
   [...box.children].forEach((fly, i) => {
     const cube = fly.firstChild, [x, y] = SIDE[+cube.dataset.up], end = `rotateY(${-y}deg) rotateX(${-x}deg)`;
@@ -222,10 +222,10 @@ const Sound = (() => {
       } else if (type === 'mine' || type === 'citerne' || type === 'explosion') {
         tone('square', 1100, 1100, 0.06, 0.18, 0.06);
         tone('square', 1320, 1320, 0.06, 0.2, 0.15);
-      } else if (type === 'boue' || type === 'toxique' || type === 'fuite') {
+      } else if (type === 'boue' || type === 'toxique') {
         noise(0.26, 950, 'bandpass', 0.28, 0.06, 5, 180);
         tone('sine', 240, 88, 0.22, 0.22, 0.07);
-      } else if (type === 'huile' || type === 'sonne' || type === 'pneu') {
+      } else if (type === 'huile' || type === 'sonne') {
         tone('sawtooth', 720, 210, 0.32, 0.16, 0.06, 3);
         noise(0.2, 2800, 'highpass', 0.12, 0.08, 1, 900);
       } else if (type === 'nappe' || type === 'incendie') {

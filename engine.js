@@ -11,7 +11,7 @@ const ROWS = 'ABCDEF';
 const SIZE = { B: 0, L: 1, E: 1, M: 2, P: 3, T: 3, U: 3, C: 3 };
 const KIND = { L: 'S', M: 'M', P: 'L', E: 'épave', B: 'moto', T: 'tracteur', U: 'tourelle', C: 'citerne' };   // affichage : S petit, M moyen, L gros ; les codes L, M, P (léger, moyen, lourd) restent internes
 /** Équipes possibles pour un joueur : cfg.kinds en donne une par joueur, un convoi si rien n'est dit. */
-const TEAMS = { convoi: { name: 'Convoi', about: '3 véhicules et un drone' }, meute: { name: 'La Meute', about: '5 motos', mod: 'meute' }, camion: { name: 'Le Mastodonte', about: '1 camion et 2 remorques', mod: 'camion' } };
+const TEAMS = { convoi: { name: 'Convoi', about: '3 véhicules et un drone' }, meute: { name: 'La Meute', about: '5 motos', mod: 'meute' }, camion: { name: 'Le Mastodonte', about: 'Un camion en trois sections', mod: 'camion' } };
 /** Pièces d'une équipe au départ. T, U, C : tracteur, tourelle et citerne du Mastodonte, dans l'ordre où elles se suivent. */
 const CREW = { convoi: 'LMP', meute: 'BBBBB', camion: 'TUC' };
 /** « de Rouge », mais « d’Alexandre ». */
@@ -23,77 +23,123 @@ const DICE = {
   collision: ['dessous', 'dessous', 'dessous', 'dessous', 'dessus', 'dessus'],
   direction: [0, 1, 2, 3, 4, 5],
   cascade: [1, 2, 2, 3, 3, 4],
-  brasier: ['eteint', 'eteint', 'panique', 'panique', 'fournaise', 'brulure'],
+  camion: [1, 1, 2, 2, 3, 3],
+  brasier: ['eteint', 'eteint', 'panique', 'fournaise', 'fournaise', 'souffle'],
 };
-/** Dé de tir d'avant le format 4, pour rejouer les coups déjà joués avec lui (voir migration.js). */
-const OLD_SHOT = ['', '', 'P', 'MP', 'MP', 'LMP'];
 const DANGER = { mine: 8, huile: 6, epave: 5, boue: 5, route: 4 };
-const DAMAGE = { bosse: 6, embardee: 6, eclats: 4, sonne: 4, explosion: 4 };
+const DAMAGE = { bosse: 3, embardee: 6, sonne: 3, explosion: 5, eclats: 3, incendie: 5, sequelle: 5 };
 // module A, Routes infernales : jetons ajoutés, marqueurs disponibles
 const DANGER_A = { nappe: 4, toxique: 4, tremplin: 3, citerne: 3, caisse: 2 };
-const DAMAGE_A = { incendie: 4, fuite: 2, pneu: 2 };
 const FIRES = 16, ACIDS = 12;
 const DANGER_NAME = { mine: 'Mine', huile: 'Huile', epave: 'Épave', boue: 'Boue', route: 'Route dégagée', nappe: 'Nappe en feu', toxique: 'Flaque toxique', tremplin: 'Tremplin', citerne: 'Citerne', caisse: 'Caisse de pièces' };
-const DAMAGE_NAME = { bosse: 'Bosse', embardee: 'Embardée', eclats: 'Éclats', sonne: 'Sonné', explosion: 'Explosion', incendie: 'Incendie', fuite: 'Fuite corrosive', pneu: 'Pneu crevé' };
+const DAMAGE_NAME = { bosse: 'Bosse', embardee: 'Embardée', eclats: 'Éclats', sonne: 'Sonné', explosion: 'Explosion', incendie: 'Incendie', sequelle: 'Séquelle', muet: 'Dégât sans effet', panne: 'Avarie', simple: 'Dégât' };
+/** Les cartes Séquelle : [nom, nombre de cartes, effet]. L'effet dure tant que le véhicule garde ce dégât. */
+const SCARS = {
+  coussin: ['Coussin piégé', 2, 'S’il entre sur un danger caché, le véhicule est éliminé. Le danger reste caché.'],
+  batterie: ['Batterie morte', 2, 'Le véhicule est éliminé quand un autre sort par l’avant de la route.'],
+  folle: ['Direction folle', 2, 'Le véhicule glisse d’une case au hasard avant chaque déplacement.'],
+  chassis: ['Châssis faible', 2, 'Si un adversaire le percute, c’est toujours lui qui est poussé.'],
+  force: ['Démarrage forcé', 1, 'À chaque manche, il doit jouer avant tes autres véhicules, s’il le peut.'],
+  turbo: ['Turbo instable', 2, 'Le dé qu’il reçoit vaut 6, mais toute collision l’élimine.'],
+  vide: ['Caisse vide', 2, 'Il n’est réparable qu’à côté d’un autre de tes véhicules.'],
+  boite: ['Boîte bloquée', 2, 'Le dé qu’il reçoit vaut 3, sans aucun bonus de mouvement.'],
+  vitre: ['Vitre fendue', 2, 'Il est éliminé au lieu de passer hors service.'],
+  gomme: ['Gomme usée', 2, 'Une case de plus chaque fois que le dé de direction le déplace.'],
+  radar: ['Radar trafiqué', 2, 'Un adversaire qui le vise peut relancer son tir une fois.'],
+};
 /** Effet de chaque face du dé de brasier, en très court. */
-const BLAZE_SIGN = { eteint: 'éteint', panique: '+1', fournaise: '+2', brulure: '1 dégât' };
-const BLAZE_NAME = { eteint: 'Éteint', panique: 'Panique', fournaise: 'Fournaise', brulure: 'Brûlure' };
+const BLAZE_SIGN = { eteint: 'éteint', panique: '+1', fournaise: '+2', souffle: 'explosé' };
+const BLAZE_NAME = { eteint: 'Éteint', panique: 'Panique', fournaise: 'Fournaise', souffle: 'Explosion' };
 /** Extensions qu'on peut choisir à la création : cfg.mods en est la liste. */
 const MODS = {
   routes: { name: 'Routes infernales', about: 'Feu, corrosion, tremplins et 8 nouveaux tronçons de route.' },
   brutale: { name: 'Variante brutale', about: 'Après le départ, uniquement les nouveaux tronçons.', of: 'routes' },
-  chefs: { name: 'Chefs', about: 'Chaque joueur choisit un chef, avec un atout et un ordre spécial.' },
+  chefs: { name: 'Chefs', about: 'Chaque joueur choisit un chef sur deux : un pouvoir, ses propres ordres et des jetons Ordre.' },
   cartes: { name: 'Améliorations', about: 'Chaque véhicule reçoit une carte, choisie au départ parmi celles qui circulent.' },
   meute: { name: 'La Meute', about: 'Un joueur remplace son convoi par cinq motos. Une place de plus à table.' },
-  brume: { name: 'Explorateurs', about: 'La carte se découvre à 2 cases des véhicules. La route se sépare, et certaines branches sont des culs-de-sac.' },
-  camion: { name: 'Le Mastodonte', about: 'Un joueur remplace son convoi par un camion à deux remorques, qui écrase tout. Une place de plus à table.' },
+  brume: { name: 'Explorateurs', about: 'La carte se découvre à 2 cases des véhicules. La route se sépare, et certaines branches sont barrées de dangers.' },
+  camion: { name: 'Le Mastodonte', about: 'Un joueur remplace son convoi par un camion articulé, qui pousse tout ce qu’il rencontre. Une place de plus à table.' },
 };
 const MAX_WRECKS = 5;
 const ORDER_DICE = { frappe: [1, 2, 3, 4, 5, 6], turbo: [1, 2, 3], derapage: [3, 4, 5], reparation: [6] };
-/** Ordres de la Meute (module D). */
-const PACK_DICE = { ralliement: [1, 2, 3, 4, 5, 6], turbo: [1, 2, 3], abordage: [4, 5], renfort: [6] };
-const ROOM = p => (p.size === 'T' ? 3 : 2);
-/** Ordres du Mastodonte (module C) et nombre de marqueurs Décombres. */
-const TRUCK_DICE = { roquette: [1, 2, 3, 4, 5, 6], gaz: [1, 2], largage: [3, 4], atelier: [5, 6] };
-const RUBBLE = 8;
-const chief = (name, role, perk, special, title, about, turbo, derapage, reparation, dice) => ({ name, role, perk, special, title, about, dice: { frappe: [1, 2, 3, 4, 5, 6], turbo, derapage, reparation, [special]: dice } });
-/** Module B, les chefs : un atout (perk), les valeurs de leurs ordres (dice) et un ordre spécial. */
-const CHIEFS = {
-  solveig: chief('Solveig Marteau', 'la mécanicienne', 'Sa Réparation retire aussi le feu et la corrosion.', 'pieces', 'Pièces de rechange', 'Passe un dégât d’un de tes véhicules à un autre, sans son effet.', [1, 2], [3], [5, 6], [4]),
-  bastien: chief('Bastien Plomb', 'l’artilleur', 'Une fois par manche, il peut relancer un tir raté.', 'double', 'Double cible', 'Ce véhicule peut tirer sur deux cibles différentes.', [1, 2], [3], [6], [4, 5]),
-  nour: chief('Nour Kilomètre', 'la pilote d’endurance', 'Son bonus de route vaut une case de plus.', 'aspiration', 'Aspiration', 'Si la case devant est occupée : 2 points de plus, et tu traverses l’obstacle.', [1, 2, 3], [4], [6], [5]),
-  oskar: chief('Oskar Rempart', 'l’éperonneur', 'Il peut faire relancer toute collision d’un de ses véhicules.', 'charge', 'Charge', 'Au premier véhicule percuté, pas de dés : tu le pousses où tu veux vers l’avant.', [1, 2], [3], [6], [4, 5]),
-  iris: chief('Iris Rotor', 'la télépilote', 'Son drone vise les six cases voisines.', 'escorte', 'Escorte', 'Déplace ton drone d’une à trois cases, puis tire.', [1, 2], [3], [6], [4, 5]),
-  tibor: chief('Tibor Cendre', 'le saboteur', 'À chaque manche, il ignore la première mine révélée.', 'piege', 'Piège', 'Pioche un danger, regarde-le et pose-le caché à côté du véhicule.', [1, 2], [3], [6], [4, 5]),
-  maelle: chief('Maëlle Hasard', 'la joueuse', 'Au début de chaque manche, elle peut relancer un de ses dés.', 'quitte', 'Quitte ou double', 'Relance le dé dépensé : sur 4, 5 ou 6, 4 points de plus. Sinon, rien.', [1, 2, 3], [3, 4], [6], [5]),
-  anselme: chief('Anselme Carapace', 'le blindeur', 'À chaque manche, il choisit entre deux cartes pour son premier dégât.', 'bouclier', 'Bouclier', 'Annule le prochain dégât d’un de tes véhicules, jusqu’à la fin de la manche suivante.', [1, 2], [3], [6], [4, 5]),
+/** Ordres de la Meute. */
+const PACK_DICE = { frappe: [1, 2, 3, 4, 5, 6], turbo: [1, 2], reparation: [6] };
+/** Emplacements de dégât d'une pièce : deux, sauf si p.room dit autre chose (une moto n'en a qu'un, une section du camion n'est jamais pleine). */
+const ROOM = p => p.room || 2;
+/** Ordres du Mastodonte, section par section. Une avarie neutralise un des deux ordres libres ; Réparation demande un 3. */
+const RIG = {
+  T: { eperon: 'Bélier', soin: 'Réparation', salve: 'Salve' },
+  U: { frappe: 'Frappe', soin: 'Réparation', adherence: 'Adhérence' },
+  C: { visee: 'Visée', soin: 'Réparation', semis: 'Semis' },
 };
-/** Module B, les améliorations : [nom, effet, usage] ; usage vaut manche, partie, ou rien si l'effet est permanent. */
+const RIG_ABOUT = {
+  eperon: 'Le premier danger rencontré est retiré, ou le premier véhicule est avancé d’une case en diagonale par son propriétaire.',
+  salve: 'Après le déplacement, vise la deuxième case droit devant : un tir contre chaque véhicule sur cette case ou à côté.',
+  frappe: 'Pose le drone sur une case libre, puis tire.',
+  adherence: 'Le bonus du dé de route devient utilisable ce tour-ci.',
+  visee: 'Le tir de ce tour peut être relancé une fois.',
+  semis: 'Après le déplacement, pose un danger caché derrière le camion.',
+  soin: 'Répare un ordre de cette section.',
+};
+const FREE = size => Object.keys(RIG[size]).filter(o => o !== 'soin');
+/** Nombre de marqueurs Décombres. */
+const RUBBLE = 8;
+/** Les chefs : un pouvoir (perk), leurs jetons Ordre par manche (gems), les valeurs de leurs ordres (dice) et leurs ordres propres (specials : nom interne, titre, effet).
+    Une liste de valeurs vide : l'ordre ne se donne qu'avec un jeton. needs : extension sans laquelle ce chef n'est pas distribué. */
+const ANY = [1, 2, 3, 4, 5, 6];
+const CHIEFS = {
+  nina: { name: 'Nina Ricochet', role: 'la tireuse embusquée', gems: 1, perk: 'Le tir d’un de tes véhicules touche sans lancer de dé si la cible est aussi à côté d’un autre de tes véhicules en marche.', specials: [],
+    dice: { frappe: ANY, turbo: [1, 2, 3], derapage: [3, 4], reparation: [5] } },
+  carapace: { name: 'Anselme Carapace', role: 'le blindeur', gems: 3, perk: 'Tes cartes dégât n’ont aucun effet. Elles comptent quand même comme des dégâts.', specials: [],
+    dice: { frappe: [5, 6], turbo: [2, 3], derapage: [3, 4], reparation: [1] } },
+  marteau: { name: 'Solveig Marteau', role: 'la mécanicienne', gems: 2, needs: 'cartes', perk: 'Tu pioches une amélioration de plus, et ton gros véhicule en porte deux.', specials: [['bricolage', 'Bricolage', 'Remplace une de tes améliorations par une nouvelle, piochée, sur le même véhicule.']],
+    dice: { frappe: ANY, turbo: [1, 2], reparation: [1, 2, 3], bricolage: [5, 6] } },
+  plomb: { name: 'Bastien Plomb', role: 'l’artilleur', gems: 3, perk: 'Tes tirs portent à deux cases vers l’avant.', specials: [],
+    dice: { frappe: ANY, turbo: [1, 2], derapage: [2, 3, 4], reparation: [6] } },
+  siphon: { name: 'Corbin Sangsue', role: 'le siphonneur', gems: 1, perk: 'Quand tu touches un autre véhicule, un des tiens perd un dégât.', specials: [['transfert', 'Transfert', 'Passe un dégât d’un de tes véhicules à un autre, sans son effet.']],
+    dice: { frappe: ANY, turbo: [1, 2], derapage: [2, 3, 4], transfert: [6] } },
+  cendre: { name: 'Tibor Cendre', role: 'l’incendiaire', gems: 2, perk: 'Tu ignores la face Explosion du dé de brasier.', specials: [['petard', 'Étincelle', 'Un de tes véhicules prend feu.'], ['flammes', 'Lance-flammes', 'Si ton tir touche ce tour-ci, la cible prend feu.']],
+    dice: { frappe: ANY, reparation: [6], petard: ANY, flammes: [5, 6] } },
+  rempart: { name: 'Oskar Rempart', role: 'l’éperonneur', gems: 0, perk: 'Si une collision doit pousser un de tes véhicules, tu peux relancer une fois la direction.', specials: [['belier', 'Éperon', 'À la première collision de ce véhicule, c’est toujours l’autre qui est poussé.']],
+    dice: { frappe: ANY, turbo: [1, 2], reparation: [6], belier: [6] } },
+  rafale: { name: 'Gaspard Rafale', role: 'le tireur têtu', gems: 2, perk: 'Tu peux relancer une fois chacun de tes tirs ratés.', specials: [],
+    dice: { frappe: ANY, turbo: [1], derapage: [2, 3, 4, 5], reparation: [6] } },
+  eclair: { name: 'Nour Kilomètre', role: 'la fulgurante', gems: 2, perk: 'Un 6 affecté à un véhicule compte comme un 7.', specials: [['emballement', 'Emballement', 'Tous tes dés encore inutilisés prennent la valeur du dé dépensé.']],
+    dice: { frappe: ANY, turbo: [1, 2, 3, 4], reparation: [], emballement: [4, 5] } },
+  voyante: { name: 'Maëlle Présage', role: 'la voyante', gems: 2, perk: 'Au début de chaque manche, tu regardes en secret un danger de la route.', specials: [['mille', 'Dans le mille', 'Ton prochain tir de ce tour touche à coup sûr.']],
+    dice: { frappe: ANY, turbo: [1, 2, 3], reparation: [6], mille: [6] } },
+  ferraille: { name: 'Marcel Ferraille', role: 'le récupérateur', gems: 0, perk: 'Quand un de tes véhicules entre sur un danger caché, tu gagnes un jeton Ordre.', specials: [],
+    dice: { frappe: ANY, turbo: [2, 3], derapage: [5], reparation: [] } },
+};
+/** Les 27 améliorations, une carte de chaque : [nom, effet, nombre d'emplois par partie]. Sans nombre, la carte sert autant qu'on veut. */
 const CARDS = {
-  1: ['Compresseur', 'Si le dé affecté est un 1 ou un 2, un point de plus.'],
-  2: ['Frein moteur', 'Tu peux t’arrêter avec un point non dépensé.', 'manche'],
-  3: ['Chenilles', 'La boue et la boue toxique coûtent 1.'],
-  4: ['Pneus cloutés', 'Le véhicule ignore l’huile.'],
-  5: ['Suspension haute', 'Le bas-côté ne fait pas perdre le bonus de route.'],
-  6: ['Réservoir auxiliaire', 'En roue libre, le véhicule avance d’une ou deux cases.'],
-  7: ['Marche arrière', 'Le premier pas peut viser une des trois cases arrière.', 'manche'],
-  8: ['Stabilisateurs', 'Embardée et Sonné ne déplacent pas le véhicule.'],
-  9: ['Canon long', 'Le véhicule peut aussi viser la deuxième case droit devant lui.'],
-  10: ['Tourelle', 'Le véhicule peut viser ses six cases voisines.'],
-  11: ['Viseur', 'Relance un tir raté de ce véhicule.', 'manche'],
-  12: ['Harpon', 'Sur un tir réussi, tu peux pousser la cible d’une case au lieu du dégât.'],
-  13: ['Mitraille', 'Contre un S ou une épave, la face « M » touche aussi.'],
-  14: ['Semeur', 'Après le déplacement, pose un danger caché sur la case arrière.', 'manche'],
-  15: ['Canon de poupe', 'Le véhicule peut aussi viser ses trois cases arrière.'],
-  16: ['Double détente', 'Tire deux fois sur la même cible.', 'partie'],
-  17: ['Pare-buffle', 'Quand ce véhicule percute, tu peux décaler d’un cran la direction de la poussée.'],
-  18: ['Plaques soudées', 'Annule un dégât.', 'partie'],
-  19: ['Ancre', 'Si une collision doit pousser ce véhicule, c’est l’autre qui est poussé.', 'manche'],
-  20: ['Détecteur', 'Le véhicule ignore les mines.'],
-  21: ['Arceau', 'Si une collision doit le pousser contre un obstacle ou hors de la route, relance la direction.', 'partie'],
-  22: ['Leurre', 'Fais relancer un tir réussi d’un adversaire contre ce véhicule.', 'manche'],
-  23: ['Kit de secours', 'Quand le véhicule passe hors service, retire ensuite un de ses dégâts.', 'partie'],
-  24: ['Lest', 'En collision, le véhicule compte comme une taille de plus.'],
+  1: ['Béquet', 'Pour ce véhicule, le dé de route vaut toujours 2.'],
+  2: ['Semelles d’acier', 'Avec un dé de 3 ou moins, les dangers cachés traversés restent cachés. Seul celui de la case d’arrivée est retourné.'],
+  3: ['Compresseur', 'Un point de plus à chaque déplacement avec un dé.'],
+  4: ['Frein moteur', 'Tu peux t’arrêter avant d’avoir dépensé tous tes points.'],
+  5: ['Glisse contrôlée', 'Deux points de plus quand le véhicule utilise l’ordre Dérapage.'],
+  6: ['Pneus cloutés', 'La boue compte comme de la route.'],
+  7: ['Suspension haute', 'S’il démarre sur la route, le véhicule garde le bonus du dé de route même s’il la quitte.'],
+  8: ['Canon long', 'Le véhicule tire à deux cases vers l’avant.'],
+  9: ['Tourelle', 'Le véhicule tire sur ses six cases voisines.'],
+  10: ['Harpon', 'Après un tir réussi et son dégât, tu peux échanger la place du véhicule avec celle de la cible.'],
+  11: ['Viseur', 'Relance une fois chaque tir raté de ce véhicule.'],
+  12: ['Mortier', 'Le véhicule tire à trois cases, droit devant lui.'],
+  13: ['Bidon percé', 'Après le déplacement, tu peux poser une flaque d’huile visible sur une case libre voisine.', 3],
+  14: ['Semeur de mines', 'Après le déplacement, tu peux poser une mine visible sur une case libre voisine.', 3],
+  15: ['Arceau', 'Si une collision l’envoie sur un autre véhicule, il peut aller sur une case libre voisine à la place.'],
+  16: ['Lame de déblai', 'Le véhicule peut écarter un véhicule hors service vers une case libre voisine, et continuer sa route.'],
+  17: ['Pare-chocs clouté', 'En collision, l’autre véhicule est poussé d’une case de plus dans la même direction.'],
+  18: ['Lest', 'En collision, l’adversaire ne peut relancer aucun dé.'],
+  19: ['Stabilisateurs', 'Quand le dé de direction déplace le véhicule, tu peux le relancer une fois.'],
+  20: ['Plaques soudées', 'La face « toutes les tailles » du dé de tir rate ce véhicule.'],
+  21: ['Bâche couleur sable', 'On ne peut pas viser ce véhicule s’il y a une autre cible.'],
+  22: ['Longerons doublés', 'Le véhicule encaisse un dégât de plus avant d’être hors service.'],
+  23: ['Fumigènes', 'On ne peut pas viser ce véhicule depuis la case juste derrière lui.'],
+  24: ['Autodestruction', 'Quand il passe hors service, tu peux le faire exploser : véhicules, motos et drones voisins sont éliminés avec lui.'],
+  25: ['Boîte noire', 'Les dégâts n’ont aucun effet sur ce véhicule. Ils comptent quand même.'],
+  26: ['Radar', 'S’il finit un tour sous un drone, le véhicule peut aller sur une case libre voisine.'],
+  27: ['Carrosserie molle', 'Pour chaque dégât, tu retournes deux cartes et tu en gardes une.'],
 };
 
 const PLATES = {
@@ -116,20 +162,26 @@ const PLATES = {
   '8B': ['Digue', 'xxxx###xxx', '.==?===>=.', '==>===?===', '===?=====?', '.====?==..', 'xxx###xxxx'],
   '9A': ['Dépôt de carburant', '...!..#...', '=?==?==*==', '==?=#=?===', '==*==?==?=', '=?==>=====', '..#...!*..'],
   '9B': ['Faille', '##...!.###', '==?=x==>==', '=>==#=====', '===?##=?==', '==x=#==*=?', '##..!..###'],
-  // extension Explorateurs : la route se sépare, et certaines branches ne mènent nulle part
-  '10A': ['Fourche', '..====?=..', '====?=====', '==########', '==########', '===?==?###', '..=====###'],
-  '10B': ['Impasse nord', '..==?==###', '=====?=###', '==#######=', '==##~####=', '====~?====', '..#...=?=.'],
-  '11A': ['Trident', '.=====?=#.', '==#######=', '===??=??==', '==#######=', '===~~=~===', '..#.~~.#..'],
-  '11B': ['Pont coupé', '...===?...', '==.#####==', '=======###', '====?==###', '==.#####==', '...==?=...'],
-  '12A': ['Dédale', '..#==?=#..', '===#=##===', '==#==?===#', '===##=##?=', '==?==#====', '..=?=##.=.'],
-  '12B': ['Champ de mines', '..~~~~~~..', '==~#####==', '==######==', '==######==', '==?!??!?==', '..#?#=#?..'],
-  '13A': ['Boucle', '..=====?==', '===######=', '==#==?=##=', '==#=##=##=', '====####==', '..#===?=#.'],
-  '13B': ['Grand cul-de-sac', '..########', '========##', '==?=?===##', '==######==', '==.=?=.===', '..######..'],
-  '14A': ['Delta', '.==?====?.', '===##=###=', '==####==?#', '==###===##', '===##=####', '.==?====?.'],
-  '14B': ['Route emportée', '.....?====', '==.=####==', '=====?####', '======####', '==~~####==', '..~~~~!...'],
+  // extension Explorateurs : la route se sépare ; certaines branches sont barrées de dangers, aucune n'est fermée
+  '10A': ['Fourche', '..====~==.', '====?=~===', '==######==', '==######==', '====??====', '..==??==..'],
+  '10B': ['Barrage nord', '..==???=..', '====???===', '==######==', '==######==', '===~=~====', '..#.~..!..'],
+  '11A': ['Trident', '..=~~==~..', '==#######=', '===??==?==', '==#######=', '====?=====', '..==?==#..'],
+  '11B': ['Pont miné', '...~=~=...', '==.####.==', '===??=?===', '===??=?===', '==.####.==', '...~=~=...'],
+  '12A': ['Chicane', '..=??==.~.', '===??=====', '==####=##=', '==###==##=', '=======??=', '..#.~==??.'],
+  '12B': ['Champ de mines', '..~~~~~~..', '==~####~==', '==######==', '==######==', '===?=?=?==', '..!#?#!#..'],
+  '13A': ['Boucle', '..===?==..', '=====?====', '===####===', '===####===', '===??=====', '..=??==~..'],
+  '13B': ['Rideau', '..==??==..', '====??====', '====??====', '====??====', '====.~====', '..#.~..#..'],
+  '14A': ['Delta', '.....==?..', '=======?==', '==.==.====', '==??======', '==??==~===', '..??...#..'],
+  '14B': ['Route emportée', '.....====.', '===.==##==', '====##?===', '====??====', '==~~??~===', '..~~##.~..'],
 };
 /** Ordres d'un joueur et valeurs de dé de chacun. */
-const ordersOf = pl => (pl.kind === 'meute' ? PACK_DICE : pl.kind === 'camion' ? TRUCK_DICE : pl.chief ? CHIEFS[pl.chief].dice : ORDER_DICE);
+const ordersOf = pl => (pl.kind === 'meute' ? PACK_DICE : pl.kind === 'camion' ? {} : pl.chief ? CHIEFS[pl.chief].dice : ORDER_DICE);
+const TITLE = { frappe: 'Frappe', turbo: 'Turbo', derapage: 'Dérapage', reparation: 'Réparation' };
+/** Valeurs de dé d'un ordre, en toutes lettres. */
+const faces = l => (!l.length ? 'jeton seulement' : l.length === 6 ? 'tout dé' : l.length === 1 ? String(l[0]) : l[0] + ' à ' + l[l.length - 1]);
+/** Un chef en quelques lignes, pour le choisir. */
+const resume = c => ['Pouvoir : ' + c.perk, ...c.specials.map(([k, title, about]) => title + ' (' + faces(c.dice[k]) + ') : ' + about),
+  Object.keys(TITLE).map(k => TITLE[k] + ' : ' + (c.dice[k] ? faces(c.dice[k]) : 'non')).join(' · ') + '.', 'Jetons Ordre par manche : ' + c.gems + '.'];
 /** Points que coûte l'entrée dans un terrain. */
 const COST = { '~': 2, x: 2 };
 
@@ -204,7 +256,7 @@ class Game {
     } else if (q.type === 'order') {
       if (a.order == null) return '';
       const o = Object.hasOwn(q.orders, a.order) && q.orders[a.order];
-      if (!o || !o.dice.includes(a.die)) return 'Ordre impossible';
+      if (!o || !(a.gem === true ? o.gem : o.dice.includes(a.die))) return 'Ordre impossible';
       if (a.order === 'frappe' && !(Number.isInteger(a.r) && Number.isInteger(a.x) && this.isFree(a.r, a.x))) return 'Case occupée';
       if (a.order === 'reparation') {
         const p = o.pieces.includes(a.piece) && S.pieces[a.piece];
@@ -232,7 +284,7 @@ class Game {
     for (const k in S.tokens) if (!S.seen || S.seen[k]) tokens[k] = S.tokens[k].up ? S.tokens[k].type : '?';
     return structuredClone({
       players: S.players, pieces: S.pieces.filter(p => p.alive), tokens, plates: S.plates, base: S.base,
-      ...(S.seen && { seen: S.seen }), acid: S.acid, rubble: S.rubble, last: S.last, round: S.round, turn: S.turn, active: S.active, first: S.first, road: S.road, mv: S.mv, car: S.car, mate: S.mate,
+      ...(S.seen && { seen: S.seen }), rubble: S.rubble, last: S.last, round: S.round, turn: S.turn, active: S.active, first: S.first, road: S.road, mv: S.mv, car: S.car, mate: S.mate,
       wrecks: S.pieces.filter(p => p.alive && p.size === 'E').length, over: this.over,
     });
   }
@@ -249,8 +301,6 @@ class Game {
   }
   /** Case déjà découverte ? Toujours vrai sans l'extension Explorateurs. */
   known(r, x) { return !this.S.seen || !!this.S.seen[r + ',' + x]; }
-  /** Cul-de-sac : rien que des rochers devant ce véhicule. */
-  stuck(p) { return !p.waiting && ARC.map(d => step(p.r, p.x, d)).every(([r, x]) => r < 0 || r > 5 || this.terrain(r, x) === '#'); }
   say(kind, text, extra) {
     this.look();
     if (text) this.log.push({ kind, text, player: this.S.active, round: this.S.round, dice: extra && extra.dice });
@@ -265,19 +315,16 @@ class Game {
     t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
     return Math.floor(((t ^ (t >>> 14)) >>> 0) / 4294967296 * n);
   }
-  /** Le coup en cours a-t-il été joué avec les règles d'avant le format 4 ? cfg.avant : nombre de ces coups. */
-  before() { return this.answers.length <= (this.cfg.avant || 0); }
-  /** Nombre de dés de mouvement d'un joueur. cfg.quatre : nombre de coups joués quand la Meute n'en avait que quatre (voir migration.js) ; absent d'une partie neuve. */
-  handSize(pl) { return pl.kind === 'meute' && this.answers.length > (this.cfg.quatre ?? -1) ? 6 : 4; }
-  roll(die) { return (die === 'tir' && this.before() ? OLD_SHOT : DICE[die])[this.rnd(6)]; }
+  /** Nombre de dés de mouvement d'un joueur. */
+  handSize(pl) { return pl.kind === 'meute' ? 6 : 4; }
+  roll(die) { return DICE[die][this.rnd(6)]; }
   /** Attend que ce joueur lance ces dés, puis renvoie les résultats. ask : pourquoi il les lance. */
   *toss(player, dice, ask, extra) {
     yield { type: 'roll', player, dice, ask, ...extra };
     return dice.map(d => this.roll(d));
   }
-  /** Attend que le joueur concerné retourne une carte : what vaut danger ou degat. Les parties commencées avant cette règle (cfg.cards absent) s'en passent. */
+  /** Attend que le joueur concerné retourne une carte : what vaut danger, degat ou sequelle. */
   *turnOver(p, what, ask, cell) {
-    if (!this.cfg.cards) return;
     yield { type: 'reveal', player: this.keeper(p), what, piece: p.id, cell, ask };
   }
   keeper(p) { const own = this.S.players[p.owner]; return own && own.alive ? own.id : this.S.active; }
@@ -305,7 +352,6 @@ class Game {
   terrain(r, x) {
     const t = this.S.tokens[r + ',' + x];
     const c = this.S.rubble[r + ',' + x] ? '.' : this.printed(r, x);
-    if (this.S.acid[r + ',' + x] && c !== '#') return 'x';
     if (t && t.up && GROUND[t.type]) return GROUND[t.type];
     if (c === '?') return '=';
     if (c === '!') return '.';
@@ -315,7 +361,7 @@ class Game {
   at(r, x, not) {
     return this.S.pieces.find(p => p.alive && !p.waiting && !p.air && p.r === r && p.x === x && p !== not);
   }
-  /** Tout ce qui se trouve sur une case : une pièce, ou deux motos. */
+  /** Tout ce qui se trouve sur une case. */
   on(r, x, not) { return this.S.pieces.filter(p => p.alive && !p.waiting && !p.air && p.r === r && p.x === x && p !== not); }
   droneAt(r, x) { return this.S.players.find(p => p.drone && p.drone.r === r && p.drone.x === x); }
   isFree(r, x) {
@@ -323,8 +369,26 @@ class Game {
     return t != null && t !== '#' && this.known(r, x) && !this.S.tokens[r + ',' + x] && !this.at(r, x) && !this.droneAt(r, x);
   }
   has(mod) { return !!this.cfg.mods && this.cfg.mods.includes(mod); }
+  /** Ordres libres encore intacts d'une section du camion. */
+  intact(p) { return FREE(p.size).filter(o => !p.dmg.some(t => t.order === o)); }
+  /** Un tir peut-il lui faire quelque chose ? */
+  worth(p) { return p.size === 'E' || (this.rig(p) ? this.intact(p).length > 0 : p.dmg.length < this.room(p)); }
+  /** Remet un jeton dégât dans la pioche, et sa carte Séquelle avec les autres ; le camion et les motos n'en piochent pas. */
+  bin(...all) {
+    for (const t of all) {
+      if (t.type === 'panne' || t.type === 'simple') continue;
+      if (t.card) this.S.scars.out.push({ type: t.card });
+      const { card, ...is } = t.was || t; this.S.damage.out.push(is);
+    }
+  }
+  /** Ce véhicule porte-t-il cette séquelle ? */
+  sore(p, k) { return p.dmg.some(t => t.type === 'sequelle' && t.card === k) && !this.card(p, 25); }
+  /** Peut-on le réparer ? Avec la séquelle Caisse vide, seulement à côté d'un autre véhicule du même joueur. */
+  fixable(p) { return !this.sore(p, 'vide') || (!p.waiting && DIRS.some((_, d) => this.on(...step(p.r, p.x, d)).some(q => q.owner === p.owner))); }
+  /** Améliorations d'un véhicule : une, ou deux pour le gros de Solveig Marteau. */
+  cards(p) { return [p.card, p.card2].filter(Boolean); }
   ok(p) { return p.alive && p.size !== 'E' && p.dmg.length < this.room(p); }
-  /** Emplacements de dégât : le dernier met hors service, ou détruit une section du Mastodonte. */
+  /** Emplacements de dégât : le dernier met hors service. */
   room(p) { return ROOM(p); }
   /** Section du Mastodonte : 1 tracteur, 2 tourelle, 3 citerne ; 0 pour tout le reste. */
   rig(p) { return 'TUC'.indexOf(p.size) + 1; }
@@ -335,19 +399,31 @@ class Game {
   fleet(o) { return this.S.pieces.filter(p => p.owner === o && this.ok(p)); }
   /** Pièces visables depuis une case, par un véhicule ou par le drone de ce joueur. */
   targets(r, x, pl, v) {
-    const all = v ? v.size === 'U' || this.card(v, 10) || this.card(v, 15) : pl.chief === 'iris', cells = (all ? [0, 1, 2, 3, 4, 5] : v && v.size === 'C' ? [2, 3, 4] : ARC).map(d => step(r, x, d));
-    if (v && this.card(v, 9)) cells.push([r, x + 2]);
-    return cells.flatMap(c => this.on(...c)).map(p => p.id);
+    const S = this.S, cells = (v && this.card(v, 9) ? [0, 1, 2, 3, 4, 5] : v && 'UC'.includes(v.size) ? [2, 3, 4] : ARC).map(d => step(r, x, d));
+    if (pl.chief === 'plomb' || (v && this.card(v, 8))) for (const c of ARC.map(d => step(r, x, d))) for (const d of ARC) cells.push(step(...c, d));
+    if (v && this.card(v, 12)) cells.push([r, x + 2], [r, x + 3]);
+    const all = [...new Set(cells.map(String))].flatMap(c => this.on(...c.split(',').map(Number))).filter(p => p !== v && this.worth(p) && !(this.card(p, 23) && step(p.r, p.x, 3).join() === r + ',' + x));
+    return all.filter(p => !this.card(p, 21) || p.owner === pl.id || !all.some(q => q !== p && q.owner !== pl.id && !this.card(q, 21))).map(p => p.id);
   }
   /** Ce véhicule a-t-il cette amélioration, prête à servir ? */
-  card(p, n) { return !!p.card && p.card.id === n && !p.card.used && this.ok(p); }
-  /** Se sert d'une amélioration : inclinée jusqu'à la manche suivante, ou défaussée. */
-  spend(p) { this.say('order', CARDS[p.card.id][0] + ' : carte utilisée par ' + this.name(p) + '.', { piece: p.id }); if (CARDS[p.card.id][2] === 'partie') p.card = null; else p.card.used = true; }
+  card(p, n) { return this.cards(p).some(c => c.id === n && !c.used) && this.ok(p); }
+  /** Se sert d'une amélioration à emplois comptés. */
+  spend(p, n) {
+    const c = this.cards(p).find(c => c.id === n);
+    c.used = !--c.left;
+    this.say('order', CARDS[n][0] + ' : carte utilisée par ' + this.name(p) + (c.left ? ', encore ' + c.left + ' fois.' : ', pour la dernière fois.'), { piece: p.id });
+  }
+  /** Donne une amélioration à un véhicule, à la place d'une autre (was) s'il y en a une. */
+  equip(p, id, was) {
+    const c = { id, used: false, ...(CARDS[id][2] && { left: CARDS[id][2] }) };
+    p[was ? (p.card.id === was ? 'card' : 'card2') : p.card ? 'card2' : 'card'] = c;
+    if (this.cards(p).some(c => c.id === 22)) p.room = 3; else delete p.room;
+  }
   /** Le chef du propriétaire de cette pièce, s'il est encore en course. */
   boss(p) { const o = this.S.players[p.owner]; return o && o.alive ? o.chief : null; }
-  cost(p, t) { return this.rig(p) || this.card(p, 3) || (this.S.mv && this.S.mv.cases) ? 1 : COST[t] || 1; }
-  smooth(p, t) { return t === '=' || (t === '.' && this.card(p, 5)); }
-  weight(p) { return SIZE[p.size] + (this.card(p, 24) ? 1 : 0); }
+  cost(p, t) { return t === '~' && this.card(p, 6) ? 1 : COST[t] || 1; }
+  smooth(p, t) { return t === '=' || (t === '~' && this.card(p, 6)); }
+  weight(p) { return SIZE[p.size]; }
   stock(deck) { return deck.pile.length + deck.out.length; }
   around(r, x) { return [0, 1, 2, 3, 4, 5].map(d => step(r, x, d)).filter(c => this.isFree(...c)); }
   /** Pose une question à choix et renvoie l'option retenue. */
@@ -384,13 +460,14 @@ class Game {
     const n = this.cfg.names.length;
     const make = o => { const pile = []; for (const k in o) for (let i = 0; i < o[k]; i++) pile.push(k === 'embardee' ? { type: k, dir: i } : { type: k }); return this.shuffle(pile); };
     const S = this.S = {
-      n, players: this.cfg.names.map((name, id) => ({ id, name, alive: true, dice: [], order: null, drone: null, chief: null, used: {}, kind: (this.cfg.kinds || [])[id] || 'convoi' })),
-      pieces: [], tokens: {}, acid: {}, rubble: {}, plates: [], base: 0, laid: 0, last: false,
-      danger: { pile: make(this.has('routes') ? { ...DANGER, ...DANGER_A } : DANGER), out: [] }, damage: { pile: make(this.has('routes') ? { ...DAMAGE, ...DAMAGE_A } : DAMAGE), out: [] },
+      n, players: this.cfg.names.map((name, id) => ({ id, name, alive: true, dice: [], order: null, drone: null, chief: null, kind: (this.cfg.kinds || [])[id] || 'convoi', gems: 0, marks: [] })),
+      pieces: [], tokens: {}, rubble: {}, plates: [], base: 0, laid: 0, last: false,
+      danger: { pile: make(this.has('routes') ? { ...DANGER, ...DANGER_A } : DANGER), out: [] }, damage: { pile: make(DAMAGE), out: [] },
+      scars: { pile: make(Object.fromEntries(Object.entries(SCARS).map(([k, [, n]]) => [k, n]))), out: [] },
       deck: [], round: 0, turn: 0, active: 0, first: 0, road: 0, mv: null, car: null, mate: null,
     };
     for (const pl of S.players) for (const [i, size] of [...CREW[pl.kind]].entries())
-      S.pieces.push({ id: S.pieces.length, owner: pl.id, size, ...(size === 'B' ? { num: i + 1 } : {}), r: 0, x: -1, waiting: true, alive: true, dmg: [], die: 0, played: false, wheels: 0, stop: 0, card: null, shield: 0 });
+      S.pieces.push({ id: S.pieces.length, owner: pl.id, size, ...(size === 'B' ? { num: i + 1 } : {}), r: 0, x: -1, waiting: true, alive: true, dmg: [], die: 0, played: false, wheels: 0, stop: 0, card: null, ...('BTUC'.includes(size) && { room: size === 'B' ? 1 : 3 }) });
     if (this.has('brume')) S.seen = {};
     const roads = this.has('brume') ? this.trails() : !this.has('routes') ? [2, 3, 4, 5] : this.shuffle(this.has('brutale') ? [6, 7, 8, 9] : [2, 3, 4, 5, 6, 7, 8, 9]).slice(0, 4);
     S.deck = this.shuffle(roads.map(k => k + 'AB'[this.rnd(2)]));
@@ -420,10 +497,10 @@ class Game {
   }
   /** Chacun garde un chef sur deux, en secret, puis tous les révèlent. */
   *chiefs() {
-    const S = this.S, pile = this.shuffle(Object.keys(CHIEFS)), kept = {}, crews = S.players.filter(p => p.kind === 'convoi');
+    const S = this.S, pile = this.shuffle(Object.keys(CHIEFS).filter(k => !CHIEFS[k].needs || this.has(CHIEFS[k].needs))), kept = {}, crews = S.players.filter(p => p.kind === 'convoi');
     const hands = new Map(crews.map(pl => [pl, pile.splice(0, 2)])), self = this;
     yield* this.together(crews, function* (pl) {
-      const two = hands.get(pl).map(token => ({ token, text: CHIEFS[token].name + ', ' + CHIEFS[token].role, about: ['Atout : ' + CHIEFS[token].perk, CHIEFS[token].title + ' (' + CHIEFS[token].dice[CHIEFS[token].special].join(' ou ') + ') : ' + CHIEFS[token].about] }));
+      const two = hands.get(pl).map(token => ({ token, text: CHIEFS[token].name + ', ' + CHIEFS[token].role, about: resume(CHIEFS[token]) }));
       kept[pl.id] = (yield* self.choose(pl.id, null, pl.name + ', choisis ton chef.', two)).token;
     });
     for (const pl of crews) { pl.chief = kept[pl.id]; this.say('order', 'Le chef ' + of(pl.name) + ' est ' + CHIEFS[pl.chief].name + ', ' + CHIEFS[pl.chief].role + '.'); }
@@ -431,7 +508,7 @@ class Game {
   /** Quatre cartes chacun : on en garde une, on passe le reste à gauche, trois fois. Puis une carte par véhicule. */
   *draft() {
     const S = this.S, pile = this.shuffle(Object.keys(CARDS).map(Number)), crews = S.players.filter(p => p.kind === 'convoi'), kept = crews.map(() => []), given = [];
-    const see = token => ({ token, text: CARDS[token][0], about: [CARDS[token][1] + (CARDS[token][2] ? ' Une fois par ' + CARDS[token][2] + '.' : '')] });
+    const see = token => ({ token, text: CARDS[token][0], about: [CARDS[token][1] + (CARDS[token][2] ? ' ' + CARDS[token][2] + ' fois par partie.' : '')] });
     let hands = crews.map(() => pile.splice(0, 4));
     const self = this, take = k => function* (pl) {
       const i = crews.indexOf(pl);
@@ -442,20 +519,23 @@ class Game {
       yield* this.together(crews, take(k));
       hands = hands.map((_, i) => hands[(i + crews.length - 1) % crews.length]);
     }
+    S.cards = { pile, out: hands.flat() };
+    for (const [i, pl] of crews.entries()) if (pl.chief === 'marteau') kept[i].push(this.draw(S.cards));
     yield* this.together(crews, function* (pl) {
       const mine = S.pieces.filter(p => p.owner === pl.id), left = kept[crews.indexOf(pl)];
       for (const p of mine) {
         const token = left.length > 1 ? (yield* self.choose(pl.id, p.id, 'Quelle amélioration pour ton ' + KIND[p.size] + ' ?', left.map(see))).token : left[0];
         given.push([p, token]); left.splice(left.indexOf(token), 1);
       }
+      if (left.length) given.push([mine.find(p => p.size === 'P'), left[0]]);
     });
-    for (const [p, id] of given) p.card = { id, used: false };
-    for (const pl of crews) this.say('order', 'Améliorations ' + of(pl.name) + ' : ' + S.pieces.filter(p => p.owner === pl.id).map(p => KIND[p.size] + ' ' + CARDS[p.card.id][0]).join(', ') + '.');
+    for (const [p, id] of given) this.equip(p, id);
+    for (const pl of crews) this.say('order', 'Améliorations ' + of(pl.name) + ' : ' + S.pieces.filter(p => p.owner === pl.id).map(p => KIND[p.size] + ' ' + this.cards(p).map(c => CARDS[c.id][0]).join(' et ')).join(', ') + '.');
   }
   /** Lance tous les dés de mouvement d'un joueur. ask : la consigne, où %d devient le nombre de dés. total : pour désigner le premier joueur. */
   *hand(p, ask, total) {
     this.S.active = p.id;
-    const n = this.handSize(p), v = yield* this.toss(p.id, Array(n).fill('mouvement'), ask.replace('%d', n === 6 ? 'six' : 'quatre'));
+    const n = this.handSize(p), v = yield* this.toss(p.id, Array(n).fill(p.kind === 'camion' ? 'camion' : 'mouvement'), ask.replace('%d', n === 6 ? 'six' : 'quatre'));
     p.dice = v.map(v => ({ v, used: null }));
     this.say('dice', p.name + ' lance ses dés' + (total ? ', total ' + v.slice(0, 4).reduce((a, b) => a + b) + (n > 4 ? ' sur les quatre premiers' : '') : '') + '.', { roller: p.id, dice: v.map(v => ['mouvement', v]) });
   }
@@ -478,17 +558,13 @@ class Game {
     try {
       for (;;) {
         S.round++;
-        for (const p of S.players) { p.order = null; p.used = {}; }
-        for (const p of S.pieces) {
-          p.die = 0; p.played = false; p.wheels = 0; p.blaze = null;
-          if (p.card) p.card.used = false;
-          if (p.shield && p.shield < S.round - 1) p.shield = 0;
-        }
+        for (const p of S.players) { p.order = null; p.gems = p.chief ? CHIEFS[p.chief].gems : 0; p.marks = []; p.steer = 0; }
+        for (const p of S.pieces) { p.die = 0; p.played = false; p.wheels = 0; p.blaze = null; }
         S.active = S.first; S.turn = 1; S.road = 0;
         if (S.round > 1) for (const p of S.players) p.dice = [];
         this.say('round', 'Manche ' + S.round + '. ' + S.players[S.first].name + (S.round > 1 ? ' commence.' : ' a le plus petit total et commence.'));
         if (S.round > 1) for (let i = 0; i < S.n; i++) { const p = S.players[(S.first + i) % S.n]; if (p.alive) yield* this.hand(p, 'Nouvelle manche : lance tes %d dés.'); }
-        for (const p of S.players) if (p.alive && p.chief === 'maelle') yield* this.luck(p);
+        for (const p of S.players) if (p.alive && p.chief === 'voyante') yield* this.peek(p);
         S.active = S.first;
         [S.road] = yield* this.toss(S.first, ['route'], 'Tu es premier joueur : lance le dé de route.');
         this.say('dice', 'Le dé de route indique ' + S.road + '.', { roller: S.first, dice: [['route', S.road]] });
@@ -498,7 +574,7 @@ class Game {
             if (!pl.alive) continue;
             S.active = pl.id;
             yield* this.takeTurn(pl);
-            this.endTurn(pl);
+            yield* this.endTurn(pl);
           }
         do S.first = (S.first + 1) % S.n; while (!S.players[S.first].alive);
       }
@@ -513,71 +589,87 @@ class Game {
     throw WIN;
   }
 
-  /** Maëlle Hasard relance un de ses dés au début de la manche. */
-  *luck(pl) {
-    this.S.active = pl.id;
-    const { token } = yield* this.choose(pl.id, null, CHIEFS.maelle.name + ' peut relancer un de tes dés.', [...pl.dice.map((d, token) => ({ token, text: 'Relancer le ' + d.v })), { token: null, text: 'Garder mes dés' }]);
-    if (token == null) return;
-    const old = pl.dice[token].v, [v] = yield* this.toss(pl.id, ['mouvement'], 'Relance ton ' + old + '.');
-    pl.dice[token].v = v;
-    this.say('dice', pl.name + ' relance un ' + old + ' et obtient ' + v + '.', { roller: pl.id, dice: [['mouvement', v]] });
+
+  /** Maëlle Présage regarde un danger caché au début de la manche ; elle seule voit la carte. */
+  *peek(pl) {
+    const S = this.S, all = Object.keys(S.tokens).filter(k => !S.tokens[k].up).map(k => k.split(',').map(Number)).filter(c => this.known(...c)).sort((a, b) => a[1] - b[1] || a[0] - b[0]);
+    if (!all.length) return;
+    S.active = pl.id;
+    const { token: [r, x] } = yield* this.choose(pl.id, null, CHIEFS.voyante.name + ' : touche le danger que tu veux regarder en secret.', all.map(([r, x]) => ({ token: [r, x], text: this.where(r, x), cell: [r, x] })));
+    const { type } = S.tokens[r + ',' + x];
+    this.info++;
+    yield* this.choose(pl.id, null, 'En ' + this.where(r, x) + ' : ' + DANGER_NAME[type] + '. Toi seul le sais.', [{ token: true, text: 'C’est noté' }], { secret: true, card: { kind: 'danger', type } });
+    this.say('order', pl.name + ' a regardé en secret le danger en ' + this.where(r, x) + '.', { cell: [r, x] });
   }
 
   /* ---------- 9. tour ---------- */
   *takeTurn(pl) {
-    if (pl.kind === 'camion') return yield* this.truckTurn(pl);
-    if (pl.kind === 'meute' && pl.dice.length > 4) return yield* this.packTurn(pl);
-    const S = this.S, mine = this.fleet(pl.id), fresh = mine.filter(p => !p.played), wheel = !fresh.length;
+    if (pl.kind === 'camion') return yield* this.rigTurn(pl);
+    if (pl.kind === 'meute') return yield* this.packTurn(pl);
+    const S = this.S, mine = this.fleet(pl.id), fresh = mine.filter(p => !p.played), wheel = !fresh.length, forced = mine.some(p => p.played) ? [] : mine.filter(p => this.sore(p, 'force'));
     const dice = () => pl.dice.map((d, i) => d.used ? -1 : i).filter(i => i >= 0);
-    const a = yield { type: 'assign', player: pl.id, wheel, dice: dice(), pieces: (wheel ? mine.filter(p => p.wheels < 2) : fresh).map(p => p.id) };
+    const a = yield { type: 'assign', player: pl.id, wheel, dice: dice(), pieces: (wheel ? mine.filter(p => p.wheels < 2) : forced.length ? forced : fresh).map(p => p.id), ...(forced.length && { forced: true }) };
     const v = S.pieces[a.piece], die = pl.dice[a.die];
     S.car = v.id;   // véhicule dont c'est le tour
     const moves = v.moves || 0;
-    let twice = false;
     if (wheel) {
       die.used = 'roue libre'; v.wheels++;
       this.say('assign', pl.name + ' joue ' + this.name(v) + ' en roue libre.', { piece: v.id });
       yield* this.freewheel(v);
-    } else if (pl.kind === 'meute') {
-      return yield* this.oldPackTurn(pl, v, die, fresh, dice);
     } else {
       die.used = v.size; v.played = true; v.die = die.v;
       this.say('assign', pl.name + ' affecte un ' + die.v + ' à son ' + KIND[v.size] + '.', { piece: v.id });
       const boost = yield* this.order(pl, v, dice());
-      if (this.ok(v)) {
-        yield* this.advanceBy(v, die.v, boost);
-        twice = boost.twice;
-      }
+      if (this.ok(v)) yield* this.advanceBy(v, die.v === 6 && pl.chief === 'eclair' ? 7 : die.v, boost);
     }
     S.mv = null;
-    if (this.card(v, 14) && !v.waiting && (v.moves || 0) > moves && this.stock(S.danger)) {
-      const [r, x] = step(v.r, v.x, 3);
-      if (this.isFree(r, x) && (yield* this.yes(pl.id, v.id, 'Semeur : poser un danger caché derrière ' + this.name(v) + ' ?', 'Semer un danger', 'Non'))) {
-        S.tokens[r + ',' + x] = { type: this.draw(S.danger).type, up: false };
-        this.spend(v);
-      }
-    }
-    if (this.ok(v) && !v.waiting && S.round > 1) yield* this.shoot(pl, v.r, v.x, v, twice, v.size === 'B' ? [v] : null);
-    v.charge = false;
+    if ((v.moves || 0) > moves) yield* this.sow(pl, v);
+    if (this.ok(v) && !v.waiting && S.round > 1) yield* this.shoot(pl, v.r, v.x, v);
+    v.ram = false;
   }
+  /** Bidon percé et Semeur de mines : un danger visible sur une case libre voisine. Ces jetons ne viennent pas de la pioche (extra). */
+  *sow(pl, v) {
+    for (const [n, type, ask] of [[13, 'huile', 'Bidon percé : poser une flaque d’huile ?'], [14, 'mine', 'Semeur de mines : poser une mine ?']]) {
+      const all = v.waiting || !this.card(v, n) ? [] : this.around(v.r, v.x);
+      if (!all.length) continue;
+      const { token } = yield* this.choose(pl.id, v.id, ask + ' Touche une case voisine.', [{ token: null, text: 'Garder pour plus tard' }, ...this.spots(all)]);
+      if (!token) continue;
+      this.S.tokens[token.join()] = { type, up: true, extra: true };
+      this.spend(v, n);
+    }
+  }
+  /** Des cases, en options d'un choix. */
+  spots(all) { return all.map(([r, x]) => ({ token: [r, x], text: this.where(r, x), cell: [r, x] })); }
   /** Roue libre : une seule case, quel que soit le terrain. */
   *freewheel(v) {
-    const S = this.S;
-    S.mv = { id: v.id, pts: 1, road: false, skid: false, halt: false, wheel: true, safe: [v.r, v.x, v.waiting] };
-    if (yield* this.blaze(v)) {
-      yield* this.oneStep(v);
-      if (!S.mv.halt && this.card(v, 6)) { S.mv.pts = 1; S.mv.more = true; yield* this.oneStep(v, 'S’arrêter là'); }
-    }
+    if (!(yield* this.wander(v))) return;
+    this.S.mv = { id: v.id, pts: 1, road: false, skid: false, halt: false, wheel: true };
+    if (yield* this.blaze(v)) yield* this.oneStep(v);
     yield* this.settle(v);
+  }
+  /** Direction folle : une glissade au hasard avant de rouler. Renvoie faux si le véhicule ne peut plus rouler. */
+  *wander(v) {
+    if (!this.sore(v, 'folle') || v.waiting) return true;
+    const [d] = yield* this.fate(v, ['direction'], 'Direction folle : ' + this.name(v) + ' glisse avant de rouler. Vers où ?');
+    this.say('dice', 'Direction folle : ' + this.name(v) + ' glisse vers l’' + DIRS[d] + '.', { piece: v.id, dice: [['direction', d]] });
+    yield* this.slide(v, yield* this.sturdy(v, d));
+    return this.ok(v);
   }
   /** Fait rouler un véhicule qui a reçu un dé : cartes, feu, corrosion, puis déplacement. */
   *advanceBy(v, n, boost) {
-    const heat = yield* this.blaze(v);
+    if (!(yield* this.wander(v))) return;
+    const heat = yield* this.blaze(v), stuck = this.sore(v, 'boite'), wild = !stuck && this.sore(v, 'turbo');
     if (!heat) return;
-    let pts = n + boost.pts + heat.pts;
-    if (n <= 2 && this.card(v, 1)) { pts++; this.say('order', 'Compresseur : un point de plus.', { piece: v.id }); }
+    if (stuck || wild) { n = stuck ? 3 : 6; this.say('order', SCARS[stuck ? 'boite' : 'turbo'][0] + ' : le dé ' + of(this.name(v)).replace('de le ', 'du ') + ' vaut ' + n + '.', { piece: v.id }); }
+    let pts = n;
+    if (!stuck) {
+      pts += boost.pts + heat.pts;
+      if (this.card(v, 3)) { pts++; this.say('order', 'Compresseur : un point de plus.', { piece: v.id }); }
+      if (boost.skid && this.card(v, 5)) { pts += 2; this.say('order', 'Glisse contrôlée : deux points de plus.', { piece: v.id }); }
+    }
     if (v.acid && pts > 1) { pts--; this.say('order', 'Corrosion : un point de moins.', { piece: v.id }); }
-    yield* this.drive(v, pts, boost);
+    yield* this.drive(v, pts, { skid: boost.skid, treads: n <= 3 && this.card(v, 2), bonus: stuck ? 0 : this.card(v, 1) ? 2 : this.S.road });
+    yield* this.settle(v);
   }
 
   /* ---------- module D : la Meute ---------- */
@@ -595,7 +687,7 @@ class Game {
       runs.push({ v, n: die.v, wheel });
       if (second) break;
       if (wheel) continue;   // pas d'ordre en roue libre
-      boost = yield* this.order(pl, v, dice(), [v]);
+      boost = yield* this.order(pl, v, dice());
       if (boost.given) break;
     }
     if (runs.length > 1 && runs[0].v !== runs[1].v) {
@@ -605,99 +697,104 @@ class Game {
     for (const { v, n, wheel } of runs) {
       if (!this.ok(v)) continue;
       S.car = v.id; if (S.mate === v.id) S.mate = null;
-      if (wheel) yield* this.freewheel(v); else { yield* this.advanceBy(v, n, boost || { pts: 0 }); yield* this.settle(v); }
+      if (wheel) yield* this.freewheel(v); else yield* this.advanceBy(v, n, boost || { pts: 0 });
       S.mv = null;
-      if (S.round > 1) yield* this.shoot(pl, 0, 0, null, false, [v]);
+      if (S.round > 1) yield* this.shoot(pl, 0, 0, null, [v]);
     }
-  }
-  /** Tour d'avant le format 5, pour les manches commencées avec quatre dés : un dé pour une ou deux motos, un ordre, et une seule tire. */
-  *oldPackTurn(pl, v, die, fresh, dice) {
-    const S = this.S, left = fresh.filter(p => p !== v), team = [v];
-    die.used = 'Motos';
-    if (left.length) {
-      const { token } = yield* this.choose(pl.id, v.id, 'Donner aussi ce ' + die.v + ' à une deuxième moto ?', [...left.map(p => this.bike(p)), { token: null, text: 'Une seule moto' }]);
-      if (token != null) team.push(S.pieces[token]);
-    }
-    for (const p of team) { p.played = true; p.die = die.v; }
-    S.mate = team[1] ? team[1].id : null;
-    this.say('assign', pl.name + ' affecte un ' + die.v + (team[1] ? ' aux motos ' + v.num + ' et ' + team[1].num : ' à sa moto ' + v.num) + '.', { piece: v.id });
-    const boost = yield* this.order(pl, v, dice(), team);
-    for (const p of team) {
-      if (!this.ok(p)) continue;
-      S.car = p.id; if (S.mate === p.id) S.mate = null;
-      yield* this.advanceBy(p, die.v, { ...boost, pts: boost.who === p.id ? boost.pts : 0 });
-      yield* this.settle(p);
-      S.mv = null;
-    }
-    if (S.round > 1) yield* this.shoot(pl, 0, 0, null, false, team);
   }
   bike(p) { return { token: p.id, text: 'Moto ' + p.num, ...(p.waiting ? {} : { cell: [p.r, p.x] }) }; }
-  /** Fin de déplacement d'une moto : jamais trois sur une case, jamais sur un jeton caché. */
+  /** Fin de déplacement : on ne s'arrête jamais sur un danger sans le retourner. */
   *settle(p) {
-    const S = this.S, mv = S.mv;
-    if (p.size !== 'B' || !p.alive || p.waiting || !mv) return;
-    if (this.on(p.r, p.x, p).length > 1 && mv.safe) {
-      [p.r, p.x, p.waiting] = mv.safe;
-      this.say('move', this.Name(p) + ' s’arrête avant : il y a déjà deux motos sur la case.', { piece: p.id });
-    }
-    const tk = !p.waiting && S.tokens[p.r + ',' + p.x];
+    const mv = this.S.mv, tk = mv && p.alive && !p.waiting && this.S.tokens[p.r + ',' + p.x];
     if (tk && !tk.up) yield* this.goTo(p, p.r, p.x, false, mv.dir, true);
   }
-  /** Motos voisines d'un véhicule adverse : [moto, véhicule]. */
-  raids(pl) {
-    return this.fleet(pl.id).filter(p => !p.waiting).flatMap(p => DIRS.flatMap((_, d) => this.on(...step(p.r, p.x, d))).filter(q => q.owner >= 0 && q.owner !== pl.id).map(q => [p, q]));
-  }
-  /** Cases de route libres de la première colonne, où une moto éliminée peut revenir. */
-  gates() { return [0, 1, 2, 3, 4, 5].map(r => [r, this.S.base]).filter(c => this.terrain(...c) === '=' && this.isFree(...c)); }
-  *packOrder(o, pl, v, res, team) {
-    const S = this.S;
-    if (o === 'ralliement') {
-      const all = this.fleet(pl.id).filter(p => !team.includes(p)), p = all.length > 1 ? S.pieces[(yield* this.choose(pl.id, v.id, 'Quelle moto avance de deux cases ?', all.map(p => this.bike(p)))).token] : all[0];
-      this.say('order', 'Ralliement : ' + this.name(p) + ' avance de deux cases.', { piece: p.id });
-      S.car = p.id;
-      const mv = S.mv = { id: p.id, pts: 2, road: false, skid: false, halt: false, wheel: false, cases: true, bonusRoad: 0, safe: [p.r, p.x, p.waiting] };
-      while (mv.pts > 0 && !mv.halt) yield* this.oneStep(p);
-      yield* this.settle(p);
-      S.mv = null; S.car = v.id;
-    } else if (o === 'abordage') {
-      const all = this.raids(pl), { token: [a, b] } = all.length > 1 ? yield* this.choose(pl.id, v.id, 'Quelle moto sacrifier, contre quel véhicule ?', all.map(([p, q]) => ({ token: [p.id, q.id], text: 'Moto ' + p.num + ' contre ' + this.name(q) }))) : { token: all[0].map(p => p.id) };
-      const p = S.pieces[a], q = S.pieces[b];
-      this.say('crash', 'Abordage : ' + this.name(p) + ' se jette sur ' + this.name(q) + ' !', { cell: [q.r, q.x], by: p.owner, to: q.owner, size: q.size });
-      this.kill(p, 'est sacrifiée');
-      yield* this.damage(q);
-    } else {
-      const p = S.pieces.find(p => p.owner === pl.id && !p.alive), all = this.gates();
-      const [r, x] = all.length > 1 ? (yield* this.choose(pl.id, v.id, 'Renfort : où revient ' + this.name(p) + ' ? Touche une case.', all.map(([r, x]) => ({ token: [r, x], text: 'Ligne ' + ROWS[r], cell: [r, x] })))).token : all[0];
-      Object.assign(p, { alive: true, waiting: false, r, x, played: false, die: 0, wheels: 0 });
-      this.say('order', 'Renfort : ' + this.name(p) + ' revient en ' + this.where(r, x) + '.', { piece: p.id });
-    }
-  }
 
-  /* ---------- module C : le Mastodonte ---------- */
-  /** Trois tours par manche avec le même camion : un dé, un ordre, le déplacement, puis le tir d'une seule section. */
-  *truckTurn(pl) {
-    const S = this.S, v = this.fleet(pl.id)[0], dice = () => pl.dice.map((d, i) => d.used ? -1 : i).filter(i => i >= 0);
-    const a = yield { type: 'assign', player: pl.id, wheel: false, dice: dice(), pieces: [v.id] };
-    const die = pl.dice[a.die], pts = Math.ceil(die.v / 2);
-    S.car = v.id; die.used = 'Camion'; v.die = die.v; v.played = S.turn === 3;
-    this.say('assign', pl.name + ' affecte un ' + die.v + ' à son camion : ' + pts + (pts > 1 ? ' points.' : ' point.'), { piece: v.id });
-    const boost = yield* this.order(pl, v, dice());
+  /* ---------- le Mastodonte ---------- */
+  /** Au premier tour de la manche, un dé pour la direction. Puis, à chaque tour, un dé sur une section : il fait rouler le camion et active un ordre de cette section. */
+  *rigTurn(pl) {
+    const S = this.S, v = S.pieces.find(p => p.alive && p.owner === pl.id && p.size === 'T'), dice = () => pl.dice.map((d, i) => d.used ? -1 : i).filter(i => i >= 0);
+    if (!pl.dice.some(d => d.used)) {
+      const a = yield { type: 'assign', player: pl.id, wheel: false, dice: dice(), pieces: [v.id], steer: true }, die = pl.dice[a.die];
+      die.used = 'Direction'; pl.steer = die.v;
+      this.say('assign', 'Direction : le camion ' + of(pl.name) + ' pourra se décaler ' + die.v + ' fois cette manche.', { piece: v.id });
+    }
+    const a = yield { type: 'assign', player: pl.id, wheel: false, dice: dice(), pieces: this.parade(v).filter(p => !p.played).map(p => p.id) };
+    const box = S.pieces[a.piece], die = pl.dice[a.die], last = () => this.parade(v).filter(p => !p.waiting).at(-1);
+    S.car = v.id; die.used = KIND[box.size]; box.played = true; box.die = die.v;
+    const { token: o } = yield* this.choose(pl.id, box.id, 'Quel ordre ' + (box.size === 'T' ? 'du ' : 'de la ') + KIND[box.size] + ' ?', Object.keys(RIG[box.size]).filter(k => k !== 'soin' || die.v === 3).map(k => ({
+      token: k, text: RIG[box.size][k], about: [box.dmg.some(t => t.order === k) ? 'En panne : le camion avance, sans l’effet.' : S.round === 1 && /salve|frappe|visee/.test(k) ? 'Sans effet : pas de tir à la première manche.' : RIG_ABOUT[k]] })));
+    const on = k => o === k && !box.dmg.some(t => t.order === k), war = S.round > 1;
+    this.say('assign', pl.name + ' met un ' + die.v + ' sur ' + RIG[box.size][o] + (on(o) ? '.' : ', en panne : le camion avance seulement.'), { piece: box.id });
+    if (on('soin')) {
+      const all = this.repairs(pl).filter(({ token: [id, what] }) => id === box.id || typeof what === 'string');
+      if (all.length) { const { token: [id, what] } = all.length > 1 ? yield* this.choose(pl.id, box.id, 'Réparation : que retires-tu ?', all) : all[0]; this.mend(S.pieces[id], what, 'Réparation'); }
+    }
+    if (on('frappe') && war) {
+      const all = [];
+      for (let x = S.base; x < this.end(); x++) for (let r = 0; r < 6; r++) if (this.isFree(r, x)) all.push({ token: [r, x], text: this.where(r, x), cell: [r, x] });
+      const { token: [r, x] } = yield* this.choose(pl.id, null, 'Touche la case où poser ton drone.', all);
+      pl.drone = { r, x };
+      this.say('order', 'Frappe : le drone ' + of(pl.name) + ' se pose en ' + this.where(r, x) + '.', { cell: [r, x] });
+      yield* this.shoot(pl, r, x);
+    }
     const heat = v.alive && (yield* this.blaze(v));
     if (heat && v.alive) {
-      let n = pts + boost.pts + heat.pts;
+      let n = die.v + heat.pts;
       if (v.acid && n > 1) { n--; this.say('order', 'Corrosion : un point de moins.', { piece: v.id }); }
-      const mv = S.mv = { id: v.id, pts: n, road: false, skid: false, halt: false, wheel: false, bonusRoad: 0, rubble: this.markers() };
+      const mv = S.mv = { id: v.id, pts: n, road: v.waiting || this.smooth(v, this.terrain(v.r, v.x)), skid: false, halt: false, wheel: false, bonusRoad: S.road, rubble: this.markers(), steer: pl.steer, eperon: on('eperon'), grip: on('adherence') };
       while (mv.pts > 0 && v.alive) yield* this.oneStep(v);
-      S.mv = null;
+      if (mv.grip && mv.road && v.alive && (yield { type: 'bonus', player: pl.id, piece: v.id, n: mv.bonusRoad }).yes) {
+        mv.pts = mv.bonusRoad; mv.bonus = true;
+        this.say('bonus', 'Bonus de route : ' + mv.pts + (mv.pts > 1 ? ' cases.' : ' case.'), { piece: v.id });
+        while (mv.pts > 0 && v.alive) yield* this.oneStep(v);
+      }
+      pl.steer = mv.steer; S.mv = null;
     }
-    if (v.alive && S.round > 1) yield* this.shoot(pl, 0, 0, null, false, this.parade(v));
+    if (!v.alive || v.waiting) return;
+    if (on('salve') && war) {
+      const r = v.r, x = v.x + 2, hit = this.on(r, x).concat(DIRS.flatMap((_, d) => this.on(...step(r, x, d)))).filter(q => q.owner !== pl.id && this.worth(q));
+      this.say('order', 'Salve : les roquettes tombent autour de ' + ROWS[r] + (((x % 10) + 10) % 10 + 1) + (hit.length ? ' !' : ', sur personne.'), { piece: v.id, cell: [r, x] });
+      for (const q of hit) if (q.alive && v.alive) yield* this.volley(pl, v.r, v.x, q, null);
+    }
+    if (on('semis') && this.stock(S.danger)) {
+      const p = last(), all = [2, 3, 4].map(d => step(p.r, p.x, d)).filter(c => this.isFree(...c)).map(([r, x]) => ({ token: [r, x], text: this.where(r, x), cell: [r, x] }));
+      if (all.length) {
+        const { token: [r, x] } = all.length > 1 ? yield* this.choose(pl.id, p.id, 'Semis : où poser le danger caché ?', all) : all[0];
+        S.tokens[r + ',' + x] = { type: this.draw(S.danger).type, up: false };
+        this.say('order', 'Semis : un danger caché tombe en ' + this.where(r, x) + '.', { cell: [r, x] });
+      }
+    }
+    if (war && v.alive) { pl.aim = on('visee'); yield* this.shoot(pl, 0, 0, null, [...new Set([v, last()])]); }
   }
-  /** Le tracteur entre dans une case : les remorques suivent, puis il écrase ce qui s'y trouve. Rien ne l'arrête. */
+  /** Le tireur choisit l'ordre qu'il vise sur cette section, avant de lancer le dé. */
+  *aimAt(player, p) {
+    const all = this.intact(p);
+    return all.length > 1 ? (yield* this.choose(player, p.id, 'Quel ordre viser sur ' + this.name(p) + ' ?', all.map(token => ({ token, text: RIG[p.size][token], about: [RIG_ABOUT[token]] })))).token : all[0];
+  }
+  /** Une avarie : elle met un ordre en panne. Sans ordre visé, le propriétaire choisit lequel, sur tout le camion. */
+  *breakdown(p, order) {
+    const all = this.parade(p), left = all.flatMap(q => this.intact(q).map(o => ({ token: [q.id, o], text: RIG[q.size][o], about: [RIG_ABOUT[o]] })));
+    let q = p;
+    if (!order) { const { token } = left.length > 1 ? yield* this.choose(p.owner, all[0].id, 'Avarie ! Quel ordre du camion tombe en panne ?', left) : left[0]; q = this.S.pieces[token[0]]; order = token[1]; }
+    q.dmg.push({ type: 'panne', order });
+    const n = all.reduce((n, q) => n + q.dmg.length, 0);
+    this.say('damage', RIG[q.size][order] + ' en panne sur ' + this.name(q) + ' (' + n + ' sur 6).', { piece: q.id, cell: q.waiting ? undefined : [q.r, q.x] });
+    if (n >= 6) this.kill(all[0], 'n’a plus un seul ordre en état : tout le camion est perdu');
+  }
+
+  /** Le tracteur entre dans une case : les remorques suivent, puis il écrase ce qui s'y trouve. Seul un véhicule percuté l'arrête. */
   *crush(p, r, x) {
     const S = this.S, mv = S.mv, key = r + ',' + x;
     if (x >= this.end()) { if (S.last) return this.finish(p); this.scroll(p); }
     let spot = p.waiting ? null : [p.r, p.x];
-    p.r = r; p.x = x; p.waiting = false; p.moves = (p.moves || 0) + 1; mv.pts--;
+    p.r = r; p.x = x; p.waiting = false; p.moves = (p.moves || 0) + 1;
+    const k = S.tokens[key];
+    if (mv.eperon && k && (!k.up || !GROUND[k.type] || k.type === 'tremplin')) {
+      mv.eperon = false; this.scrap(key);
+      this.say('order', 'Bélier : le danger en ' + this.where(r, x) + ' est balayé.', { piece: p.id, cell: [r, x] });
+    }
+    mv.pts = Math.max(0, mv.pts - this.cost(p, this.terrain(r, x)));
+    if (!this.smooth(p, this.terrain(r, x))) mv.road = false;
     for (const q of this.parade(p).slice(1)) {
       if (!spot) break;
       const left = q.waiting ? null : [q.r, q.x];
@@ -717,205 +814,160 @@ class Game {
         yield* this.turnOver(p, 'danger', this.Name(p) + ' roule sur un danger. Retourne la carte !', [r, x]);
         tk.up = true; this.info++;
       }
-      const hurts = tk.type === 'mine' || tk.type === 'citerne';
-      this.say('token', DANGER_NAME[tk.type] + (hurts ? ' sous les roues ' : ' écrasée sans effet ').replace(/écrasée/, tk.type === 'tremplin' ? 'écrasé' : 'écrasée') + 'en ' + this.where(r, x) + '.', { cell: [r, x], token: tk.type, card: { kind: 'danger', type: tk.type } });
-      delete S.tokens[key]; S.danger.out.push({ type: tk.type });
-      const hurt = tk.type === 'citerne' ? [p, ...DIRS.flatMap((_, d) => this.on(...step(r, x, d), p))] : hurts ? [p] : [];
+      const hurts = tk.type === 'mine' || tk.type === 'citerne' || tk.type === 'tremplin';
+      this.say('token', DANGER_NAME[tk.type] + (hurts ? ' sous les roues en ' : ' écrasée sans effet en ') + this.where(r, x) + '.', { cell: [r, x], token: tk.type, card: { kind: 'danger', type: tk.type } });
+      this.scrap(key);
+      if (tk.type === 'tremplin') { S.rubble[key] = true; mv.road = false; }
+      const hurt = tk.type === 'citerne' ? [p, ...DIRS.flatMap((_, d) => this.on(...step(r, x, d), p))] : tk.type === 'mine' ? [p, p] : tk.type === 'tremplin' ? [p] : [];
       for (const q of hurt) if (q.alive) yield* this.damage(q);
       if (!p.alive) return;
     }
     const now = this.terrain(r, x);
+    if (now === '>') {
+      S.rubble[key] = true;
+      this.say('order', this.Name(p) + ' écrase le tremplin : la case devient du bas-côté.', { piece: p.id, cell: [r, x] });
+      yield* this.damage(p);
+      if (!p.alive) return;
+    }
     if (now === '~' && p.fire) { p.fire = false; this.say('order', 'La boue éteint le feu du camion.', { piece: p.id }); }
     if (now === '*') this.ignite(p);
     if (now === 'x') this.corrode(p);
     for (const q of this.on(r, x, p)) {
       if (!p.alive) return;
       if (!q.alive || q.r !== r || q.x !== x) continue;
+      if (mv.eperon && q.owner >= 0) {
+        mv.eperon = false;
+        const all = [5, 1].map(d => ({ token: d, text: 'Vers l’' + DIRS[d], cell: step(r, x, d) })).filter(c => c.cell[0] >= 0 && c.cell[0] <= 5);
+        const { token: d } = all.length > 1 ? yield* this.choose(this.keeper(q), q.id, 'Bélier : de quel côté ' + this.name(q) + ' est-' + (this.fem(q) ? 'elle poussée' : 'il poussé') + ' ?', all) : all[0];
+        this.say('order', 'Bélier : ' + this.name(q) + ' est écarté' + this.fem(q) + ' vers l’' + DIRS[d] + '.', { piece: q.id });
+        yield* this.goTo(q, ...step(r, x, d), false, d);
+        continue;
+      }
       if (q.size === 'E') this.kill(q, 'est écrasée par le camion'); else yield* this.ram(p, q);
     }
   }
   /** Marqueurs Décombres encore disponibles. */
   markers() { return RUBBLE - Object.keys(this.S.rubble).length; }
-  /** Direction dans laquelle un véhicule est éjecté par le camion : jamais vers une autre section. */
-  veer(q) {
-    for (;;) { const d = this.roll('direction'); if (!this.on(...step(q.r, q.x, d)).some(o => this.rig(o))) return d; }
-  }
   /** Collision avec le camion : c'est toujours l'autre qui est poussé. p arrive sur o. */
   *ram(p, o) {
-    const S = this.S, big = this.rig(p) ? p : o, hit = big === p ? o : p, top = this.lead(big), ask = { type: 'roll', player: this.keeper(p), dice: ['direction'], piece: p.id, ask: 'Collision ! ' + this.Name(hit) + ' est poussé' + this.fem(hit) + ', mais vers où ?' };
-    let dir;
-    const cast = () => { dir = this.veer(hit); this.say('dice', this.Name(hit) + ' est poussé' + this.fem(hit) + ' vers l’' + DIRS[dir] + '.', { piece: hit.id, dice: [['direction', dir]] }); };
+    const S = this.S, big = this.rig(p) ? p : o, hit = big === p ? o : p, top = this.lead(big);
     this.halt(hit);
+    if (big === p && S.mv && S.mv.id === p.id) { S.mv.pts = 0; S.mv.road = false; }   // un choc arrête le camion
     this.say('crash', 'Collision : ' + this.name(p) + ' percute ' + this.name(o) + '.', { cell: [p.r, p.x], by: p.owner, to: o.owner, size: o.size });
+    if (yield* this.blast(p, o)) return;
     if (!!top.fire !== !!hit.fire) this.ignite(top.fire ? hit : top);
-    yield ask;
-    cast();
-    for (const q of [big, hit]) {
-      if (q.owner < 0 || !S.players[q.owner].alive || (q === hit && this.boss(q) !== 'oskar')) continue;
-      const a = yield { type: 'reroll', player: q.owner, piece: q.id, pushed: hit.id, dir, to: step(hit.r, hit.x, dir), ...(q === hit ? { why: CHIEFS.oskar.name } : {}) };
-      if (a.yes) { this.say('order', S.players[q.owner].name + ' exige une relance.'); cast(); }
-    }
-    [, dir] = yield* this.brace(p, o, hit === p ? 'dessus' : 'dessous', dir, true);
-    yield* this.goTo(hit, ...step(hit.r, hit.x, dir), false, dir);
-  }
-  /** Cibles de la roquette : à trois cases au plus d'une section. */
-  range(pl) {
-    const from = this.S.pieces.filter(p => p.alive && p.owner === pl.id && !p.waiting);
-    return this.S.pieces.filter(q => q.alive && !q.waiting && q.owner !== pl.id && from.some(p => gap(p.r, p.x, q.r, q.x) <= 3)).map(q => q.id);
+    const [dir] = yield* this.fate(hit, ['direction'], 'Collision ! ' + this.Name(hit) + ' est poussé' + this.fem(hit) + ', mais vers où ?');
+    this.say('dice', this.Name(hit) + ' est poussé' + this.fem(hit) + ' vers l’' + DIRS[dir] + '.', { piece: hit.id, dice: [['direction', dir]] });
+    yield* this.shove(hit, dir, null);   // sans relance ; retombé sur une autre section, il est percuté de nouveau
   }
   /** Ce que l'atelier peut retirer. */
   repairs(pl) {
     return this.S.pieces.filter(p => p.alive && p.owner === pl.id).flatMap(p => [
-      ...p.dmg.map((t, i) => ({ token: [p.id, i], text: DAMAGE_NAME[t.type] + ('UC'.includes(p.size) ? ' de la ' : ' du ') + KIND[p.size] })),
+      ...p.dmg.map((t, i) => ({ token: [p.id, i], text: (t.order ? RIG[p.size][t.order] + ' en panne' : DAMAGE_NAME[t.type]) + ('UC'.includes(p.size) ? ' de la ' : ' du ') + KIND[p.size] })),
       ...(p.fire ? [{ token: [p.id, 'fire'], text: 'Feu' }] : []), ...(p.acid ? [{ token: [p.id, 'acid'], text: 'Corrosion' }] : [])]);
-  }
-  *truckOrder(o, pl, v, res) {
-    const S = this.S;
-    if (o === 'roquette') {
-      const targets = this.range(pl);
-      const a = yield { type: 'shoot', player: pl.id, piece: v.id, from: [v.r, v.x], targets, odds: targets.map(id => DICE.tir.filter(f => this.hits(f, S.pieces[id])).length), rocket: true };
-      if (a.target == null) return;
-      const t = S.pieces[a.target], gun = this.parade(v).filter(p => !p.waiting).sort((p, q) => gap(p.r, p.x, t.r, t.x) - gap(q.r, q.x, t.r, t.x))[0];
-      this.say('order', 'Roquette sur ' + this.name(t) + ' !', { piece: v.id });
-      yield* this.volley(pl, gun.r, gun.x, t, null);
-    } else if (o === 'gaz') {
-      res.pts = 2; this.say('order', 'Plein gaz : 2 points de plus.', { piece: v.id });
-    } else if (o === 'largage') {
-      const p = this.parade(v).at(-1), { r, x } = p;
-      this.say('order', 'Largage : ' + this.name(p) + ' est abandonnée et explose !', { piece: p.id });
-      for (const q of DIRS.flatMap((_, d) => this.on(...step(r, x, d)))) if (q.alive && q.size !== 'E' && q.owner !== pl.id) yield* this.damage(q);
-      if (p.alive) { this.kill(p, 'est larguée'); this.wreck(r, x); }
-    } else {
-      const all = this.repairs(pl), { token: [id, token] } = all.length > 1 ? yield* this.choose(pl.id, v.id, 'Atelier : que retires-tu du camion ?', all) : all[0];
-      this.mend(S.pieces[id], token, 'Atelier');
-    }
-  }
-  /** Pose une épave, s'il en reste une et si la case est libre. */
-  wreck(r, x) {
-    const S = this.S;
-    if (this.at(r, x) || S.pieces.filter(q => q.alive && q.size === 'E').length >= MAX_WRECKS) return;
-    S.pieces.push({ id: S.pieces.length, owner: -1, size: 'E', r, x, waiting: false, alive: true, dmg: [], stop: 0 });
   }
 
   /* ---------- 10. ordres ---------- */
-  *order(pl, v, dice, team) {
-    const S = this.S, res = { pts: 0, skid: false, twice: false, ghost: null, who: v.id }, ranges = ordersOf(pl);
-    if (pl.order) return res;
-    const orders = {};
-    for (const o in ranges) {
-      const d = dice.filter(i => ranges[o].includes(pl.dice[i].v));
-      if (!d.length || (o === 'frappe' && S.round === 1) || !this.useful(o, pl, v, team)) continue;
-      orders[o] = { dice: d };
-      if (o === 'reparation') {
-        orders[o].pieces = S.pieces.filter(p => p.alive && p.owner === pl.id && (p.dmg.length || p.fire || p.acid)).map(p => p.id);
-        if (!orders[o].pieces.length) delete orders[o];
+  *order(pl, v, dice) {
+    const S = this.S, res = { pts: 0, skid: false }, ranges = ordersOf(pl);
+    // Un ordre par manche avec un dé, et un par tour avec un jeton. Chaque ordre ne sert qu'une fois par manche.
+    for (let coin = !pl.order, gem = pl.gems > 0; (coin || gem) && this.ok(v);) {
+      const orders = {};
+      for (const o in ranges) {
+        const d = coin ? dice.filter(i => ranges[o].includes(pl.dice[i].v)) : [];
+        if ((!d.length && !gem) || pl.order === o || pl.marks.includes(o) || (o === 'frappe' && S.round === 1) || !this.useful(o, pl)) continue;
+        orders[o] = { dice: d, ...(gem && { gem: true }) };
+        if (o === 'reparation') {
+          orders[o].pieces = S.pieces.filter(p => p.alive && p.owner === pl.id && (p.dmg.length || p.fire || p.acid) && this.fixable(p)).map(p => p.id);
+          if (!orders[o].pieces.length) delete orders[o];
+        }
       }
+      if (!Object.keys(orders).length) return res;
+      const a = yield { type: 'order', player: pl.id, piece: v.id, orders };
+      if (a.order == null) return res;
+      let n;
+      if (a.gem === true) { gem = false; pl.gems--; pl.marks.push(a.order); n = ranges[a.order][0] || 0; this.say('order', pl.name + ' pose un jeton Ordre.', { piece: v.id }); }
+      else { const d = pl.dice[a.die]; coin = false; d.used = a.order; pl.order = a.order; n = d.v; }
+      res.given = true;
+      yield* this.give(a, n, pl, v, res);
     }
-    if (!Object.keys(orders).length) return res;
-    const a = yield { type: 'order', player: pl.id, piece: v.id, orders };
-    if (a.order == null) return res;
-    const d = pl.dice[a.die];
-    d.used = a.order; pl.order = a.order; res.given = true;
+    return res;
+  }
+  /** Applique un ordre. n : la valeur du dé dépensé, ou la plus basse admise pour un jeton. */
+  *give(a, n, pl, v, res) {
+    const S = this.S;
     if (a.order === 'turbo') {
-      res.pts = d.v;
-      if (team && team.length > 1) res.who = (yield* this.choose(pl.id, v.id, 'Quelle moto prend le Turbo ?', team.map(p => this.bike(p)))).token;
-      this.say('order', 'Turbo : ' + d.v + (d.v > 1 ? ' points' : ' point') + ' de plus' + (team ? ' pour ' + this.name(S.pieces[res.who]) : '') + '.', { piece: res.who });
+      res.pts += n;
+      this.say('order', 'Turbo : ' + n + (n > 1 ? ' points' : ' point') + ' de plus' + (v.size === 'B' ? ' pour ' + this.name(v) : '') + '.', { piece: v.id });
     } else if (a.order === 'derapage') {
       res.skid = true;
       this.say('order', 'Dérapage : le premier véhicule rencontré sera traversé.', { piece: v.id });
     } else if (a.order === 'reparation') {
-      const p = S.pieces[a.piece];
-      this.mend(p, a.token, 'Réparation');
-      if (pl.chief === 'solveig') for (const k of ['fire', 'acid']) if (p[k]) this.mend(p, k, CHIEFS.solveig.name);
-    } else if (team) {
-      yield* this.packOrder(a.order, pl, v, res, team);
-    } else if (pl.kind === 'camion') {
-      yield* this.truckOrder(a.order, pl, v, res);
+      this.mend(S.pieces[a.piece], a.token, 'Réparation');
     } else if (a.order !== 'frappe') {
-      yield* this.special(a.order, pl, v, res);
+      yield* this.special(a.order, pl, v, n);
     } else {
       pl.drone = { r: a.r, x: a.x };
       this.say('order', 'Frappe : le drone ' + of(pl.name) + ' se pose en ' + this.where(a.r, a.x) + '.', { cell: [a.r, a.x] });
       yield* this.shoot(pl, a.r, a.x);
     }
-    return res;
   }
 
   /* ---------- module B : ordres spéciaux des chefs ---------- */
   /** Dégâts qu'on peut passer d'un véhicule à un autre. */
   parts(pl) {
-    const mine = this.S.pieces.filter(p => p.alive && p.owner === pl.id), room = mine.filter(p => p.dmg.length < 2);
-    return mine.flatMap(p => p.dmg.map((t, i) => ({ token: [p.id, i], text: DAMAGE_NAME[t.type] + ' du ' + KIND[p.size], to: room.filter(q => q !== p) }))).filter(o => o.to.length);
-  }
-  hover(pl) {
-    const near = new Map(), far = new Map([[pl.drone.r + ',' + pl.drone.x, [pl.drone.r, pl.drone.x]]]);
-    for (let i = 0; i < 3; i++) for (const c of [...far.values()]) for (let d = 0; d < 6; d++) {
-      const [r, x] = step(...c, d), k = r + ',' + x;
-      if (this.terrain(r, x) == null || far.has(k)) continue;
-      far.set(k, [r, x]); if (this.isFree(r, x)) near.set(k, [r, x]);
-    }
-    return [...near.values()];
+    const mine = this.S.pieces.filter(p => p.alive && p.owner === pl.id), room = mine.filter(p => p.dmg.length < this.room(p));
+    return mine.flatMap(p => p.dmg.map((t, i) => ({ token: [p.id, i], text: this.hurt(t) + ' du ' + KIND[p.size], to: room.filter(q => q !== p) }))).filter(o => o.to.length);
   }
   /** Cet ordre peut-il servir maintenant ? */
-  useful(o, pl, v, team) {
+  useful(o, pl) {
     const S = this.S;
     switch (o) {
-      case 'pieces': return this.parts(pl).length > 0;
-      case 'double': return S.round > 1;
-      case 'aspiration': return !v.waiting && !!this.at(...step(v.r, v.x, 0));
-      case 'escorte': return S.round > 1 && !!pl.drone && this.hover(pl).length > 0;
-      case 'piege': return !v.waiting && this.around(v.r, v.x).length > 0 && this.stock(S.danger) > 0;
-      case 'bouclier': return S.pieces.some(p => p.alive && p.owner === pl.id && !p.shield);
-      case 'ralliement': return this.fleet(pl.id).some(p => !team.includes(p));
-      case 'abordage': return S.round > 1 && this.raids(pl).length > 0;
-      case 'renfort': return S.pieces.some(p => p.owner === pl.id && !p.alive) && this.gates().length > 0;
-      case 'roquette': return S.round > 1 && this.range(pl).length > 0;
-      case 'largage': { const p = this.parade(v).at(-1); return p !== v && !p.waiting; }
-      case 'atelier': return this.repairs(pl).length > 0;
+      case 'bricolage': return S.pieces.some(p => p.owner === pl.id && this.cards(p).length) && this.stock(S.cards) > 0;
+      case 'transfert': return this.parts(pl).length > 0;
+      case 'petard': return S.pieces.some(p => p.owner === pl.id && this.ok(p) && !p.fire);
+      case 'flammes': case 'mille': return S.round > 1;
+      case 'emballement': return pl.dice.filter(d => !d.used).length > 1;
       default: return true;
     }
   }
-  *special(o, pl, v, res) {
-    const S = this.S, title = CHIEFS[pl.chief].title, cells = list => list.map(([r, x]) => ({ token: [r, x], text: this.where(r, x), cell: [r, x] }));
-    if (o === 'pieces') {
+  *special(o, pl, v, value) {
+    const S = this.S, title = CHIEFS[pl.chief].specials.find(s => s[0] === o)[1];
+    if (o === 'bricolage') {
+      const all = S.pieces.filter(p => p.owner === pl.id).flatMap(p => this.cards(p).map(c => ({ token: [p.id, c.id], text: CARDS[c.id][0], about: ['Sur ton ' + KIND[p.size] + '. ' + CARDS[c.id][1]] })));
+      const { token: [id, was] } = all.length > 1 ? yield* this.choose(pl.id, v.id, title + ' : quelle amélioration remplacer ?', all) : all[0], p = S.pieces[id], is = this.draw(S.cards);
+      this.equip(p, is, was); S.cards.out.push(was);
+      this.say('order', title + ' : ' + CARDS[was][0] + ' devient ' + CARDS[is][0] + ' sur ' + this.name(p) + '.', { piece: id });
+    } else if (o === 'petard') {
+      const all = S.pieces.filter(p => p.owner === pl.id && this.ok(p) && !p.fire), p = all.length > 1 ? S.pieces[(yield* this.choose(pl.id, v.id, title + ' : quel véhicule prend feu ?', all.map(p => ({ token: p.id, text: 'Ton ' + KIND[p.size] })))).token] : all[0];
+      this.say('order', title + ' : ' + pl.name + ' joue avec le feu.', { piece: p.id }); this.ignite(p);
+    } else if (o === 'flammes') {
+      pl.flames = true; this.say('order', title + ' : le prochain véhicule touché ce tour-ci prendra feu.', { piece: v.id });
+    } else if (o === 'belier') {
+      v.ram = true; this.say('order', title + ' : à sa première collision, ' + this.name(v) + ' ne bougera pas.', { piece: v.id });
+    } else if (o === 'emballement') {
+      for (const d of pl.dice) if (!d.used) d.v = value;
+      this.say('order', title + ' : les dés restants ' + of(pl.name) + ' deviennent des ' + value + '.', { piece: v.id });
+    } else if (o === 'mille') {
+      pl.sure = true; this.say('order', title + ' : le prochain tir ' + of(pl.name) + ' touchera à coup sûr.', { piece: v.id });
+    } else {
       const all = this.parts(pl), from = all.length > 1 ? yield* this.choose(pl.id, v.id, 'Quel dégât veux-tu déplacer ?', all.map(({ token, text }) => ({ token, text }))) : all[0];
       const [id, i] = from.token, p = S.pieces[id], to = all.find(a => a.token[0] === id && a.token[1] === i).to;
       const q = to.length > 1 ? S.pieces[(yield* this.choose(pl.id, v.id, 'Vers quel véhicule ?', to.map(q => ({ token: q.id, text: 'Ton ' + KIND[q.size] })))).token] : to[0];
       const [t] = p.dmg.splice(i, 1); q.dmg.push(t);
-      this.say('order', title + ' : ' + DAMAGE_NAME[t.type] + ' passe du ' + KIND[p.size] + ' au ' + KIND[q.size] + ' ' + of(pl.name) + (this.ok(q) ? '.' : ', hors service !'), { piece: q.id });
-    } else if (o === 'double') {
-      res.twice = true; this.say('order', title + ' : ' + this.name(v) + ' pourra tirer sur deux cibles.', { piece: v.id });
-    } else if (o === 'aspiration') {
-      const q = this.at(...step(v.r, v.x, 0));
-      res.pts = 2; res.ghost = q.id; this.say('order', title + ' : 2 points de plus, et ' + this.name(v) + ' peut traverser ' + this.name(q) + '.', { piece: v.id });
-    } else if (o === 'charge') {
-      v.charge = true; this.say('order', title + ' : ' + this.name(v) + ' va choisir où pousser le premier véhicule percuté.', { piece: v.id });
-    } else if (o === 'escorte') {
-      const { token: [r, x] } = yield* this.choose(pl.id, null, 'Où envoyer ton drone ? Touche une case.', cells(this.hover(pl)));
-      pl.drone = { r, x };
-      this.say('order', title + ' : le drone ' + of(pl.name) + ' vole jusqu’en ' + this.where(r, x) + '.', { cell: [r, x] });
-      yield* this.shoot(pl, r, x);
-    } else if (o === 'piege') {
-      const t = this.draw(S.danger), { token: [r, x] } = yield* this.choose(pl.id, v.id, 'Tu as pioché : ' + DANGER_NAME[t.type] + '. Touche la case où cacher cette carte.', cells(this.around(v.r, v.x)), { secret: true, card: { kind: 'danger', type: t.type } });
-      S.tokens[r + ',' + x] = { type: t.type, up: false };
-      this.say('order', title + ' : ' + pl.name + ' cache un danger en ' + this.where(r, x) + '.', { cell: [r, x] });
-    } else if (o === 'quitte') {
-      const [n] = yield* this.toss(pl.id, ['mouvement'], title + ' : il faut 4, 5 ou 6.', { piece: v.id });
-      if (n >= 4) res.pts = 4;
-      this.say('dice', title + ' : ' + n + (n >= 4 ? ', 4 points de plus !' : ', rien de plus.'), { piece: v.id, dice: [['mouvement', n]] });
-    } else {
-      const mine = S.pieces.filter(p => p.alive && p.owner === pl.id && !p.shield);
-      const p = mine.length > 1 ? S.pieces[(yield* this.choose(pl.id, v.id, 'Quel véhicule protéger ?', mine.map(p => ({ token: p.id, text: 'Ton ' + KIND[p.size] })))).token] : mine[0];
-      p.shield = S.round; this.say('order', title + ' : le prochain dégât ' + of(this.name(p)).replace('de le ', 'du ') + ' sera annulé.', { piece: p.id });
+      this.say('order', title + ' : ' + this.hurt(t) + ' passe du ' + KIND[p.size] + ' au ' + KIND[q.size] + ' ' + of(pl.name) + (this.ok(q) ? '.' : ', hors service !'), { piece: q.id });
+      if (!this.ok(q)) yield* this.wreck(q);
     }
   }
 
+  /** Nom d'un dégât : celui de la séquelle, s'il en porte une. */
+  hurt(t) { return t.card ? SCARS[t.card][0] : DAMAGE_NAME[t.type]; }
   /** Retire un jeton dégât (son rang), le feu ou la corrosion. */
   mend(p, token, why) {
     const was = this.ok(p);
     let what;
     if (token === 'fire' || token === 'acid') { p[token] = false; what = token === 'fire' ? 'feu éteint' : 'corrosion nettoyée'; }
-    else { const [t] = p.dmg.splice(token, 1); this.S.damage.out.push(t); what = DAMAGE_NAME[t.type] + ' retiré'; }
+    else { const [t] = p.dmg.splice(token, 1); this.bin(t); what = t.order ? RIG[p.size][t.order] + ' réparé' : this.hurt(t) + ' retiré'; }
     this.say('order', why + ' : ' + what + ', ' + this.name(p) + (!was && this.ok(p) ? ' repart.' : p.dmg.length || p.fire || p.acid ? ' va mieux.' : ' est remis à neuf.'), { piece: p.id });
   }
 
@@ -925,7 +977,8 @@ class Game {
     if (p.fire || p.size === 'E' || this.S.pieces.filter(q => q.alive && q.fire).length >= FIRES) return;
     p.fire = true; this.say('fire', this.Name(p) + ' prend feu !', { piece: p.id, cell: [p.r, p.x] });
   }
-  acids() { return Object.keys(this.S.acid).length + this.S.pieces.filter(q => q.alive && q.acid).length; }
+  /** Marqueurs de corrosion en jeu. */
+  acids() { return this.S.pieces.filter(q => q.alive && q.acid).length; }
   corrode(p) {
     p = this.lead(p);
     if (p.acid || p.size === 'E' || this.acids() >= ACIDS) return;
@@ -937,10 +990,14 @@ class Game {
     if (!v.fire) return { pts: 0 };
     const [f] = yield* this.toss(v.owner, ['brasier'], this.Name(v) + ' est en feu : lance le dé de brasier.', { piece: v.id });
     const pts = { panique: 1, fournaise: 2 }[f] || 0, wheel = !!this.S.mv;
+    if (f === 'souffle' && this.boss(v) === 'cendre') {
+      v.blaze = [f, 0]; this.say('dice', 'Explosion : ' + CHIEFS.cendre.name + ' l’ignore.', { piece: v.id, dice: [['brasier', f]] });
+      return { pts: 0 };
+    }
     if (f === 'eteint') v.fire = false;
     v.blaze = [f, wheel ? 0 : pts];
-    this.say('dice', { eteint: 'Éteint : ' + this.name(v) + ' ne brûle plus.', brulure: 'Brûlure : ' + this.name(v) + ' subit un dégât et ne roule pas.' }[f] || BLAZE_NAME[f] + ' : ' + (wheel ? 'sans effet en roue libre.' : pts + (pts > 1 ? ' points de plus.' : ' point de plus.')), { piece: v.id, dice: [['brasier', f]] });
-    if (f === 'brulure') { yield* this.damage(v); return null; }
+    this.say('dice', { eteint: 'Éteint : ' + this.name(v) + ' ne brûle plus.', souffle: 'Explosion : le feu atteint le réservoir ' + of(this.name(v)).replace('de le ', 'du ') + ' !' }[f] || BLAZE_NAME[f] + ' : ' + (wheel ? 'sans effet en roue libre.' : pts + (pts > 1 ? ' points de plus.' : ' point de plus.')), { piece: v.id, dice: [['brasier', f]] });
+    if (f === 'souffle') { if (this.rig(v)) yield* this.damage(v); else this.kill(v, 'explose'); return null; }
     return { pts };
   }
   /** Tremplin pris de face : vol en ligne droite, puis atterrissage. */
@@ -953,7 +1010,6 @@ class Game {
     p.air = true;
     while (x >= this.end()) { if (S.last) { p.air = false; return this.finish(p); } this.scroll(p); }
     if (this.terrain(r, x) !== '#') for (const o of this.on(r, x, p)) {
-      if (two && o.size === 'B') continue;
       this.say('crash', this.Name(p) + ' retombe sur ' + this.name(o) + '.', { cell: [r, x], by: p.owner, to: o.owner, size: o.size });
       yield* this.damage(o);
     }
@@ -962,29 +1018,22 @@ class Game {
   }
 
   /* ---------- 11. déplacement ---------- */
-  *drive(v, pts, { skid, ghost }) {
-    const mv = this.S.mv = { id: v.id, pts, road: v.waiting || this.smooth(v, this.terrain(v.r, v.x)), skid, halt: false, wheel: false, ghost, bonusRoad: this.S.road + (this.boss(v) === 'nour' ? 1 : 0), safe: [v.r, v.x, v.waiting] };
-    while (mv.pts > 0 && !mv.halt) yield* this.oneStep(v, mv.pts === 1 && this.card(v, 2) ? 'Frein moteur : s’arrêter là' : '');
-    if (mv.halt || !mv.road || !this.ok(v) || v.dmg.some(t => t.type === 'pneu')) return;
+  /** skid : ordre Dérapage. treads : traverse les dangers cachés sans les retourner. bonus : valeur du dé de route pour ce véhicule. */
+  *drive(v, pts, { skid, treads, bonus }) {
+    const road = v.waiting || this.smooth(v, this.terrain(v.r, v.x));
+    const mv = this.S.mv = { id: v.id, pts, road: road && bonus > 0, skid: !!skid, halt: false, wheel: false, bonusRoad: bonus, ...(treads && { treads: true }), ...(road && this.card(v, 7) && { keep: true }) };
+    while (mv.pts > 0 && !mv.halt) yield* this.oneStep(v);
+    if (mv.halt || !mv.road || !this.ok(v)) return;
     const a = yield { type: 'bonus', player: v.owner, piece: v.id, n: mv.bonusRoad };
     if (!a.yes) return;
     mv.pts = mv.bonusRoad; mv.bonus = true;
     this.say('bonus', 'Bonus de route : ' + mv.pts + (mv.pts > 1 ? ' cases.' : ' case.'), { piece: v.id });
     while (mv.pts > 0 && !mv.halt) yield* this.oneStep(v);
   }
-  /** stop : texte du bouton qui permet de ne pas faire ce pas. */
-  *oneStep(v, stop = '') {
-    const S = this.S, first = !S.mv.rolled;
-    if (S.seen && !first && !this.rig(v) && this.stuck(v)) {   // Explorateurs : on finit au fond du cul-de-sac ; il faudra s'écraser au prochain déplacement
-      S.mv.pts = 0; S.mv.halt = true;
-      this.say('order', 'Cul-de-sac : ' + this.name(v) + ' s’arrête au pied des rochers. Son prochain déplacement lui sera fatal.', { piece: v.id });
-      return;
-    }
-    const back = first && !v.waiting && this.card(v, 7);
-    S.mv.rolled = true; S.mv.back = back;
-    const cells = v.waiting ? [0, 1, 2, 3, 4, 5].map(r => [r, S.base]) : ARC.map(d => step(v.r, v.x, d)).filter(c => c[0] >= 0 && c[0] <= 5);
-    const ahead = cells.length;
-    if (back) for (const d of [2, 3, 4]) { const c = step(v.r, v.x, d), t = this.terrain(...c); if (t != null && t !== '#') cells.push(c); }
+  /** Un pas. Avec le Frein moteur, on peut aussi s'arrêter là. */
+  *oneStep(v) {
+    const S = this.S, stop = this.card(v, 4) && !v.waiting ? 'Frein moteur : s’arrêter là' : '';
+    const cells = v.waiting ? [0, 1, 2, 3, 4, 5].map(r => [r, S.base]) : (this.rig(v) && !S.mv.steer ? [0] : ARC).map(d => step(v.r, v.x, d)).filter(c => c[0] >= 0 && c[0] <= 5);
     if (this.rig(v) && !S.mv.rubble) for (let i = cells.length; i--;) if (this.terrain(...cells[i]) === '#') cells.splice(i, 1);
     if (!cells.length) { S.mv.pts = 0; this.say('order', this.Name(v) + ' est bloqué : plus de décombres pour passer.', { piece: v.id }); return; }
     const options = cells.map(([r, x]) => {
@@ -992,13 +1041,9 @@ class Game {
       return { r, x, terrain: t, cost: S.mv.wheel ? 0 : this.cost(v, t) };
     });
     const a = yield { type: 'move', player: v.owner, piece: v.id, options, ...(stop ? { stop } : {}) };
-    if (a.stop) {
-      S.mv.pts = 0; if (this.card(v, 2) && !S.mv.wheel) this.spend(v);
-      return;
-    }
-    if (a.option >= ahead) this.spend(v);
-    S.mv.back = false;
-    const c = options[a.option], dir = v.waiting ? 0 : [5, 0, 1, 2, 3, 4].find(d => step(v.r, v.x, d).join() === c.r + ',' + c.x);
+    if (a.stop) { S.mv.pts = 0; return; }
+    const c = options[a.option], dir = v.waiting ? 0 : ARC.find(d => step(v.r, v.x, d).join() === c.r + ',' + c.x);
+    if (this.rig(v) && dir) S.mv.steer--;
     yield* this.goTo(v, c.r, c.x, true, dir);
   }
   /** Fait entrer une pièce dans une case, volontairement ou non, et applique tout ce qui en découle. dir : direction d'entrée. */
@@ -1013,25 +1058,27 @@ class Game {
     if (vol && mv) mv.pts = mv.wheel ? 0 : Math.max(0, mv.pts - this.cost(p, t));
     if (!again) this.say('move', '', { piece: p.id });
     if (t === '#') return this.kill(p, 's’écrase contre un obstacle');
-    const key = r + ',' + x, tk = (yield* this.dodge(p, S.tokens[key], vol, mv)) ? null : S.tokens[key];
+    const key = r + ',' + x;
+    if (S.tokens[key] && !S.tokens[key].up && this.sore(p, 'coussin')) return this.kill(p, 'saute sur son coussin piégé');
+    const tk = (yield* this.dodge(p, S.tokens[key], vol, mv)) ? null : S.tokens[key];
     let stay = true;
     if (tk) {
       const fresh = !tk.up;
       if (fresh) {
+        if (this.boss(p) === 'ferraille') { S.players[p.owner].gems++; this.say('order', CHIEFS.ferraille.name + ' gagne un jeton Ordre.', { piece: p.id }); }
         yield* this.turnOver(p, 'danger', this.Name(p) + ' arrive sur un danger. Retourne la carte !', [r, x]);
         tk.up = true; this.info++;
         this.say('token', DANGER_NAME[tk.type] + ' révélée en ' + this.where(r, x) + '.', { cell: [r, x], token: tk.type, card: { kind: 'danger', type: tk.type } });
       }
-      if (tk.type === 'mine' || tk.type === 'epave' || tk.type === 'citerne' || tk.type === 'caisse') { delete S.tokens[key]; S.danger.out.push({ type: tk.type }); }
-      if (tk.type === 'boue' && fresh && vol && mv && mv.pts > 0 && !mv.cases && !this.card(p, 3)) mv.pts--;
+      if (tk.type === 'mine' || tk.type === 'epave' || tk.type === 'citerne' || tk.type === 'caisse') this.scrap(key);
+      if (tk.type === 'boue' && fresh && vol && mv && mv.pts > 0 && !this.card(p, 6)) mv.pts--;
       if (tk.type === 'epave' && S.pieces.filter(q => q.alive && q.size === 'E').length < MAX_WRECKS)
         S.pieces.push({ id: S.pieces.length, owner: -1, size: 'E', r, x, waiting: false, alive: true, dmg: [], stop: 0 });
-      if (mv && !this.smooth(p, this.terrain(r, x))) mv.road = false;
+      if (mv && !mv.keep && !this.smooth(p, this.terrain(r, x))) mv.road = false;
       if (tk.type === 'mine') {
-        const own = S.players[p.owner];
-        if (this.card(p, 20)) this.say('order', 'Détecteur : ' + this.name(p) + ' ignore la mine.', { piece: p.id });
-        else if (this.boss(p) === 'tibor' && !own.used.mine) { own.used.mine = true; this.say('order', CHIEFS.tibor.name + ' désamorce la mine : aucun effet.', { piece: p.id }); }
-        else { stay = false; yield* this.damage(p); }
+        stay = false;
+        if (!fresh) this.say('order', this.Name(p) + ' roule sur la mine en ' + this.where(r, x) + '.', { piece: p.id, cell: [r, x] });
+        yield* this.damage(p);
       }
       if (tk.type === 'citerne') {
         stay = false;
@@ -1039,14 +1086,13 @@ class Game {
         for (const q of hurt) if (q.alive) yield* this.damage(q);
       }
       if (tk.type === 'caisse' && p.size !== 'E') yield* this.crate(p);
-      if (tk.type === 'huile' && this.card(p, 4)) this.say('order', 'Pneus cloutés : ' + this.name(p) + ' ignore l’huile.', { piece: p.id });
-      else if (tk.type === 'huile') {
+      if (tk.type === 'huile') {
         stay = false;
         const [d] = yield* this.fate(p, ['direction'], this.Name(p) + ' glisse sur l’huile : vers où ?');
         this.say('dice', this.Name(p) + ' glisse vers l’' + DIRS[d] + '.', { piece: p.id, dice: [['direction', d]] });
-        yield* this.goTo(p, ...step(r, x, d), false, d);
+        yield* this.slide(p, yield* this.sturdy(p, d));
       }
-    } else if (mv && !this.smooth(p, t)) mv.road = false;
+    } else if (mv && !mv.keep && !this.smooth(p, t)) mv.road = false;
     // Une carte posée par un joueur peut couvrir de la boue, un brasier ou un tremplin : le terrain agit après elle, si le véhicule est encore là.
     if (!stay && p.moves === visit && tk.type !== 'huile' && '~*x>'.includes(this.terrain(r, x))) stay = true;
     if (!stay || !p.alive) return;
@@ -1056,40 +1102,41 @@ class Game {
     if (now === 'x') this.corrode(p);
     if (now === '>') {
       if (dir === 0) return yield* this.jump(p);
-      if (!this.before()) return this.kill(p, 'prend le tremplin de travers et se retourne');
-      // Ancienne règle, pour les coups joués avant son changement (voir migration.js).
-      this.say('order', this.Name(p) + ' prend le tremplin de travers et se retourne à moitié.', { piece: p.id });
-      yield* this.damage(p);
-      if (!p.alive || p.moves !== visit) return;
+      return this.kill(p, 'prend le tremplin de travers et se retourne');
     }
-    const here = this.on(r, x, p), o = p.size === 'B' ? here.find(q => q.size !== 'B') : here[0];
-    if (!o) {   // des motos entre elles : elles se faufilent, mais jamais trois au repos
-      if (here.length < 2) { if (mv && !(S.tokens[key] && !S.tokens[key].up)) mv.safe = [r, x, false]; return; }
-      if (vol && mv) return;
-      this.say('order', 'Déjà deux motos ici : ' + this.name(p) + ' est poussée plus loin.', { piece: p.id });
-      return yield* this.goTo(p, ...step(r, x, dir), false, dir);
+    const o = this.at(r, x, p);
+    if (!o) return;
+    if (p.size === 'B') {   // une moto passe entre les autres véhicules, mais ne peut pas finir sur leur case
+      if (vol && mv && mv.pts > 0) return;
+      if (this.rig(o)) return yield* this.ram(p, o);
+      let bike = p;
+      if (o.size === 'B' && o.owner === p.owner) bike = S.pieces[(yield* this.choose(p.owner, p.id, 'Deux de tes motos sur la même case : laquelle est poussée ?', [p, o].map(q => ({ token: q.id, text: 'Moto ' + q.num })))).token];
+      return yield* this.bump(p, o, bike);
     }
-    const on = mv && mv.pts > 0 && !(S.seen && this.stuck(p));   // au fond d'un cul-de-sac, on ne passe pas à travers l'obstacle
-    if (on && mv.skid) {
+    if (mv && mv.pts > 0 && mv.skid) {
       mv.skid = false;
       this.say('order', this.Name(p) + ' dérape et évite ' + this.name(o) + '.', { piece: p.id });
       return;
     }
-    if (on && here.some(q => q.id === mv.ghost)) {
-      mv.ghost = null;
-      this.say('order', 'Aspiration : ' + this.name(p) + ' traverse ' + this.name(o) + '.', { piece: p.id });
-      return;
+    if (vol && mv && this.card(p, 16) && o.owner >= 0 && !this.rig(o) && !this.ok(o)) {
+      const all = this.around(r, x);
+      const { token } = all.length ? yield* this.choose(p.owner, p.id, 'Lame de déblai : écarter ' + this.name(o) + ' vers une case voisine ?', [{ token: null, text: 'Non, le percuter' }, ...this.spots(all)]) : {};
+      if (token) {
+        this.say('order', 'Lame de déblai : ' + this.name(o) + ' est écarté' + this.fem(o) + '.', { piece: p.id });
+        return yield* this.goTo(o, ...token, false, DIRS.findIndex((_, d) => step(r, x, d).join() === token.join()));
+      }
     }
     if (this.rig(o)) return yield* this.ram(p, o);
-    if (p.size === 'B') return yield* this.bump(p, o);
-    if (o.size !== 'B') return yield* this.collide(p, o);
-    for (const q of here) if (p.alive && q.alive && [p, q].every(z => z.r === r && z.x === x)) yield* this.bump(p, q);
+    yield* (o.size === 'B' ? this.bump(p, o) : this.collide(p, o));
   }
-  /** Une moto peut esquiver un jeton caché. Renvoie vrai si le jeton reste caché. */
+  /** Retire un jeton de la route ; il retourne dans la pioche, sauf s'il a été posé par une amélioration. */
+  scrap(key) { const t = this.S.tokens[key]; delete this.S.tokens[key]; if (!t.extra) this.S.danger.out.push({ type: t.type }); }
+  /** Une moto peut esquiver un jeton caché, et les Semelles d'acier les traversent. Renvoie vrai si le jeton reste caché. */
   *dodge(p, tk, vol, mv) {
-    if (p.size !== 'B' || !tk || tk.up || !vol || !mv) return false;
-    const more = mv.pts > 0 || (!mv.bonus && !mv.wheel && mv.road && mv.bonusRoad > 0 && this.smooth(p, this.terrain(p.r, p.x)));
-    if (!more) return false;   // elle finirait dessus : il faut le révéler
+    if ((p.size !== 'B' && !(mv && mv.treads)) || !tk || tk.up || !vol || !mv) return false;
+    const more = mv.pts > 0 || (!mv.bonus && !mv.wheel && mv.road && mv.bonusRoad > 0 && (mv.keep || this.smooth(p, this.terrain(p.r, p.x))));
+    if (!more) return false;   // il finirait dessus : il faut le révéler
+    if (mv.treads) { this.say('order', 'Semelles d’acier : ' + this.name(p) + ' passe sur le danger sans le retourner.', { piece: p.id }); return true; }
     if (!(yield* this.choose(p.owner, p.id, this.Name(p) + ' arrive sur un danger caché. Tenter de l’esquiver ? Il faut 4, 5 ou 6.', [{ token: true, text: 'Esquiver' }, { token: false, text: 'Retourner la carte' }], { dodge: true })).token) return false;
     const [n] = yield* this.toss(p.owner, ['mouvement'], 'Esquive : il faut 4, 5 ou 6.', { piece: p.id, dodge: true });
     this.say('dice', 'Esquive : ' + n + (n >= 4 ? ', le danger reste caché.' : ', raté !'), { piece: p.id, dice: [['mouvement', n]] });
@@ -1097,7 +1144,8 @@ class Game {
   }
   /** Caisse de pièces : un dégât, le feu ou la corrosion en moins, au choix. */
   *crate(p) {
-    const options = [...p.dmg.map((t, token) => ({ token, text: DAMAGE_NAME[t.type] })), ...(p.fire ? [{ token: 'fire', text: 'Feu' }] : []), ...(p.acid ? [{ token: 'acid', text: 'Corrosion' }] : [])];
+    if (!this.fixable(p)) { this.say('order', 'Caisse vide : ' + this.name(p) + ' est trop loin des siens pour être réparé.', { piece: p.id }); return; }
+    const options = [...p.dmg.map((t, token) => ({ token, text: this.hurt(t) })), ...(p.fire ? [{ token: 'fire', text: 'Feu' }] : []), ...(p.acid ? [{ token: 'acid', text: 'Corrosion' }] : [])];
     if (!options.length) return;
     const a = options.length > 1 ? yield { type: 'pick', player: this.keeper(p), piece: p.id, ask: 'Caisse de pièces : que retires-tu ' + of(this.name(p)).replace('de le ', 'du ') + ' ?', options } : { pick: 0 };
     this.mend(p, options[a.pick].token, 'Caisse de pièces');
@@ -1115,173 +1163,185 @@ class Game {
       this.say('dice', this.Name(hit) + ' est poussé' + this.fem(hit) + ' vers l’' + DIRS[dir] + '.', { piece: hit.id, dice: [['collision', who], ['direction', dir]] });
     };
     this.say('crash', 'Collision : ' + this.name(p) + ' percute ' + this.name(o) + '.', { cell: [p.r, p.x], by: p.owner, to: o.owner, size: o.size });
+    if (yield* this.blast(p, o)) return;
     if (!!p.fire !== !!o.fire) this.ignite(p.fire ? o : p);
-    if (p.charge) {
-      p.charge = false;
-      const all = ARC.map(d => ({ token: d, text: 'Vers l’' + DIRS[d] })).filter((_, i) => { const r = step(o.r, o.x, ARC[i])[0]; return r >= 0 && r <= 5; }).map(c => ({ ...c, cell: step(o.r, o.x, c.token) }));
-      who = 'dessous'; dir = (yield* this.choose(p.owner, p.id, 'Charge : où pousses-tu ' + this.name(o) + ' ?', all)).token;
-      this.say('order', 'Charge : ' + this.name(o) + ' est poussé' + this.fem(o) + ' vers l’' + DIRS[dir] + '.', { piece: o.id });
-      [who] = yield* this.brace(p, o, who, dir, false);
+    const sure = p.ram ? 'Éperon' : p.owner >= 0 && p.owner !== o.owner && this.sore(o, 'chassis') ? SCARS.chassis[0] : '';
+    if (sure) {   // c'est forcément l'autre qui est poussé : seul le dé de direction est lancé
+      p.ram = false; who = 'dessous';
+      [dir] = yield* this.fate(p, ['direction'], sure + ' : ' + this.name(o) + ' est poussé' + this.fem(o) + ', mais vers où ?');
+      this.say('dice', this.Name(o) + ' est poussé' + this.fem(o) + ' vers l’' + DIRS[dir] + '.', { piece: o.id, dice: [['direction', dir]] });
     } else {
       cast(yield* this.fate(p, dice, 'Collision ! Qui est poussé, et vers où ?'));
-      // Qui peut faire relancer : le plus gros, et Oskar Rempart quelle que soit la taille. Le plus gros passe en premier.
-      const claims = [], [a, b] = [this.weight(p), this.weight(o)];
-      if (a !== b) claims.push({ q: a > b ? p : o });
-      for (const q of [p, o]) if (this.boss(q) === 'oskar' && !claims.some(c => c.q.owner === q.owner)) claims.push({ q, why: CHIEFS.oskar.name });
-      claims.sort((c, d) => this.weight(d.q) - this.weight(c.q));
-      for (const { q, why } of claims) {
-        if (q.owner < 0 || !S.players[q.owner].alive) continue;
+      const [a, b] = this.weight(p) > this.weight(o) ? [p, o] : [o, p];   // le plus gros peut faire relancer
+      if (this.weight(a) !== this.weight(b) && a.owner >= 0 && S.players[a.owner].alive && !this.firm(a, b)) {
         const pushed = who === 'dessus' ? p : o, to = step(pushed.r, pushed.x, dir);
-        const a = yield { type: 'reroll', player: q.owner, piece: q.id, pushed: pushed.id, dir, to, ...(why ? { why } : {}) };
-        if (a.yes) { this.say('order', S.players[q.owner].name + ' exige une relance.'); cast(dice.map(d => this.roll(d))); }
+        if ((yield { type: 'reroll', player: a.owner, piece: a.id, pushed: pushed.id, dir, to }).yes) { this.say('order', S.players[a.owner].name + ' exige une relance.'); cast(dice.map(d => this.roll(d))); }
       }
-      [who, dir] = yield* this.brace(p, o, who, dir, true);
     }
-    const hit = who === 'dessus' ? p : o;
-    yield* this.goTo(hit, ...step(hit.r, hit.x, dir), false, dir);
+    const [hit, other] = who === 'dessus' ? [p, o] : [o, p];
+    yield* this.shove(hit, yield* this.sturdy(hit, dir, other), other);
+  }
+  /** Lest : l'adversaire (q) de ce véhicule (o) ne relance aucun dé de collision ni de direction. */
+  firm(q, o) { return !!o && q.owner !== o.owner && this.card(o, 18); }
+  /** Turbo instable : le moindre choc élimine le véhicule, avant tout lancer. Renvoie vrai si la collision s'arrête là. */
+  *blast(...pair) {
+    const all = pair.filter(q => this.sore(q, 'turbo'));
+    for (const q of all) this.kill(q, 'explose au premier choc : son turbo était instable');
+    return all.length > 0;
+  }
+  /** Relances du dé de direction par celui qu'il déplace : Oskar Rempart, en collision, et les Stabilisateurs. by : l'autre véhicule, s'il y a collision. */
+  *sturdy(hit, dir, by) {
+    if (!hit.alive || this.firm(hit, by)) return dir;
+    for (const why of [...(by !== undefined && this.boss(hit) === 'rempart' ? [CHIEFS.rempart.name] : []), ...(this.card(hit, 19) ? [CARDS[19][0]] : [])]) {
+      if (!(yield { type: 'reroll', player: hit.owner, piece: hit.id, pushed: hit.id, dir, to: step(hit.r, hit.x, dir), why }).yes) continue;
+      dir = this.roll('direction');
+      this.say('dice', why + ' : ' + this.name(hit) + ' part plutôt vers l’' + DIRS[dir] + '.', { piece: hit.id, dice: [['direction', dir]] });
+    }
+    return dir;
+  }
+  /** Déplace un véhicule de n cases dans une direction donnée par le dé, une case après l'autre. S'arrête dès qu'il se passe quelque chose en route. */
+  *slide(p, dir, n = 1) {
+    if (this.sore(p, 'gomme')) { n++; this.say('order', 'Gomme usée : ' + this.name(p) + ' part une case plus loin.', { piece: p.id }); }
+    for (let i = 0; i < n; i++) {
+      const mark = p.stop, [r, x] = step(p.r, p.x, dir);
+      yield* this.goTo(p, r, x, false, dir);
+      if (!p.alive || p.stop !== mark || p.r !== r || p.x !== x) return;
+    }
+  }
+  /** Fin d'une collision : hit est poussé. by : l'autre véhicule ; rien contre le camion. */
+  *shove(hit, dir, by) {
+    const all = this.card(hit, 15) && this.at(...step(hit.r, hit.x, dir), hit) ? this.around(hit.r, hit.x) : [];
+    if (all.length) {
+      const { token } = yield* this.choose(hit.owner, hit.id, 'Arceau : ' + this.name(hit) + ' va tomber sur ' + this.name(this.at(...step(hit.r, hit.x, dir), hit)) + '. Aller plutôt sur une case libre voisine ?', [{ token: null, text: 'Non, le percuter' }, ...this.spots(all)]);
+      if (token) { this.say('order', 'Arceau : ' + this.name(hit) + ' évite le second choc.', { piece: hit.id }); return yield* this.goTo(hit, ...token, false, DIRS.findIndex((_, d) => step(hit.r, hit.x, d).join() === token.join())); }
+    }
+    const far = !!by && this.card(by, 17);
+    if (far) this.say('order', 'Pare-chocs clouté : ' + this.name(hit) + ' part une case plus loin.', { piece: by.id });
+    yield* this.slide(hit, dir, far ? 2 : 1);
   }
 
   /** Une moto et un véhicule ou une épave : seule la moto est déplacée, et seul le dé de direction est lancé. p arrive sur o. */
-  *bump(p, o) {
-    const S = this.S, bike = p.size === 'B' ? p : o, big = bike === p ? o : p;
-    let dir;
-    const cast = d => { dir = d; this.say('dice', this.Name(bike) + ' est poussée vers l’' + DIRS[dir] + '.', { piece: bike.id, dice: [['direction', dir]] }); };
+  *bump(p, o, bike = p.size === 'B' ? p : o) {
     this.halt(p); this.halt(o);
     this.say('crash', 'Collision : ' + this.name(p) + ' percute ' + this.name(o) + '.', { cell: [p.r, p.x], by: p.owner, to: o.owner, size: o.size });
+    if (yield* this.blast(p, o)) return;
     if (!!p.fire !== !!o.fire) this.ignite(p.fire ? o : p);
-    if (p.charge) {
-      p.charge = false;
-      const all = ARC.map(d => ({ token: d, text: 'Vers l’' + DIRS[d], cell: step(o.r, o.x, d) })).filter(c => c.cell[0] >= 0 && c.cell[0] <= 5);
-      dir = (yield* this.choose(p.owner, p.id, 'Charge : où pousses-tu ' + this.name(o) + ' ?', all)).token;
-      this.say('order', 'Charge : ' + this.name(o) + ' est poussée vers l’' + DIRS[dir] + '.', { piece: o.id });
-    } else {
-      cast((yield* this.fate(p, ['direction'], 'Collision ! La moto est poussée, mais vers où ?'))[0]);
-      if (big.owner >= 0 && S.players[big.owner].alive) {
-        const a = yield { type: 'reroll', player: big.owner, piece: big.id, pushed: bike.id, dir, to: step(bike.r, bike.x, dir) };
-        if (a.yes) { this.say('order', S.players[big.owner].name + ' exige une relance.'); cast(this.roll('direction')); }
-      }
-      [, dir] = yield* this.brace(p, o, bike === p ? 'dessus' : 'dessous', dir, true);
-    }
-    yield* this.goTo(bike, ...step(bike.r, bike.x, dir), false, dir);
-  }
-
-  /** Améliorations qui changent le résultat d'une collision : Pare-buffle, Ancre, puis Arceau. */
-  *brace(p, o, who, dir, dice) {
-    const S = this.S, bad = (q, d) => { const [r, x] = step(q.r, q.x, d); return r < 0 || r > 5 || x < S.base || this.terrain(r, x) === '#'; };
-    let hit = who === 'dessus' ? p : o;
-    const truck = this.rig(p) || this.rig(o);   // contre le camion, seul l'arceau sert
-    if (dice && !truck && this.card(p, 17)) {
-      const { token } = yield* this.choose(p.owner, p.id, 'Pare-buffle : ' + this.name(hit) + ' part vers l’' + DIRS[dir] + '. Décaler ?', [0, 5, 1].map(k => ({ token: (dir + k) % 6, text: (k ? 'Plutôt vers l’' : 'Garder : vers l’') + DIRS[(dir + k) % 6] })));
-      if (token !== dir) { dir = token; this.say('order', 'Pare-buffle : ' + this.name(hit) + ' part plutôt vers l’' + DIRS[dir] + '.', { piece: hit.id }); }
-    }
-    if (!truck && this.card(hit, 19)) {
-      const other = hit === p ? o : p;
-      if (yield* this.yes(hit.owner, hit.id, 'Ancre : faire pousser ' + this.name(other) + ' vers l’' + DIRS[dir] + ' à la place ' + of(this.name(hit)).replace('de le ', 'du ') + ' ?', 'Utiliser l’ancre', 'Non')) {
-        this.spend(hit); hit = other;
-        this.say('order', this.Name(hit) + ' est poussé' + this.fem(hit) + ' vers l’' + DIRS[dir] + '.', { piece: hit.id });
-      }
-    }
-    if (dice && this.card(hit, 21) && bad(hit, dir) && (yield* this.yes(hit.owner, hit.id, 'Arceau : ' + this.name(hit) + ' va être éliminé. Relancer la direction ?', 'Relancer', 'Non'))) {
-      this.spend(hit); dir = truck ? this.veer(hit) : this.roll('direction');
-      this.say('dice', this.Name(hit) + ' part vers l’' + DIRS[dir] + '.', { piece: hit.id, dice: [['direction', dir]] });
-    }
-    return [hit === p ? 'dessus' : 'dessous', dir];
+    const [dir] = yield* this.fate(p, ['direction'], 'Collision ! La moto est poussée, mais vers où ?');
+    this.say('dice', this.Name(bike) + ' est poussée vers l’' + DIRS[dir] + '.', { piece: bike.id, dice: [['direction', dir]] });
+    p.ram = false;
+    yield* this.shove(bike, dir, bike === p ? o : p);
   }
 
   /* ---------- 14. tir ---------- */
   /** Faces du dé de tir qui touchent cette pièce, pour ce véhicule (v) ou pour un drone. */
-  hits(face, t, v) { return face.includes('EB'.includes(t.size) ? 'L' : this.rig(t) ? 'P' : t.size) || (!!v && this.card(v, 13) && SIZE[t.size] < 2 && face === 'M'); }
-  /** Tir d'un véhicule (v) ou, sans lui, du drone posé en r, x. twice : deux cibles différentes. pack : motos déplacées ou sections du camion, dont une seule tire. */
-  *shoot(pl, r, x, v, twice, pack) {
-    const S = this.S, done = [];
-    if (pack) {
-      const sight = p => this.targets(p.r, p.x, pl, p).filter(id => S.pieces[id].owner !== pl.id), guns = pack.filter(p => this.ok(p) && !p.waiting && sight(p).length), targets = [...new Set(guns.flatMap(sight))];
-      if (!targets.length) return;
-      const a = yield { type: 'shoot', player: pl.id, piece: guns[0].id, from: [guns[0].r, guns[0].x], targets, odds: targets.map(id => DICE.tir.filter(f => this.hits(f, S.pieces[id])).length), pack: true };
-      if (a.target == null) return;
-      const gun = guns.find(p => sight(p).includes(a.target));
-      return yield* this.volley(pl, gun.r, gun.x, S.pieces[a.target], gun, pl.kind === 'meute' && this.fleet(pl.id).some(p => p !== gun && !p.waiting && sight(p).includes(a.target)));
+  hits(face, t) { return face.includes('EB'.includes(t.size) ? 'L' : this.rig(t) ? 'P' : t.size) && !(face === 'LMP' && this.card(t, 20)); }
+  /** Raison pour laquelle un tir touche à coup sûr, ou rien. */
+  certain(pl, t, v) {
+    if (pl.sure) return 'Dans le mille';
+    return pl.chief === 'nina' && v && !this.rig(t) && this.fleet(pl.id).some(p => p !== v && p !== t && !p.waiting && gap(p.r, p.x, t.r, t.x) === 1) ? CHIEFS.nina.name : '';
+  }
+  /** Nombre de faces qui touchent, sur six. */
+  odds(pl, t, v) { return this.certain(pl, t, v) ? 6 : DICE.tir.filter(f => this.hits(f, t)).length; }
+  /** Tir d'un véhicule (v) ou, sans lui, du drone posé en r, x. pack : motos déplacées ou sections du camion, dont une seule tire. */
+  *shoot(pl, r, x, v, pack) {
+    const S = this.S, sight = p => this.targets(p.r, p.x, pl, p).filter(id => S.pieces[id].owner !== pl.id);
+    const guns = pack && pack.filter(p => this.ok(p) && !p.waiting && sight(p).length), targets = pack ? [...new Set(guns.flatMap(sight))] : this.targets(r, x, pl, v);
+    if (!targets.length) return;
+    const a = yield { type: 'shoot', player: pl.id, piece: pack ? guns[0].id : v ? v.id : null, from: pack ? [guns[0].r, guns[0].x] : [r, x], targets, odds: targets.map(id => this.odds(pl, S.pieces[id], v)), ...(pack && { pack: true }) };
+    if (a.target == null) return;
+    const gun = pack ? guns.find(p => sight(p).includes(a.target)) : v;
+    if (gun) { r = gun.r; x = gun.x; }
+    yield* this.volley(pl, r, x, S.pieces[a.target], gun, pl.kind === 'meute' && this.fleet(pl.id).some(p => p !== gun && !p.waiting && sight(p).includes(a.target)));
+  }
+  /** Un tir, avec les relances possibles, chacune une seule fois. cross : une autre moto voit aussi la cible. */
+  *volley(pl, r, x, t, v, cross) {
+    const part = this.rig(t) ? yield* this.aimAt(pl.id, t) : null, sure = this.certain(pl, t, v);
+    const tries = [v && this.card(v, 11) && CARDS[11][0], pl.chief === 'rafale' && CHIEFS.rafale.name, pl.aim && 'Visée', t.owner !== pl.id && this.sore(t, 'radar') && SCARS.radar[0], cross && 'Tir croisé'].filter(Boolean);
+    pl.sure = pl.aim = false;
+    for (;;) {
+      const face = sure ? 'LMP' : this.roll('tir'), hit = !!sure || this.hits(face, t), again = !hit && tries.shift();
+      this.say('shot', (sure ? sure + ' : ' + this.name(t) + ' est touché' + this.fem(t) + ' à coup sûr.' : (hit ? 'Touché : ' : 'Raté : ') + this.name(t) + (again ? '' : hit ? ' subit un dégât' : ' s’en sort') + ' (' + (!hit && face === 'LMP' ? 'ses plaques soudées tiennent bon' : 'le dé touche ' + { P: 'les L', M: 'les M', LM: 'les S et M', LMP: 'toutes les tailles' }[face]) + ').'), { from: [r, x], cell: [t.r, t.x], hit, by: pl.id, to: t.owner, size: t.size, ...(sure ? {} : { dice: [['tir', face]] }) });
+      if (hit) break;
+      if (!again || !(yield* this.yes(pl.id, v ? v.id : null, again + ' : relancer ce tir raté ?', 'Relancer le tir', 'Non'))) return;
+      this.say('order', again + ' : ' + pl.name + ' relance son tir.');
     }
-    for (let i = 0; i < (twice ? 2 : 1); i++) {
-      if (v) { if (!this.ok(v)) return; r = v.r; x = v.x; }
-      const targets = this.targets(r, x, pl, v).filter(id => !done.includes(id));
-      if (!targets.length) return;
-      const a = yield { type: 'shoot', player: pl.id, piece: v ? v.id : null, from: [r, x], targets, odds: targets.map(id => DICE.tir.filter(f => this.hits(f, S.pieces[id], v)).length) };
-      if (a.target == null) return;
-      done.push(a.target);
-      const t = S.pieces[a.target];
-      yield* this.volley(pl, r, x, t, v);
-      if (v && t.alive && this.card(v, 16) && (yield* this.yes(pl.id, v.id, 'Double détente : tirer encore sur ' + this.name(t) + ' ?', 'Tirer encore', 'Garder la carte'))) { this.spend(v); yield* this.volley(pl, v.r, v.x, t, v); }
+    if (pl.flames && t.size !== 'E') { pl.flames = false; this.ignite(t); }
+    if (pl.chief === 'siphon' && t.owner >= 0 && t.owner !== pl.id) yield* this.drain(pl);
+    yield* this.damage(t, part);
+    if (v && this.card(v, 10) && t.alive && !t.waiting && !v.waiting && !this.rig(t) && (yield* this.yes(pl.id, v.id, 'Harpon : échanger la place ' + of(this.name(v)).replace('de le ', 'du ') + ' avec celle ' + of(this.name(t)).replace('de le ', 'du ') + ' ?', 'Échanger les places', 'Non'))) {
+      [v.r, v.x, t.r, t.x] = [t.r, t.x, v.r, v.x];
+      this.say('order', 'Harpon : ' + this.name(v) + ' et ' + this.name(t) + ' échangent leurs places.', { piece: v.id });
     }
   }
-  /** Un tir, avec les relances du tireur puis du visé, chacune une seule fois. */
-  *volley(pl, r, x, t, v, cross) {
-    const own = this.S.players[t.owner];
-    for (;;) {
-      const face = this.roll('tir'), hit = this.hits(face, t, v), lure = hit && t.owner !== pl.id && own && own.alive && this.card(t, 22);
-      const again = !hit && (v && this.card(v, 11) ? 'viseur' : pl.chief === 'bastien' && !pl.used.shot ? 'bastien' : cross ? 'cross' : '');
-      this.say('shot', (hit ? 'Touché : ' : 'Raté : ') + this.name(t) + (lure || again ? '' : hit ? ' subit un dégât' : ' s’en sort') + ' (le dé touche ' + ({ '': 'personne', P: 'les L', M: 'les M', LM: 'les S et M', MP: 'les M et L', LMP: 'toutes les tailles' })[face] + ').', { from: [r, x], cell: [t.r, t.x], hit, by: pl.id, to: t.owner, size: t.size, dice: [['tir', face]] });
-      if (again && (yield* this.yes(pl.id, v ? v.id : null, ({ viseur: 'Viseur', cross: 'Tir croisé' }[again] || CHIEFS.bastien.name) + ' : relancer ce tir raté ?', 'Relancer le tir', 'Non'))) {
-        if (again === 'viseur') this.spend(v); else if (again === 'cross') { cross = false; this.say('order', 'Tir croisé : ' + pl.name + ' relance.'); } else { pl.used.shot = true; this.say('order', CHIEFS.bastien.name + ' relance son tir.'); }
-        continue;
-      }
-      if (lure && (yield* this.yes(t.owner, t.id, 'Leurre : faire relancer ce tir réussi contre ' + this.name(t) + ' ?', 'Faire relancer', 'Non'))) { this.spend(t); continue; }
-      if (!hit) return;
-      if (v && this.card(v, 12) && !this.rig(t)) {
-        const dirs = [0, 1, 2, 3, 4, 5].map(d => ({ token: d, text: 'Pousser vers l’' + DIRS[d], cell: step(t.r, t.x, d) })).map(({ cell, ...o }) => (this.terrain(...cell) == null ? o : { ...o, cell }));
-        const { token } = yield* this.choose(pl.id, v.id, 'Harpon : infliger le dégât, ou pousser ' + this.name(t) + ' d’une case ?', [{ token: null, text: 'Infliger le dégât' }, ...dirs]);
-        if (token != null) { this.say('order', 'Harpon : ' + this.name(t) + ' est poussé' + this.fem(t) + ' vers l’' + DIRS[token] + '.', { piece: t.id }); return yield* this.goTo(t, ...step(t.r, t.x, token), false, token); }
-      }
-      return yield* this.damage(t);
-    }
+  /** Corbin Sangsue : un de ses véhicules perd un dégât. */
+  *drain(pl) {
+    const all = this.S.pieces.filter(p => p.alive && p.owner === pl.id && this.fixable(p)).flatMap(p => p.dmg.map((t, i) => ({ token: [p.id, i], text: this.hurt(t) + ' du ' + KIND[p.size] })));
+    if (!all.length) return;
+    const { token: [id, i] } = all.length > 1 ? yield* this.choose(pl.id, null, CHIEFS.siphon.name + ' : quel dégât retires-tu ?', all) : all[0];
+    this.mend(this.S.pieces[id], i, CHIEFS.siphon.name);
   }
 
   /* ---------- 15. dégâts ---------- */
-  *damage(p) {
-    const S = this.S, pl = S.players[p.owner], calm = this.card(p, 8), kit = this.card(p, 23) && p.dmg.length === 1;
-    if (p.shield) { p.shield = 0; this.say('order', 'Bouclier : ' + this.name(p) + ' ne subit pas ce dégât.', { piece: p.id }); return; }
-    if (this.card(p, 18) && (yield* this.yes(p.owner, p.id, 'Plaques soudées : annuler ce dégât sur ' + this.name(p) + ' ?', 'Annuler le dégât', 'Garder la carte'))) { this.spend(p); return; }
+  /** part : l'ordre visé, quand c'est un tir contre le camion. */
+  *damage(p, part) {
+    if (this.rig(p)) return yield* this.breakdown(p, part);
+    if (p.size === 'E') return this.kill(p, 'est détruite');
+    if (p.dmg.length >= this.room(p)) { this.say('order', this.Name(p) + ' est déjà hors service : aucun effet.', { piece: p.id }); return; }
     this.halt(p);
-    if (p.size === 'E' || p.size === 'B') return this.kill(p, 'est détruite');
-    if (this.rig(p) && p.dmg.length + 1 >= this.room(p)) {
-      const { r, x } = p;
-      this.kill(p, p.size === 'T' ? 'explose : tout le camion est perdu' : 'est détruite');
-      if (p.size !== 'T') this.wreck(r, x);
+    if (p.size === 'B') {   // les motos prennent des dégâts simples, sans carte ni effet
+      p.dmg.push({ type: 'simple' });
+      this.say('damage', this.Name(p) + ' est touchée. Hors service !', { piece: p.id, cell: [p.r, p.x] });
       return;
     }
-    if (p.dmg.length >= 2) return this.kill(p, 'était déjà hors service et explose');
+    const deaf = this.boss(p) === 'carapace' ? CHIEFS.carapace.name : this.card(p, 25) ? CARDS[25][0] : '', bomb = this.card(p, 24);
+    const t = deaf ? { type: 'muet', was: this.draw(this.S.damage) } : yield* this.wound(p);
+    if (deaf) p.dmg.push(t);
+    const full = p.dmg.length === this.room(p), end = full ? '. Hors service !' : '.';
+    if (deaf) this.say('damage', deaf + ' : ' + this.name(p) + ' prend un dégât sans effet' + end, { piece: p.id, cell: [p.r, p.x] });
+    else this.say('damage', this.Name(p) + ' : ' + DAMAGE_NAME[t.type] + (t.type === 'embardee' ? ' vers l’' + DIRS[t.dir] : '') + end, { piece: p.id, cell: [p.r, p.x], card: { kind: 'degat', type: t.type, dir: t.dir } });
+    if (t.type === 'sequelle') {
+      yield* this.turnOver(p, 'sequelle', 'Séquelle ! Retourne la carte ' + of(this.name(p)).replace('de le ', 'du ') + '.', [p.r, p.x]);
+      t.card = this.draw(this.S.scars).type;
+      this.say('damage', this.Name(p) + ' garde une séquelle : ' + SCARS[t.card][0] + '.', { piece: p.id, cell: [p.r, p.x], card: { kind: 'sequelle', type: t.card } });
+    }
+    if (full && this.sore(p, 'vitre')) return this.kill(p, 'était trop fragile : sa vitre fendue cède');
+    if (!deaf) yield* this.suffer(p, t);
+    if (full && p.alive) yield* this.wreck(p, bomb);
+  }
+  /** Retourne une carte dégât, ou deux avec la Carrosserie molle, et la pose sur le véhicule. */
+  *wound(p) {
+    const deck = this.S.damage;
     yield* this.turnOver(p, 'degat', this.Name(p) + ' est touché' + this.fem(p) + '. Retourne la carte dégât !', [p.r, p.x]);
-    let t = this.draw(S.damage);
-    if (this.boss(p) === 'anselme' && !pl.used.armor && this.stock(S.damage)) {
-      pl.used.armor = true;
-      const two = [t, this.draw(S.damage)];
-      const { token } = yield* this.choose(pl.id, p.id, CHIEFS.anselme.name + ' : quel dégât prends-tu ?', two.map((t, token) => ({ token, text: DAMAGE_NAME[t.type] + (t.type === 'embardee' ? ' vers l’' + DIRS[t.dir] : '') })));
-      t = two[token]; S.damage.out.push(two[1 - token]);
+    let t = this.draw(deck);
+    if (this.card(p, 27) && this.stock(deck)) {
+      const two = [t, this.draw(deck)], { token } = yield* this.choose(p.owner, p.id, 'Carrosserie molle : quel dégât gardes-tu ?', two.map((t, token) => ({ token, text: DAMAGE_NAME[t.type] + (t.type === 'embardee' ? ' vers l’' + DIRS[t.dir] : '') })));
+      t = two[token]; this.bin(two[1 - token]);
     }
     p.dmg.push(t);
-    this.say('damage', this.Name(p) + ' : ' + DAMAGE_NAME[t.type] + (t.type === 'embardee' ? ' vers l’' + DIRS[t.dir] : '') + (p.dmg.length === 2 ? '. Hors service !' : '.'), { piece: p.id, cell: [p.r, p.x], card: { kind: 'degat', type: t.type, dir: t.dir } });
-    yield* this.suffer(p, t, calm);
-    if (!kit || !p.alive || p.dmg.length < 2 || !p.card) return;
-    const { token } = yield* this.choose(p.owner, p.id, 'Kit de secours : quel dégât retirer ' + of(this.name(p)).replace('de le ', 'du ') + ' ?', p.dmg.map((t, token) => ({ token, text: DAMAGE_NAME[t.type] })));
-    p.card = null; this.mend(p, token, 'Kit de secours');
+    return t;
   }
-  /** Effet immédiat d'un jeton dégât. calm : le véhicule a des stabilisateurs. */
-  *suffer(p, t, calm) {
+  /** Un véhicule vient de passer hors service. bomb : il avait l'Autodestruction. */
+  *wreck(p, bomb = this.cards(p).some(c => c.id === 24)) {
+    if (this.sore(p, 'vitre')) return this.kill(p, 'était trop fragile : sa vitre fendue cède');
+    if (!bomb || p.waiting || !(yield* this.yes(p.owner, p.id, 'Autodestruction : faire exploser ' + this.name(p) + ' et tout ce qui l’entoure ?', 'Tout faire sauter', 'Non'))) return;
+    const near = DIRS.map((_, d) => step(p.r, p.x, d));
+    this.kill(p, 'explose !');
+    for (const c of near) {
+      for (const q of this.on(...c)) if (q.size !== 'E' && !this.rig(q)) this.kill(q, 'est emporté' + this.fem(q) + ' par l’explosion');
+      const own = this.droneAt(...c);
+      if (own) { own.drone = null; this.say('order', 'Le drone ' + of(own.name) + ' est emporté par l’explosion.', { cell: c }); }
+    }
+  }
+  /** Effet immédiat d'un jeton dégât. */
+  *suffer(p, t) {
     const S = this.S;
     if (t.type === 'incendie') this.ignite(p);
-    if (t.type === 'fuite') {
-      const key = p.r + ',' + p.x;
-      this.corrode(p);
-      if (!this.rig(p) && !S.acid[key] && this.terrain(p.r, p.x) !== '#' && this.acids() < ACIDS) { S.acid[key] = true; this.say('acid', 'La case devient de la boue toxique.', { cell: [p.r, p.x] }); }
-    }
-    if (this.rig(p) && t.type !== 'eclats') return;   // le camion ne bouge pas : le jeton occupe seulement un emplacement
-    if (calm && (t.type === 'embardee' || t.type === 'sonne')) this.say('order', 'Stabilisateurs : ' + this.name(p) + ' ne bouge pas.', { piece: p.id });
-    else if (t.type === 'embardee') yield* this.goTo(p, ...step(p.r, p.x, t.dir), false, t.dir);
+    if (t.type === 'embardee') yield* this.goTo(p, ...step(p.r, p.x, t.dir), false, t.dir);
     else if (t.type === 'eclats') {
       const [d] = yield* this.fate(p, ['direction'], 'Éclats : dans quelle direction partent-ils ?');
       let [r, x] = step(p.r, p.x, d), o = null;
-      while (!o && this.terrain(r, x) != null) { o = this.at(r, x); if (o && this.rig(p) && o.owner === p.owner) o = null; if (!o) [r, x] = step(r, x, d); }
-      this.say('dice', 'Éclats vers l’' + DIRS[d] + (o ? ' : ' + this.name(o) + ' est touché.' : ' : personne n’est touché.'), { piece: p.id, dice: [['direction', d]], ...(o ? { cell: [o.r, o.x] } : {}) });
+      while (!o && this.terrain(r, x) != null) { o = this.at(r, x); if (!o) [r, x] = step(r, x, d); }
+      this.say('dice', 'Éclats vers l’' + DIRS[d] + (o ? ' : ' + this.name(o) + ' est touché' + this.fem(o) + '.' : ' : personne n’est touché.'), { piece: p.id, dice: [['direction', d]], ...(o ? { cell: [o.r, o.x] } : {}) });
       if (o) yield* this.damage(o);
     } else if (t.type === 'sonne') {
       const [n] = yield* this.fate(p, ['cascade'], this.Name(p) + ' est sonné : combien de cases en zigzag ?');
@@ -1289,12 +1349,14 @@ class Game {
       for (let i = 0; i < n; i++) {
         const mark = p.stop, [d] = yield* this.fate(p, ['direction'], 'Zigzag, case ' + (i + 1) + ' sur ' + n + ' : vers où ?');
         this.say('dice', 'Zigzag vers l’' + DIRS[d] + '.', { piece: p.id, dice: [['direction', d]] });
-        yield* this.goTo(p, ...step(p.r, p.x, d), false, d);
+        yield* this.slide(p, yield* this.sturdy(p, d));
         if (!p.alive || p.stop !== mark) break;
       }
     } else if (t.type === 'explosion') {
-      const [d, n] = yield* this.fate(p, ['direction', 'cascade'], this.Name(p) + ' explose : projeté où, et de combien de cases ?');
+      let [d, n] = yield* this.fate(p, ['direction', 'cascade'], this.Name(p) + ' explose : projeté où, et de combien de cases ?');
       this.say('dice', this.Name(p) + ' est projeté de ' + n + (n > 1 ? ' cases' : ' case') + ' vers l’' + DIRS[d] + '.', { piece: p.id, dice: [['direction', d], ['cascade', n]] });
+      d = yield* this.sturdy(p, d);
+      if (this.sore(p, 'gomme')) { n++; this.say('order', 'Gomme usée : ' + this.name(p) + ' part une case plus loin.', { piece: p.id }); }
       let r = p.r, x = p.x;
       for (let i = 0; i < n; i++) {
         [r, x] = step(r, x, d);
@@ -1307,13 +1369,13 @@ class Game {
 
   /* ---------- 18 à 20. défilement, éliminations, fin ---------- */
   scroll(p) {
-    const S = this.S, old = S.plates[0], cut = old.base + 10;
-    for (const q of S.pieces) if (q.alive && !q.waiting && !q.air && q !== p && q.x < cut) this.kill(q, 'est abandonné' + this.fem(q) + ' derrière le convoi');
-    for (const q of S.pieces) if (q.alive && q.waiting && this.rig(q) && !this.lead(q).waiting) this.kill(q, 'est restée derrière la route');
+    const S = this.S, tail = S.plates[0], cut = tail.base + 10;
+    this.dead(p);
+    for (const q of S.pieces) if (q.alive && !q.waiting && !q.air && q !== p && q.x < cut) if (this.rig(q) && this.lead(q).x >= cut) { q.waiting = true; q.r = 0; q.x = -1; } else this.kill(q, 'est abandonné' + this.fem(q) + ' derrière le convoi');
     for (const pl of S.players) if (pl.drone && pl.drone.x < cut) pl.drone = null;
-    for (const k in S.tokens) if (+k.split(',')[1] < cut) { S.danger.out.push({ type: S.tokens[k].type }); delete S.tokens[k]; }
-    for (const all of [S.acid, S.rubble, S.seen || {}]) for (const k in all) if (+k.split(',')[1] < cut) delete all[k];
-    S.deck.push(old.face.slice(0, -1) + (old.face.endsWith('A') ? 'B' : 'A'));
+    for (const k in S.tokens) if (+k.split(',')[1] < cut) this.scrap(k);
+    for (const all of [S.rubble, S.seen || {}]) for (const k in all) if (+k.split(',')[1] < cut) delete all[k];
+    S.deck.push(tail.face.slice(0, -1) + (tail.face.endsWith('A') ? 'B' : 'A'));
     S.plates.shift(); S.base += 10;
     this.lay(S.deck.shift());
     this.say('scroll', 'La route défile : ' + (S.seen ? (S.last ? 'dernier plateau, encore inconnu.' : 'un plateau inconnu se dessine au loin.') : PLATES[S.plates[2].face][0] + (S.last ? ' est le dernier plateau.' : ' apparaît.')));
@@ -1321,17 +1383,28 @@ class Game {
   finish(p) {
     if (this.ok(p)) { p.x = this.end(); p.waiting = false; this.win(this.S.players[p.owner], 'course'); }
     this.kill(p, 'quitte la route par l’avant');
+    this.dead(p);
   }
+  /** Batterie morte : le véhicule est éliminé quand un autre (p) sort par l'avant. */
+  dead(p) { for (const q of this.S.pieces) if (q.alive && q !== p && this.sore(q, 'batterie')) this.kill(q, 'tombe en rade : sa batterie est morte'); }
   kill(p, why) {
     this.halt(p);
-    p.alive = false; p.fire = p.acid = p.air = false; p.card = null; p.shield = 0;
-    this.S.damage.out.push(...p.dmg); p.dmg = [];
+    p.alive = false; p.fire = p.acid = p.air = false;
+    if (this.S.cards) this.S.cards.out.push(...this.cards(p).map(c => c.id));
+    p.card = null; if (p.card2) p.card2 = null;
+    this.bin(...p.dmg); p.dmg = [];
     this.say('kill', this.Name(p) + ' ' + why + '.', p.waiting ? {} : { cell: [p.r, p.x] });
     if (this.rig(p)) for (const q of this.parade(p)) if (this.rig(q) > this.rig(p)) this.kill(q, 'est perdue avec le reste');
   }
-  endTurn(active) {
+  *endTurn(active) {
     const S = this.S;
     S.car = S.mate = null;
+    active.sure = active.aim = active.flames = false;
+    for (const p of S.pieces) if (p.alive && !p.waiting && this.card(p, 26) && this.droneAt(p.r, p.x)) {
+      const all = this.around(p.r, p.x);
+      const { token } = all.length ? yield* this.choose(p.owner, p.id, 'Radar : un drone est au-dessus ' + of(this.name(p)).replace('de le ', 'du ') + ' ! Où l’envoyer ?', [...this.spots(all), { token: null, text: 'Rester sous le drone' }]) : {};
+      if (token) { this.say('order', 'Radar : ' + this.name(p) + ' s’écarte du drone.', { piece: p.id }); yield* this.goTo(p, ...token, false, DIRS.findIndex((_, d) => step(p.r, p.x, d).join() === token.join())); }
+    }
     for (const p of S.pieces) if (p.alive && !p.waiting && this.droneAt(p.r, p.x)) this.kill(p, 'est détruit' + this.fem(p) + ' par le drone');
     for (const pl of S.players) if (pl.alive && !this.fleet(pl.id).length) {
       pl.alive = false; pl.drone = null;
@@ -1343,5 +1416,5 @@ class Game {
   }
 }
 
-root.Convois = { forPlayer, MODS, TEAMS, CREW, ROOM, gap, ordersOf, CHIEFS, CARDS, GROUND, COST, BLAZE_NAME, BLAZE_SIGN, of, Game, DICE, PLATES, DIRS, ARC, ROWS, KIND, SIZE, step, DANGER_NAME, DAMAGE_NAME, ORDER_DICE };
+root.Convois = { forPlayer, MODS, TEAMS, CREW, ROOM, RIG, RIG_ABOUT, faces, gap, ordersOf, CHIEFS, CARDS, SCARS, GROUND, COST, BLAZE_NAME, BLAZE_SIGN, of, Game, DICE, PLATES, DIRS, ARC, ROWS, KIND, SIZE, step, DANGER_NAME, DAMAGE_NAME, ORDER_DICE };
 })(typeof window === 'undefined' ? globalThis : window);

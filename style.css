@@ -45,7 +45,7 @@ header label{font-size:15px}#viewpick{max-width:190px}#round{font-size:15px}#pee
 .cards3d{--w:clamp(150px,44vw,190px)}.tv .cards3d{--w:clamp(170px,17vw,320px)}
 .flip{position:relative;width:var(--w);height:calc(var(--w)*1.35);max-height:96%;transform-style:preserve-3d;filter:drop-shadow(0 12px 10px #17121f80)}.half{position:absolute;inset:0;backface-visibility:hidden;transform:rotateY(180deg)}.half.up{transform:none}
 .cardback,.cardface{display:grid;place-items:center;align-content:center;gap:6%;width:100%;height:100%;border:var(--bd);border-radius:14px;padding:6%;text-align:center;color:var(--ink)}
-.cardback b,.cardface b{font:400 1.25em/1.1 var(--title)}.cardback svg{width:62%}.b-danger{background:#ffe9b8}.b-degat{background:repeating-linear-gradient(135deg,#ff8a00 0 16px,#ffb347 16px 32px)}
+.cardback b,.cardface b{font:400 1.25em/1.1 var(--title)}.cardback svg{width:62%}.b-danger{background:#ffe9b8}.cardface.k-sequelle{gap:3px}.cardface.k-sequelle b{font-size:1em}.cardface.k-sequelle svg{width:44%}.b-sequelle{background:repeating-linear-gradient(135deg,#8a3a2a 0 16px,#b0523a 16px 32px)}.b-sequelle b{color:#fff4dc}.b-degat{background:repeating-linear-gradient(135deg,#ff8a00 0 16px,#ffb347 16px 32px)}
 .cardface{background:#fff;font-size:clamp(15px,calc(var(--w)*.09),26px)}.cardface svg{width:58%;height:auto;color:#e3151b}.cardface small{font-size:.9em;line-height:1.15}.f-route svg{color:#1fae3c}.f-boue svg{color:var(--mud)}.f-huile svg,.f-epave svg,.f-bosse svg{color:var(--ink)}
 .line button.cardpick{padding:0;border:0;background:none;width:132px;height:166px;margin:auto;animation:beg 1.1s ease-in-out infinite alternate}@keyframes beg{to{transform:translateY(-6px) rotate(-2deg)}}
 .die[class*=d-]{background:var(--f,#fff);color:var(--i,var(--ink))}
@@ -96,19 +96,22 @@ header label{font-size:15px}#viewpick{max-width:190px}#round{font-size:15px}#pee
 .on{outline:4px solid var(--ink);outline-offset:2px}
 /* tableau de commande : tôle sombre boulonnée, quatre quarts de papier, un losange de dé par coin */
 .orders{position:relative;display:grid;grid-template-columns:1fr 1fr;gap:3px;width:100%;max-width:560px;padding:12px;background:var(--ink);clip-path:polygon(16px 0,calc(50% - 60px) 0,calc(50% - 52px) 5px,calc(50% + 52px) 5px,calc(50% + 60px) 0,calc(100% - 16px) 0,100% 16px,100% calc(100% - 16px),calc(100% - 16px) 100%,16px 100%,0 calc(100% - 16px),0 16px)}
-.line .orders button{position:relative;display:grid;align-content:center;gap:3px;min-height:96px;padding:12px 10px;border:0;border-radius:0;box-shadow:none;background:var(--paper);color:var(--ink);text-align:left;font:600 15px/1.2 "Barlow Semi Condensed","Arial Narrow",sans-serif;transform:none}
-.orders button:nth-child(odd):not(.boss){text-align:right;padding-left:14px}.orders button:nth-child(even){padding-right:14px}
-.orders button:nth-child(-n+2):not(.boss){padding-top:38px}.orders button:nth-child(3),.orders button:nth-child(4){padding-bottom:38px}
-.orders b{font:400 17px/1.05 var(--title)}.orders button:not(:disabled) b{color:#b5341c}
+.orders button,.orders .ord-tile{position:relative;display:grid;align-content:center;gap:3px;min-height:92px;padding:12px 10px;border:0;border-radius:0;box-shadow:none;background:var(--paper);color:var(--ink);text-align:left;font:600 15px/1.2 "Barlow Semi Condensed","Arial Narrow",sans-serif;transform:none}
+.orders .ord-tile{cursor:help;min-height:76px;padding:10px}
+.orders>:nth-child(odd):not(.boss){text-align:right;padding-left:14px}.orders>:nth-child(even){padding-right:14px}
+.orders>:nth-child(-n+2):not(.boss){padding-top:38px}.orders>:nth-child(3),.orders>:nth-child(4){padding-bottom:38px}
+.orders b{font:400 17px/1.05 var(--title)}.orders button:not(:disabled) b,.orders .ord-tile.st-ok b{color:#b5341c}
 .gem{position:absolute;width:37px;height:37px;display:grid;place-items:center;background:#ffb21f;border:3px solid var(--ink);box-shadow:0 0 0 2px #ffb21f;transform:rotate(45deg);font:400 14px/1 var(--title);color:var(--ink)}.gem u{transform:rotate(-45deg);text-decoration:none;white-space:nowrap}
-.orders button:nth-child(odd) .gem{left:2px}.orders button:nth-child(even) .gem{right:2px}
-.orders button:nth-child(-n+2) .gem{top:2px}.orders button:nth-child(3) .gem,.orders button:nth-child(4) .gem{bottom:2px}
-.line .orders button.boss{grid-column:1/-1;min-height:64px;padding:10px 12px 10px 66px;background:var(--soft)}.line .orders .boss .gem{left:10px;right:auto;top:calc(50% - 19px);bottom:auto}
-.line .orders button:disabled{opacity:1;background:#d9c9ae;color:var(--dim)}.orders :disabled .gem{background:#a99a86;box-shadow:0 0 0 2px #a99a86;color:var(--dim)}
-.line .orders button.on{outline:0;background:#ffb21f}.orders .on .gem{background:var(--paper)}
-.orders.slim{grid-template-columns:1fr}.orders.slim button:not(.on){display:none}.line .orders.slim button.on{min-height:64px;padding:10px 12px 10px 66px;text-align:left}.line .orders.slim .gem{left:10px;right:auto;top:calc(50% - 19px);bottom:auto}
+.orders>:nth-child(odd) .gem{left:2px}.orders>:nth-child(even) .gem{right:2px}
+.orders>:nth-child(-n+2) .gem{top:2px}.orders>:nth-child(3) .gem,.orders>:nth-child(4) .gem{bottom:2px}
+.orders .boss{grid-column:1/-1;min-height:60px;padding:10px 12px 10px 66px;background:var(--soft);text-align:left!important}.orders .boss .gem{left:10px;right:auto;top:calc(50% - 19px);bottom:auto}
+.orders button:disabled,.orders .ord-tile.st-no,.orders .ord-tile.st-r1,.orders .ord-tile.st-spent{opacity:1;background:#d9c9ae;color:var(--dim)}.orders :disabled .gem,.orders .st-no .gem,.orders .st-r1 .gem,.orders .st-spent .gem{background:#a99a86;box-shadow:0 0 0 2px #a99a86;color:var(--dim)}
+.orders .ord-tile.st-lose{background:#fff0c4;box-shadow:inset 0 0 0 3px #e3151b}.orders .ord-tile.st-lose b{color:#b5341c}.orders .ord-tile.st-lose span{color:#b3200f;font-weight:700}
+.orders .ord-tile.st-done{background:#d7f5dc;color:#17121f}.orders .ord-tile.st-done .gem{background:#2fbf4a;box-shadow:0 0 0 2px #2fbf4a;color:#fff}
+.orders button.on{outline:0;background:#ffb21f}.orders .on .gem{background:var(--paper)}
+.orders.slim{grid-template-columns:1fr}.orders.slim button:not(.on){display:none}.orders.slim button.on{min-height:64px;padding:10px 12px 10px 66px;text-align:left}.orders.slim .gem{left:10px;right:auto;top:calc(50% - 19px);bottom:auto}
 /* téléphone debout : la route cède de la place pour que le tableau et ses boutons tiennent à l'écran */
-@media(max-width:560px) and (orientation:portrait){body:not(.tv) #game:has(.orders:not(.slim)) #board.three{height:clamp(62vw,100dvh - 530px,46svh)}body:not(.tv) #game:has(.orders:not(.slim) .boss) #board.three{height:clamp(62vw,100dvh - 620px,46svh)}}
+@media(max-width:560px) and (orientation:portrait){body:not(.tv) #game:has(.orders:not(.slim):not(.preview)) #board.three{height:clamp(62vw,100dvh - 530px,46svh)}body:not(.tv) #game:has(.orders:not(.slim):not(.preview) .boss) #board.three{height:clamp(62vw,100dvh - 620px,46svh)}}
 .cards{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
 .card{padding:4px 8px 8px;text-align:left;background:#fff;border:var(--bd);border-radius:8px;display:grid;gap:2px;align-content:start;font-size:15px;line-height:1.2}
 button.card{box-shadow:0 0 0 4px var(--c)}button.card.on{background:var(--soft);outline-offset:4px}
@@ -262,8 +265,8 @@ svg.none{display:block;width:min(100%,64px);height:min(100%,64px);margin:auto;fi
 
 /* chefs et améliorations */
 .line button.choice{display:grid;gap:4px;width:100%;padding:12px 14px;text-align:left;background:#fff;border:var(--bd);border-radius:10px;font:500 16px/1.3 "Barlow Semi Condensed","Arial Narrow",sans-serif}.choice b{font:400 19px/1.15 var(--title)}.choice:nth-child(even){background:var(--soft)}
-.upg{justify-self:start;padding:1px 7px;border-radius:6px;background:var(--ink);color:#fff;font-size:13px;font-weight:700;font-style:normal;display:inline-flex;align-items:center;gap:4px}.upg.tilt{opacity:.55;transform:rotate(-4deg)}.upg.shield{background:#1f6fd1}
-.upg.u-perm{background:#523a28;color:#fff4dc}.upg.u-round{background:#1f7a78;color:#fff}.upg.u-once{background:#b3200f;color:#ffe04a}
+.upg{justify-self:start;padding:1px 7px;border-radius:6px;background:var(--ink);color:#fff;font-size:13px;font-weight:700;font-style:normal;display:inline-flex;align-items:center;gap:4px}.upg.tilt{opacity:.55;transform:rotate(-4deg)}
+.upg.u-perm{background:#523a28;color:#fff4dc}.upg.u-round{background:#1f7a78;color:#fff}
 .upg .upg-ico{width:14px;height:14px;flex:none}
 .kit{border:var(--bd);border-radius:8px;background:#fff;padding:8px 12px;font-size:16px;line-height:1.3}.kit summary{font:400 17px/1.3 var(--title);cursor:pointer;display:flex;align-items:center;gap:8px}.kit p{margin:6px 0 0}
 .boss{font-weight:700;font-size:15px;line-height:1.2;display:flex;align-items:center;gap:6px}.crew .st .upg{display:flex;width:fit-content;margin:2px auto 0;font-size:12px;line-height:1.25}
@@ -323,11 +326,10 @@ body.storm #board::after{content:"";position:absolute;inset:0;pointer-events:non
 .tv .boss .chief-svg{width:42px;height:42px}
 .kit summary .chief-svg{width:32px;height:32px}
 .line button.choice.choice-chief,.line button.choice.choice-tarot{grid-template-columns:56px minmax(0,1fr);align-items:center;gap:4px 12px}
-.choice-chief .chief-svg{width:54px;height:54px;grid-row:1/4}
+.choice-chief .chief-svg{width:54px;height:54px;grid-row:1/8;align-self:start}
 .choice-tarot .tarot-badge{width:52px;height:58px;grid-row:1/3;display:grid;place-items:center;border:var(--bd);border-radius:8px;box-shadow:3px 3px 0 var(--ink);background:#ffdf9c;color:var(--ink)}
 .choice-tarot.u-perm .tarot-badge{background:#ffdf9c;color:#4a2b17}
 .choice-tarot.u-round .tarot-badge{background:#a8f4ff;color:#114e52}
-.choice-tarot.u-once .tarot-badge{background:#ffd1cb;color:#9b1b0e}
 .tarot-badge .upg-ico{width:36px;height:36px}
 .tarot-tag{display:inline-block;margin-left:6px;padding:1px 6px;border:2px solid var(--ink);border-radius:5px;font:700 12px/1.1 "Barlow Semi Condensed",sans-serif;text-transform:uppercase;vertical-align:middle;background:var(--paper);color:var(--ink)}
 .fx-punch{position:relative;z-index:3;display:flex;align-items:center;gap:12px;padding:10px 18px;border:4px solid var(--ink);border-radius:16px;background:#fff4dc;color:var(--ink);box-shadow:7px 7px 0 var(--ink);max-width:min(90vw,540px);transform:rotate(-2deg)}
@@ -431,4 +433,71 @@ body.tv.broadcast #scan-tip{top:96px}
 }
 @keyframes cardSnap{0%{transform:scale(.94)}50%{transform:scale(1.05)}100%{transform:none}}
 
+/* ---------- Ordres permanents (Option 1 mobile + Option 2 grand écran) & Adversaires en direct ---------- */
+.panel-top,.deck-cars,.deck-orders{display:grid;gap:8px;align-content:start}
+.deck-orders:not(.is-active){display:none}
+.ord-head{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.ord-head b{font:400 16px/1.1 var(--title);text-transform:uppercase;letter-spacing:.02em}
+.ord-badge{padding:2px 8px;border:2px solid var(--ink);border-radius:6px;background:var(--soft);color:var(--ink);font-size:13px;font-weight:700}
+.ord-badge.live{background:#ffb21f;color:var(--ink)}
+.ord-badge.warn{background:#ffe04a;color:#b3200f;border-color:#b3200f}
+.ord-badge.done{background:#d7f5dc;color:#17121f}
+.deck-orders.is-active .orders{box-shadow:0 0 0 4px #ffb21f}
 
+/* Option 1 (mobile < 900px) : barre compacte d'ordres toujours visible sous les dés */
+.order-bar{display:flex;flex-wrap:wrap;align-items:center;gap:5px;padding:6px 8px;background:var(--ink);border-radius:9px}
+.ob-tag{padding:2px 6px;border-radius:5px;background:#37303f;color:#ffe04a;font:400 12px/1.15 var(--title);text-transform:uppercase;letter-spacing:.03em}
+.ob-tag.warn{background:#e3151b;color:#ffe04a}
+.ob-tag.done{background:#2fbf4a;color:#fff}
+.ob-pill{display:inline-flex;align-items:center;gap:4px;padding:3px 7px;border:2px solid var(--ink);border-radius:7px;background:var(--paper);color:var(--ink);font-size:13px;line-height:1.1;font-weight:700;cursor:help}
+.ob-pill i{font-style:normal;font-size:13px}
+.ob-pill b{font:400 13px/1.05 var(--title);color:#b5341c}
+.ob-pill u{text-decoration:none;padding:1px 4px;border-radius:4px;background:#ffb21f;color:var(--ink);font:400 11px/1.1 var(--title)}
+.ob-pill.boss{background:var(--soft)}
+.ob-pill.st-no,.ob-pill.st-r1,.ob-pill.st-spent{background:#bfb3a0;color:var(--dim);opacity:.72}
+.ob-pill.st-no b,.ob-pill.st-r1 b,.ob-pill.st-spent b{color:var(--dim)}
+.ob-pill.st-no u,.ob-pill.st-r1 u,.ob-pill.st-spent u{background:#9b8f7e;color:#fff}
+.ob-pill.st-lose{background:#fff0c4;border:2px dashed #e3151b}
+.ob-pill.st-done{background:#d7f5dc}.ob-pill.st-done b{color:#146b26}.ob-pill.st-done u{background:#2fbf4a;color:#fff}
+
+/* En-tête adversaires & statut d'ordre adverse */
+.opp-head{display:none}
+.crew h3{display:flex;align-items:center;justify-content:space-between;gap:6px}
+.crew-ord{padding:1px 6px;border-radius:5px;border:2px solid var(--ink);background:rgba(255,244,220,.92);color:var(--ink);font:700 12px/1.15 "Barlow Semi Condensed",sans-serif;white-space:nowrap;flex:none}
+.crew-ord.used{background:#d7f5dc;color:#17121f}
+
+/* Option 2 (grand écran >= 900px) : tableau de commande permanent à droite des véhicules */
+@media(min-width:900px){
+  body:not(.tv) .order-bar{display:none}
+  body:not(.tv) .deck-orders{display:grid}
+  body:not(.tv) #panel{grid-template-columns:minmax(0,1.1fr) minmax(320px,450px);gap:10px 14px;align-items:start}
+  body:not(.tv) .panel-top{grid-column:1/-1}
+  body:not(.tv) .deck-cars{grid-column:1;grid-row:2}
+  body:not(.tv) #panel:not(:has(.deck-orders)) .deck-cars{grid-column:1/-1}
+  body:not(.tv) .deck-orders{grid-column:2;grid-row:2}
+  body:not(.tv) .deck-orders .orders{max-width:none}
+}
+
+/* Grand écran >= 1080px : poste de pilotage + colonne Adversaires toujours visible à droite */
+@media(min-width:1080px){
+  body:not(.tv) #game{display:grid;grid-template-columns:minmax(0,1fr) clamp(280px,24vw,370px);grid-template-rows:auto auto auto 1fr auto;min-height:100%}
+  body:not(.tv) #game>header{grid-column:1/-1;grid-row:1}
+  body:not(.tv) #game>#news{grid-column:1/-1;grid-row:2}
+  body:not(.tv) #game>#board{grid-column:1;grid-row:3}
+  body:not(.tv) #game>#board.three{height:clamp(280px,43vh,450px)}
+  body:not(.tv) #game>#panel{grid-column:1;grid-row:4;padding:10px 12px}
+  body:not(.tv) #game>#crews{grid-column:2;grid-row:3/5;display:flex;flex-direction:column;gap:8px;padding:10px;border-left:var(--bd);background:var(--bg);align-self:stretch}
+  body:not(.tv) #game>#journal{grid-column:1/-1;grid-row:5}
+  body:not(.tv) .opp-head{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:6px 10px;background:var(--ink);color:#ffe04a;border-radius:8px;font:400 15px/1.1 var(--title);letter-spacing:.03em;text-transform:uppercase}
+  body:not(.tv) .opp-dice{display:inline-flex;align-items:center;gap:6px}
+  body:not(.tv) .opp-tag{display:inline-flex;align-items:center;gap:4px;font:700 13px/1 "Barlow Semi Condensed",sans-serif;color:#fff4dc;text-transform:none}
+  body:not(.tv) .opp-tag .die{min-width:26px;height:26px;padding:0 5px;font-size:13px;border-width:2px}
+  body:not(.tv) #crews .crew{font-size:14px;line-height:1.25}
+  body:not(.tv) #crews .crew>div{padding:4px 8px}
+  body:not(.tv) #crews .crew .boss{display:flex;align-items:center;gap:6px;padding-bottom:2px;font-weight:700}
+  body:not(.tv) #crews .crew .boss .chief-svg{width:26px;height:26px}
+  body:not(.tv) #crews .mini .face{width:26px;height:26px}
+  body:not(.tv) #panel .card svg,body:not(.tv) #panel .card img{height:76px}
+}
+.coins{display:inline-flex;gap:3px;align-items:center;margin-left:6px}.coins i{width:24px;height:24px;display:grid;place-items:center;border-radius:50%;background:#ffb21f;border:2px solid var(--ink);font:400 13px/1 var(--title);color:var(--ink)}.mini .coins i{width:18px;height:18px;font-size:10px}
+.rigo{display:block;margin-top:3px;padding:2px 5px;border-radius:6px;background:#d7f5dc;color:#17121f;font-size:13px;line-height:1.25}.rigo.ko{background:#17121f;color:#fff;text-decoration:line-through}

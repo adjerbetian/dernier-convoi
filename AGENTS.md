@@ -13,7 +13,7 @@ Jeu de course et de baston au tour par tour, dans le navigateur. Lire `README.md
 - Garder les `id`, les attributs `data-act` et `data-pick` et les noms exportés.
 - Un nouveau fichier va dans `index.html` et dans la liste `FILES` de `server.js`.
 - Le dépôt est public : aucun secret, aucune donnée personnelle, seulement des images et polices libres de droits.
-- Une partie est rejouée depuis la liste de ses coups. Changer les règles, l'ordre des tirages au sort ou les demandes faites aux joueurs change donc les parties en cours : augmenter `FORMAT` dans `migration.js` et y écrire le passage depuis l'ancien format.
+- Une partie est rejouée depuis la liste de ses coups. Changer les règles, l'ordre des tirages au sort ou les demandes faites aux joueurs change donc les parties en cours : augmenter `FORMAT` dans `migration.js` et y écrire dans `STEPS` le passage depuis l'ancien format. Sinon, augmenter aussi `OLDEST` : la mise en ligne supprime alors les parties plus anciennes, ce qui demande l'accord d'Alexandre.
 
 ## Style
 « Poussière et boulons » : BD, ambiance Mad Max, orange et sableux, contours épais. Dangers : triangles rouges. Véhicules : S, M, L (codes internes `L`, `M`, `P` : léger, moyen, poids lourd ; `B` moto ; `T`, `U`, `C` tracteur, tourelle et citerne du Mastodonte).

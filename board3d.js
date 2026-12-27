@@ -995,6 +995,13 @@ class Board3D {
     } else if (kind === 'huile') {
       if (!shapes.oil) { shapes.oil = new T.SphereGeometry(0.5, 18, 6); shapes.oilm = new T.MeshPhongMaterial({ color: 0x15101c, specular: 0xb9a8ff, shininess: 60 }); }
       for (const [a, b, s] of [[0, 0, 1.1], [0.42, 0.3, 0.55], [-0.4, 0.28, 0.5], [0.2, -0.42, 0.45]]) { const m = new T.Mesh(shapes.oil, shapes.oilm); m.scale.set(s, 0.06, s * 0.85); m.position.set(x + a, y + 0.01, z + b); this.world.add(m); }
+    } else if (kind === 'mine') {   // posée par le Semeur de mines, bien visible
+      if (!shapes.mine) {
+        const k = new Kit().ball(0.34, 0xe3151b, [0, 0.2, 0], 1);
+        for (let i = 0; i < 6; i++) { const a = i * Math.PI / 3; k.ball(0.09, THEME.dark, [Math.cos(a) * 0.4, 0.24, Math.sin(a) * 0.4], 1); }
+        shapes.mine = k.ball(0.1, 0xffe04a, [0, 0.46, 0], 1).geometry();
+      }
+      for (const mat of [MAT.paint, MAT.line]) { const m = new T.Mesh(shapes.mine, mat); m.position.set(x, y, z); m.castShadow = mat === MAT.paint; this.world.add(m); }
     }
   }
 
@@ -1204,7 +1211,7 @@ class Board3D {
     else if (!first && this.prevBase != null && v.base === this.prevBase + 10) this.spawnCollapse(this.prevBase);
     this.prevBase = v.base; this.prevRound = v.round;
     this.v = v; this.focus = focus; this.paths = paths; this.shooter = shooter;
-    const sig = JSON.stringify([v.plates, v.tokens, v.acid, v.rubble, v.last, v.seen, this.behind(), document.body.className]);
+    const sig = JSON.stringify([v.plates, v.tokens, v.rubble, v.last, v.seen, this.behind(), document.body.className]);
     if (sig !== this.sig) { this.sig = sig; this.build(v); }
     if (v.seen) {   // la brume se dissipe sur les cases qu'on vient de découvrir
       const old = this.known; this.known = new Set(Object.keys(v.seen));
@@ -1263,7 +1270,7 @@ class Board3D {
       if (p.waiting) continue;
       const it = put('p' + p.id, () => { const g = model(p.size, p.owner); const pips = new T.Group(), halo = new T.Mesh(GEO.ring, HALO.focus); halo.position.y = 0.13; halo.renderOrder = 3; g.add(pips, halo); return { g, pips, halo, size: p.size }; }, p.r, p.x, beside(v, p));
       it.owner = p.owner; it.turn = towed(v, p); it.out = p.dmg.length >= ROOM(p); it.hurt = p.dmg.length; it.fire = !!p.fire; it.acid = !!p.acid; it.shield = !!p.shield;
-      it.flatTire = p.dmg.some(d => d.type === 'pneu');
+      it.flatTire = p.dmg.some(d => d.card === 'gomme' || d.card === 'folle');
       it.dead = p.owner >= 0 && !v.players[p.owner].alive;
       it.doomed = this.rearDoom && p.owner >= 0 && p.x < v.base + 10;
       const lead = 'UC'.includes(p.size) ? v.pieces.find(q => q.owner === p.owner && q.size === (p.size === 'U' ? 'T' : 'U') && !q.waiting) : null;
@@ -1484,8 +1491,8 @@ class Board3D {
     if (e.kind === 'damage') {
       const tp = e.card && e.card.type;
       this.boom(x, z, tp === 'explosion' ? 1.35 : 0.9);
-      const word = { explosion: 'KABOOM!', sonne: 'BING!', embardee: 'WHAM!', eclats: 'CRAC!', bosse: 'PAF!', incendie: 'FLAMME!', fuite: 'ACIDE!', pneu: 'PSHHH!' }[tp] || 'BAM!';
-      this.popComic(word, x, 2.0, z, tp === 'explosion' || tp === 'incendie' ? '#e3151b' : tp === 'fuite' ? '#8fae1f' : '#ffe04a', tp === 'explosion' || tp === 'incendie' ? '#ffe04a' : '#17121f', tp === 'explosion' ? 2.05 : 1.6);
+      const word = { explosion: 'KABOOM!', sonne: 'BING!', embardee: 'WHAM!', eclats: 'CRAC!', bosse: 'PAF!', incendie: 'FLAMME!', sequelle: 'CRRRK!' }[tp] || 'BAM!';
+      this.popComic(word, x, 2.0, z, tp === 'explosion' || tp === 'incendie' ? '#e3151b' : '#ffe04a', tp === 'explosion' || tp === 'incendie' ? '#ffe04a' : '#17121f', tp === 'explosion' ? 2.05 : 1.6);
       if (tp === 'sonne' && it) it.dizzyT = 3.8;
       if (it) it.bounceT = 0.55;
       if (tp === 'explosion') { this.spawnDebris(x, z, 4); this.spawnShockwave(x, z, 0xff9d1f, 3.0, 0.55); if (!calm.matches) this.hitstop = 0.08; this.focusAction(x, z, 1.25, 0.34, 'KABOOM !'); this.cue({ kind: 'flash', tone: 'boom' }); }

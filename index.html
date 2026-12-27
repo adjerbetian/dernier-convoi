@@ -10,7 +10,7 @@
 <link rel="icon" type="image/png" sizes="192x192" href="icones/icone-192.png">
 <link rel="apple-touch-icon" href="icones/icone-apple-180.png">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Semi+Condensed:wght@600;700&family=Bowlby+One&display=swap">
-<link rel="stylesheet" href="style.css?v=26">
+<link rel="stylesheet" href="style.css?v=27">
 </head>
 <body>
 <div id="home-bg" aria-hidden="true" hidden></div>
@@ -84,12 +84,14 @@
     <tr><th>Dérapage</th><td>3 à 5</td><td>Traverse le premier véhicule</td></tr>
     <tr><th>Réparation</th><td>6</td><td>Retire un dégât</td></tr></tbody></table>
   <p><b>Terrains.</b> Route et bas-côté coûtent 1, la boue 2. Les rochers éliminent. Un trajet entièrement sur la route donne droit au bonus du dé de route.</p>
-  <p><b>Chefs.</b> Chacun choisit un chef sur deux : un atout permanent, ses propres valeurs de dé pour les ordres, et un ordre spécial. Toujours un seul ordre par manche.</p>
-  <p><b>Améliorations.</b> Chacun garde une carte sur quatre, passe le reste, trois fois, puis en donne une à chaque véhicule. Une carte ne sert plus quand son véhicule est hors service.</p>
-  <p><b>La Meute.</b> Cinq motos. Six dés, deux par tour : un par moto. Une fois par manche, le deuxième dé peut payer un ordre à la place. Tu choisis la moto qui roule et tire en premier, puis c’est à l’autre. Quand toutes ont joué, une moto peut avancer jusqu’à quatre fois en roue libre. Elles se faufilent entre elles, à deux par case au plus, et peuvent tenter d’esquiver un danger caché. Le moindre dégât en élimine une.</p>
-  <p><b>Le Mastodonte.</b> Un tracteur et deux remorques, jamais poussés, qui jouent trois fois par manche. Le dé donne 1, 2 ou 3 points. Le tracteur écrase les rochers (un dégât, 8 fois en tout), les épaves et les dangers ; seules les mines et les citernes le blessent. Il tire devant, la tourelle tout autour, la citerne derrière : une seule section par tour. Roquette : une cible à trois cases au plus. Plein gaz : 2 points de plus. Largage : la dernière remorque explose. Atelier : retire un dégât, le feu ou la corrosion. Le tracteur tient deux dégâts et explose au troisième, une remorque au deuxième, avec celles qui la suivent.</p>
-  <p><b>Explorateurs.</b> Une case se découvre, pour tous, quand un véhicule arrive à deux cases d’elle. La route se sépare et certaines branches sont des culs-de-sac : un véhicule qui arrive au fond s’y arrête, et il s’écrase s’il doit encore rouler. On ne fait pas demi-tour. Le drone ne se pose que sur une case découverte.</p>
-  <p class="mod-routes"><b>Routes infernales.</b> Brasier : le véhicule prend feu, et lance le dé de brasier avant de rouler. Boue toxique, coût 2 : corrodé, un point de moins à chaque déplacement. Tremplin : de face, on saute du nombre de cases du dé de cascade ; de travers, le véhicule est éliminé. La boue ordinaire éteint le feu, une Réparation retire le feu ou la corrosion.</p>
+  <p><b>Hors service.</b> Au deuxième dégât, un véhicule ne roule plus et ne tire plus. Il ignore les nouveaux dégâts et ne peut plus être visé, mais il peut être poussé. Seule une Réparation le remet en marche.</p>
+  <p><b>Dégâts.</b> Un véhicule touché s’arrête et retourne une carte sur 30 : Bosse (3), Embardée (6), Sonné (3), Explosion (5), Éclats (3), Incendie (5) ou Séquelle (5). Une séquelle fait piocher une seconde carte, dont l’effet dure jusqu’à la réparation. Un véhicule en feu lance le dé de brasier avant de rouler : éteint (2 faces), 1 point de plus (1 face), 2 points de plus (2 faces) ou explosion, qui l’élimine (1 face). La boue ordinaire et une Réparation éteignent le feu.</p>
+  <p><b>Chefs.</b> Chacun choisit un chef sur deux : un pouvoir permanent, ses propres valeurs de dé pour les ordres, parfois un ordre à lui, et des jetons Ordre. Un jeton donne un ordre sans dépenser de dé, en plus de l’ordre de la manche : un seul par tour, sur un ordre pas encore donné, et jamais en roue libre. Il vaut la plus petite valeur admise. Une étoile : cet ordre ne se donne qu’avec un jeton. Les jetons reviennent à chaque manche.</p>
+  <p><b>Améliorations.</b> Chacun garde une carte sur quatre, passe le reste, trois fois, puis en donne une à chaque véhicule. Il y en a 27, toutes différentes. Une carte ne sert plus quand son véhicule est hors service.</p>
+  <p><b>La Meute.</b> Cinq motos. Six dés, deux par tour : un par moto. Une fois par manche, le deuxième dé peut payer un ordre à la place : Frappe (tout dé), Turbo (1 ou 2) ou Réparation (6). Tu choisis la moto qui roule et tire en premier, puis c’est à l’autre. Quand toutes ont joué, une moto peut avancer jusqu’à quatre fois en roue libre. Elles passent entre les autres véhicules ; celle qui finit sur une case occupée est poussée. Elles peuvent tenter d’esquiver un danger caché. Un seul dégât, sans effet, met une moto hors service.</p>
+  <p><b>Le Mastodonte.</b> Un camion en trois sections, jamais poussé. Il a quatre dés, de 1 à 3. Au premier tour de la manche, un dé fixe combien de fois il pourra se décaler à gauche ou à droite ; sinon il va tout droit. Puis, à chaque tour, un dé posé sur une section fait rouler le camion et active un de ses ordres. Tracteur : Bélier ou Salve. Tourelle : Frappe ou Adhérence. Citerne : Visée ou Semis. Avec un 3, chacune peut aussi réparer un de ses ordres. Il tire devant ou derrière. Qui lui tire dessus vise un ordre, et l’ordre touché tombe en panne : c’est une avarie. À la sixième, le camion est perdu. Forcer un rocher ou écraser un tremplin coûte une avarie, une mine en coûte deux. Percuter un véhicule arrête le camion, sauf si le Bélier l’a écarté.</p>
+  <p><b>Explorateurs.</b> Une case se découvre, pour tous, quand un véhicule arrive à deux cases d’elle. La route se sépare : certaines branches sont barrées par une ou plusieurs rangées de dangers, d’autres sont libres mais boueuses. Aucune n’est fermée par la montagne. Le drone ne se pose que sur une case découverte.</p>
+  <p class="mod-routes"><b>Routes infernales.</b> Brasier : le véhicule prend feu. Boue toxique, coût 2 : corrodé, un point de moins à chaque déplacement. Tremplin : de face, on saute du nombre de cases du dé de cascade ; de travers, le véhicule est éliminé. Une Réparation retire la corrosion.</p>
   <p><b>Trajet.</b> Garde le doigt sur une case pour voir par où passera le véhicule, puis touche-la pour y aller.</p>
   <p><b>Tir.</b> Une cible dans les trois cases devant. Le dé montre les tailles touchées : S 2 fois sur 6, M 3 sur 6, L 4 sur 6.</p>
   <p><b>Drones.</b> Tout véhicule qui finit un tour sur la case d’un drone est éliminé, même le tien.</p>
@@ -97,19 +99,19 @@
   <form method="dialog"><button class="go">Fermer</button></form></dialog>
 
 <script src="qrcode.js"></script>
-<script src="engine.js?v=26"></script>
-<script src="dice.js?v=26"></script>
-<script src="cards.js?v=26"></script>
-<script src="reach.js?v=26"></script>
-<script src="bot.js?v=26"></script>
-<script src="room.js?v=26"></script>
-<script src="board.js?v=26"></script>
-<script src="aide.js?v=26"></script>
+<script src="engine.js?v=27"></script>
+<script src="dice.js?v=27"></script>
+<script src="cards.js?v=27"></script>
+<script src="reach.js?v=27"></script>
+<script src="bot.js?v=27"></script>
+<script src="room.js?v=27"></script>
+<script src="board.js?v=27"></script>
+<script src="aide.js?v=27"></script>
 <script src="three.min.js"></script>
-<script src="board3d.js?v=26"></script>
-<script src="config.js?v=26"></script>
-<script src="migration.js?v=26"></script>
-<script src="cloud.js?v=26"></script>
-<script src="app.js?v=26"></script>
+<script src="board3d.js?v=27"></script>
+<script src="config.js?v=27"></script>
+<script src="migration.js?v=27"></script>
+<script src="cloud.js?v=27"></script>
+<script src="app.js?v=27"></script>
 </body>
 </html>

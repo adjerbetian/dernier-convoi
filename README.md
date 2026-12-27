@@ -18,7 +18,7 @@ Toute personne qui a le code d'une partie peut jouer pour n'importe quel joueur 
 
 ## Mise en ligne
 
-Chaque arrivée sur `main` déclenche `.github/workflows/en-ligne.yml` : tests, publication du site avec un nouveau `?v=…`, puis `mise-en-ligne.js`, qui installe les règles d'accès, convertit toutes les parties de la base au format actuel (`migration.js`) et écrit le numéro de version dans la base. Les pages ouvertes le voient et se rechargent ; la partie reprend où elle en était.
+Chaque arrivée sur `main` déclenche `.github/workflows/en-ligne.yml` : tests, publication du site avec un nouveau `?v=…`, puis `mise-en-ligne.js`, qui installe les règles d'accès, amène les parties de la base au format actuel (`migration.js`), supprime celles d'un format trop ancien (`OLDEST`) et écrit le numéro de version dans la base. Les pages ouvertes le voient et se rechargent ; la partie reprend où elle en était.
 
 Deux réglages du dépôt, à faire une fois :
 1. Settings → Pages → Source : « GitHub Actions ».

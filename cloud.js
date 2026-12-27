@@ -5,9 +5,13 @@
    Les règles d'accès de la base sont dans firebase-regles.json. */
 (function (root) {
 'use strict';
-const { Room } = root.ConvoisRoom, { FORMAT: VERSION, UNDO, upgrade } = root.ConvoisMigration;   // format des parties : voir migration.js
-const OLDEST = 2;           // plus ancienne copie encore lisible sur un appareil
-const SILENCE = 45000, FEW = 12;
+const { Room } = root.ConvoisRoom, { FORMAT: VERSION, OLDEST, UNDO, upgrade } = root.ConvoisMigration;   // format des parties : voir migration.js
+const SILENCE = 45000, FEW = 12, PATIENCE = 8000;
+/** Une demande à la base, abandonnée au bout de PATIENCE : sur un téléphone, une réponse peut ne jamais arriver, et tout le reste l'attendrait. */
+function request(url, o = {}) {
+  const stop = new AbortController(), timer = setTimeout(() => stop.abort(), PATIENCE);
+  return fetch(url, { ...o, signal: stop.signal }).then(async r => { const text = r.status === 204 ? '' : await r.text(); return { ok: r.ok, data: () => JSON.parse(text) }; }).finally(() => clearTimeout(timer));
+}
 
 class Cloud {
   /** start : { saved: { cfg, bots }, log } si cet appareil connaît déjà la partie. */
@@ -73,7 +77,7 @@ class Cloud {
   async fetch() {
     if (this.asking) { this.askAgain = true; return; }   // la réponse en route peut déjà être dépassée
     this.asking = true; this.asked = Date.now();
-    try { const r = await fetch(this.url()); if (r.ok) this.settle(await r.json()); } catch { this.status(false); }
+    try { const r = await request(this.url()); if (r.ok) this.settle(r.data()); } catch { this.status(false); }
     this.asking = false;
     if (this.askAgain && !this.closed) { this.askAgain = false; this.fetch(); }
   }
@@ -117,7 +121,7 @@ class Cloud {
   }
 
   /* ---------- envoi ---------- */
-  write(method, path, body) { return fetch(this.url(path, 'print=silent'), { method, body: JSON.stringify(body) }); }
+  write(method, path, body) { return request(this.url(path, 'print=silent'), { method, body: JSON.stringify(body) }); }
   /** Envoie ce que la base n'a pas encore, dans l'ordre et une seule requête à la fois. */
   async push() {
     if (this.sending || this.closed || !this.room) return;
@@ -136,7 +140,7 @@ class Cloud {
         }
         if (!r.ok) { this.fetch(); break; }   // quelqu'un a écrit avant : on relit la partie
       }
-    } catch { this.status(false); this.source.readyState === 1 && setTimeout(() => this.fetch(), 1500); }
+    } catch { this.status(false); setTimeout(() => { if (!this.closed) this.fetch(); }, 1500); }   // on relit la partie, puis settle renvoie ce qui manque
     this.sending = false;
   }
   close() {
