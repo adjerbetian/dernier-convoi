@@ -796,7 +796,9 @@ function paint(q, e) {
     const ph = podiumHtml(v);
     if (host && ph && !tvPod) { const d = document.createElement('div'); d.className = 'tv-podium'; d.innerHTML = ph; host.append(d); }
   } else if (tvPod) tvPod.remove();
-  $('crews').innerHTML = tv ? v.players.map(p => crew(p, q)).join('') + middle() : v.players.filter(p => p.id !== star).sort((a, b) => (b.id === me) - (a.id === me)).map(p => crew(p, q)).join('');
+  const oppList = v.players.filter(p => p.id !== star).sort((a, b) => (b.id === me) - (a.id === me));
+  const oppHead = !tv && oppList.length ? `<div class="opp-head"><b>Adversaires</b><span class="opp-dice">${v.road ? `<span class="opp-tag" data-help="de:route">Route ${flat(['route', v.road])}</span>` : ''}${common ? `<span class="opp-tag">${common.map(flat).join('')}</span>` : ''}</span></div>` : '';
+  $('crews').innerHTML = tv ? v.players.map(p => crew(p, q)).join('') + middle() : oppHead + oppList.map(p => crew(p, q, true)).join('');
   document.body.classList.toggle('many', v.players.length > 2);  document.body.classList.toggle('full', v.players.length > 4);
   if (tv) centered = null; else follow(q, e, star);
 }
@@ -840,10 +842,11 @@ function kit(pl) {
   return `<details class="kit" ${kitOpen ? 'open' : ''}><summary>${c ? chiefPortrait(pl.chief, pl.id) + '<span>' + esc(c.name) + ', ' + esc(c.role) + '</span>' : 'Améliorations'}</summary>${c ? `<p><b>Atout.</b> ${esc(c.perk)}</p><p><b>${esc(c.title)} (${span(c.dice[c.special])}).</b> ${esc(c.about)}</p>` : ''}${cars.map(p => `<p><span data-help="carte:${p.card.id}" class="upg u-${upgradeKind(p.card.id)} ${p.card.used ? 'tilt' : ''}">${upgradeIcon(p.card.id)}${KIND[p.size]} · ${esc(CARDS[p.card.id][0])}</span> ${esc(CARDS[p.card.id][1] + use(p))}</p>`).join('')}</details>`;
 }
 $('panel').addEventListener('toggle', e => { if (e.target.isConnected && e.target.open !== kitOpen) { kitOpen = e.target.open; store.set('fiche', kitOpen); } }, true);
-function crew(p, q) {
+function crew(p, q, opp = false) {
   const all = roster(p);
   const state = x => !x ? (p.kind === 'meute' ? '✕' : 'éliminé') : x.waiting ? 'au départ' : down(x) ? 'hors service' : spot(x.r, x.x) + (x.dmg.length ? ', ' + x.dmg.length + (x.dmg.length > 1 ? ' dégâts' : ' dégât') : '') + ills(x);
-  return `<div class="crew c${p.id} ${q && (q.left ? q.left.includes(p.id) : q.player === p.id) ? 'now' : ''} ${p.alive ? '' : 'out'}"><h3>${esc(p.name)}${p.alive ? '' : ', éliminé'}</h3>${p.chief ? `<div class="boss" data-help="chef:${p.chief}">${chiefPortrait(p.chief, p.id)}<span>${esc(CHIEFS[p.chief].name)}</span></div>` : ''}
+  const ordTag = opp && p.alive && shown.round ? (p.order ? `<span class="crew-ord used" data-help="ordre:${p.order}">✓ ${esc(ORDER[p.order] || p.order)}</span>` : '<span class="crew-ord">Ordre dispo</span>') : '';
+  return `<div class="crew c${p.id} ${q && (q.left ? q.left.includes(p.id) : q.player === p.id) ? 'now' : ''} ${p.alive ? '' : 'out'}"><h3><span>${esc(p.name)}${p.alive ? '' : ', éliminé'}</span>${ordTag}</h3>${p.chief ? `<div class="boss" data-help="chef:${p.chief}">${chiefPortrait(p.chief, p.id)}<span>${esc(CHIEFS[p.chief].name)}</span></div>` : ''}
   <div class="trio n${all.length}">${all.map(([k, name, x]) => `<span data-help="${x ? 'vu:' + x.id : 'piece:' + k}" class="${x ? spent(x) ? 'spent-car' : '' : 'no'}"><span class="pic">${picture(k, p.id)}${given(x)}</span><span class="st"><b>${name}</b>${state(x)}${x && x.card ? `<i data-help="carte:${x.card.id}" class="upg u-${upgradeKind(x.card.id)} ${x.card.used ? 'tilt' : ''}">${upgradeIcon(x.card.id)}${CARDS[x.card.id][0]}</i>` : ''}</span></span>`).join('')}</div>
   <div class="list">${all.map(([k, name, x]) => `<span data-help="${x ? 'vu:' + x.id : 'piece:' + k}">` + (k === 'B' ? 'Moto ' : '') + name + ' : ' + state(x) + (x && x.die ? ', dé ' + x.die : '') + (x && x.card ? ', ' + CARDS[x.card.id][0] : '') + (spent(x) ? ', a joué' : '') + '</span>').join('<br>')}</div>
   <div class="mini" data-help="de:mouvement">${p.dice.map(d => `<span class="face ${d.used ? 'u' : ''}" role="img" aria-label="${d.v}">${pips(d.v)}</span>`).join('')}</div></div>`;
@@ -904,6 +907,49 @@ const EFFECT = {
   ralliement: 'Une autre moto avance de deux cases.', abordage: 'Sacrifie une moto pour abîmer un véhicule voisin.', renfort: 'Ramène une moto perdue à l’arrière.',
   roquette: 'Tire jusqu’à trois cases du camion.', gaz: 'Le camion gagne 2 points.', largage: 'Fais exploser ta dernière remorque.', atelier: 'Retire un dégât, le feu ou la corrosion.',
 };
+const ORDER_ICO = {
+  frappe: '🎯', turbo: '⚡', derapage: '💨', reparation: '🔧',
+  ralliement: '🏍️', abordage: '💥', renfort: '🔄',
+  roquette: '🚀', gaz: '🔥', largage: '💣', atelier: '🛠️',
+};
+const ORDER_SHORT = { reparation: 'Répar.', derapage: 'Dérap.', ralliement: 'Rallie.', abordage: 'Abord.' };
+/** État anticipé de chaque ordre du joueur selon ses dés libres (et après le dé présélectionné en phase assign). */
+function orderStates(pl, ranges, kind) {
+  const boss = pl.chief && CHIEFS[pl.chief];
+  const used = pl.order || (pl.dice.find(d => d.used && ORDER[d.used]) || {}).used || null;
+  const freeAll = pl.dice.filter(d => !d.used).map(d => d.v);
+  const previewDrop = kind === 'assign' && sel.die != null;
+  const freeAfter = previewDrop ? pl.dice.filter((d, i) => !d.used && i !== sel.die).map(d => d.v) : freeAll;
+  const items = Object.keys(ranges).map(k => {
+    const l = ranges[k], own = !!(boss && boss.special === k);
+    const r1 = shown.round === 1 && /frappe|roquette|abordage/.test(k);
+    const hasNow = !used && !r1 && freeAll.some(n => l.includes(n));
+    const hasAfter = !used && !r1 && freeAfter.some(n => l.includes(n));
+    const state = used === k ? 'done' : used ? 'spent' : r1 ? 'r1' : hasAfter ? 'ok' : hasNow ? 'lose' : 'no';
+    const why = used === k ? 'Déjà donné cette manche' : used ? 'Un seul ordre par manche' : r1 ? 'Pas à la manche 1' : state === 'lose' ? 'Perdu si tu joues ce dé' : 'Pas de dé compatible';
+    const title = own ? boss.title : ORDER[k];
+    return {
+      k, l, own, title, desc: own ? boss.about : EFFECT[k],
+      rng: l.length > 1 ? l[0] + '-' + l[l.length - 1] : String(l[0]),
+      ico: own ? '⭐' : ORDER_ICO[k] || '⚙️',
+      short: own ? (title.length > 10 ? title.slice(0, 9) + '…' : title) : ORDER_SHORT[k] || title,
+      state, why,
+    };
+  });
+  return { used, previewDrop, items };
+}
+/** Option 1 (mobile) : barre d'ordres compacte toujours visible sous les dés hors phase d'ordre. */
+function orderStrip(pl, ranges, kind) {
+  const { used, previewDrop, items } = orderStates(pl, ranges, kind);
+  const head = used ? `<span class="ob-tag done">✓ ${esc(ORDER[used] || used)}</span>` : previewDrop ? '<span class="ob-tag warn">Après ce dé</span>' : '<span class="ob-tag">Ordres</span>';
+  return `<div class="order-bar" aria-label="Ordres disponibles">${head}${items.map(o => `<span class="ob-pill st-${o.state} ${o.own ? 'boss' : ''}" data-help="ordre:${o.k}" title="${esc(o.title + ' (' + o.rng + ') — ' + (o.state === 'ok' ? o.desc : o.why))}"><i>${o.ico}</i><b>${esc(o.short)}</b><u>${o.rng}</u></span>`).join('')}</div>`;
+}
+/** Option 2 (grand écran) : tableau de commande permanent en tôle boulonnée (aperçu en temps réel hors phase d'ordre). */
+function orderRefBoard(pl, ranges, kind) {
+  const { used, previewDrop, items } = orderStates(pl, ranges, kind);
+  const badge = used ? `<span class="ord-badge done">✓ Utilisé : ${esc(ORDER[used] || used)}</span>` : previewDrop ? '<span class="ord-badge warn">Aperçu après ce dé</span>' : '<span class="ord-badge">1 par manche</span>';
+  return `<div class="ord-head"><b>Ordres du convoi</b>${badge}</div><div class="orders preview ${used ? 'used' : ''}">${items.map(o => `<div class="ord-tile st-${o.state} ${o.own ? 'boss' : ''}" data-help="ordre:${o.k}" tabindex="0" role="button"><i class="gem" role="img" aria-label="Dé ${span(o.l)}"><u>${o.rng}</u></i><b>${o.ico} ${esc(o.title)}</b><span>${esc(o.state === 'ok' ? o.desc : o.state === 'lose' ? '⚠ ' + o.why : o.why)}</span></div>`).join('')}</div>`;
+}
 /** Tableau de commande : un ordre par quart, ses valeurs de dé dans le losange du coin, et l'ordre spécial d'un chef en bandeau. Une fois l'ordre choisi, il reste seul. */
 function orderBoard(q, pl, ranges) {
   const boss = pl.chief && CHIEFS[pl.chief], free = pl.dice.filter(d => !d.used).map(d => d.v);
@@ -914,8 +960,8 @@ function orderBoard(q, pl, ranges) {
   }).join('')}</div>`;
 }
 function panel(q, me, any, veil, done) {
-  const pl = shown.players[me], v = shown, kind = q && q.type;
-  let ask = '', act = '', dice = [], key = [];
+  const pl = shown.players[me], v = shown, kind = q && q.type, ranges = ordersOf(pl);
+  let ask = '', act = '', dice = [], key = [], orderHtml = '';
   if (kind === 'reveal') { ask = q.ask; act = `<button class="cardpick" data-act="reveal" aria-label="Retourner la carte">${cardBack(q.what)}</button>`; }
   if (kind === 'pick') {
     ask = q.ask;
@@ -936,8 +982,8 @@ function panel(q, me, any, veil, done) {
     const o = sel.order && q.orders[sel.order];
     ask = !o ? (pack6 ? 'Ton deuxième dé : une autre moto, ou un ordre ?' : 'Veux-tu donner un ordre avant de rouler ?') : sel.die == null ? ORDER[sel.order] + ' : choisis le dé à dépenser.' : sel.order === 'frappe' ? 'Touche la case où poser ton drone. En jaune, il aura un adversaire en ligne de mire.' : 'Touche ce que tu veux retirer.';
     if (o && sel.die == null) dice = o.dice;
-    const ranges = ordersOf(pl);
-    act = orderBoard(q, pl, ranges) + (o ? `<button data-act="order:${sel.order}">Autre ordre</button>` : '<button class="go" data-act="none">' + (pack6 ? 'Jouer une autre moto' : 'Rouler sans ordre') + '</button>');
+    orderHtml = `<div class="ord-head live"><b>Ordres du convoi</b><span class="ord-badge live">À toi de choisir</span></div>` + orderBoard(q, pl, ranges);
+    act = (o ? `<button data-act="order:${sel.order}">Autre ordre</button>` : '<button class="go" data-act="none">' + (pack6 ? 'Jouer une autre moto' : 'Rouler sans ordre') + '</button>');
   }
   if (kind === 'move') {
     const mv = v.mv;
@@ -975,9 +1021,12 @@ function panel(q, me, any, veil, done) {
   const old = document.activeElement && document.activeElement.dataset ? document.activeElement.dataset.act : null;
   const endPod = !q && v.over ? podiumHtml(v) : '';
   const hot = v.mv && byId(v.mv.id), fired = hot && hot.owner === me && hot.blaze ? `<div class="fired">${flat(['brasier', hot.blaze[0]])}<span>${hot.blaze[1] ? hot.blaze[1] + (hot.blaze[1] > 1 ? ' points de plus, déjà comptés.' : ' point de plus, déjà compté.') : { eteint: 'Le feu est éteint.', brulure: 'Un dégât, et il ne roule pas.' }[hot.blaze[0]] || 'Sans effet en roue libre.'}</span></div>` : '';
-  $('panel').innerHTML = `<div class="ask">${esc(ask)}</div>${fired}${legend ? `<div class="legend">${legend}</div>` : ''}${act ? `<div class="line">${act}</div>` : ''}${endPod}
-  <div class="line" aria-label="Dés">${pl.dice.map((d, i) => d.used ? `<span class="spent" data-help="${ORDER[d.used] ? 'ordre:' + d.used : 'de:mouvement'}"><span class="face" role="img" aria-label="Dé ${d.v}">${pips(d.v)}</span>${ORDER[d.used] || KIND[d.used] || d.used}</span>` : `<button class="face ${sel.die === i ? 'on' : ''}" data-act="die:${i}" data-help="de:mouvement" aria-label="Dé ${d.v}" ${dice.includes(i) ? '' : 'disabled'}>${pips(d.v)}</button>`).join('')}</div>
-  <div class="cards ${({ meute: 'five', camion: 'rig' })[pl.kind] || ''}">${cards}</div>${kit(pl)}`;
+  const showRef = v.round >= 1 && !v.over && pl.alive;
+  const stripHtml = showRef && kind !== 'order' ? orderStrip(pl, ranges, kind) : '';
+  const deckOrdersHtml = kind === 'order' ? `<div class="deck-orders is-active">${orderHtml}</div>` : showRef ? `<div class="deck-orders">${orderRefBoard(pl, ranges, kind)}</div>` : '';
+  $('panel').innerHTML = `<div class="panel-top"><div class="ask">${esc(ask)}</div>${fired}${legend ? `<div class="legend">${legend}</div>` : ''}${act ? `<div class="line">${act}</div>` : ''}${endPod}
+  <div class="line dice-line" aria-label="Dés">${pl.dice.map((d, i) => d.used ? `<span class="spent" data-help="${ORDER[d.used] ? 'ordre:' + d.used : 'de:mouvement'}"><span class="face" role="img" aria-label="Dé ${d.v}">${pips(d.v)}</span>${ORDER[d.used] || KIND[d.used] || d.used}</span>` : `<button class="face ${sel.die === i ? 'on' : ''}" data-act="die:${i}" data-help="de:mouvement" aria-label="Dé ${d.v}" ${dice.includes(i) ? '' : 'disabled'}>${pips(d.v)}</button>`).join('')}</div>${stripHtml}</div>
+  ${deckOrdersHtml}<div class="deck-cars"><div class="cards ${({ meute: 'five', camion: 'rig' })[pl.kind] || ''}">${cards}</div>${kit(pl)}</div>`;
   if (old) { const b = $('panel').querySelector(`[data-act="${CSS.escape(old)}"]`); if (b) b.focus({ preventScroll: true }); }
 }
 $('panel').onclick = e => { const b = e.target.closest('[data-act]'); if (b && !b.disabled) pick(b.dataset.act); };
