@@ -413,6 +413,18 @@ function mistMat() {
   const t = new T.CanvasTexture(c); t.encoding = T.sRGBEncoding;
   return (shapes.mist = new T.MeshBasicMaterial({ map: t, transparent: true, opacity: 0.8, depthWrite: false }));
 }
+/** Ornière en sol meuble : fond creusé, crampons marqués, bourrelet clair de chaque côté. Teintée selon le terrain (RUT). */
+const RUT = { '.': 0xffe9b4, '*': 0xffe9b4, '~': 0xcf9868, x: 0xdcf26e };
+function rutMat() {
+  if (shapes.rut) return shapes.rut;
+  const c = document.createElement('canvas'), g = c.getContext('2d'); c.width = 128; c.height = 64;
+  const band = (y, h, color) => { g.fillStyle = color; g.fillRect(0, y, 128, h); };
+  band(2, 60, '#ffffff'); band(11, 42, '#a87a55'); band(11, 7, '#7c5236'); band(18, 31, '#bd8e62');
+  g.strokeStyle = '#8a6040'; g.lineWidth = 9;
+  for (let x = -32; x < 150; x += 42.667) { g.beginPath(); g.moveTo(x, 18); g.lineTo(x + 18, 33); g.lineTo(x, 49); g.stroke(); }
+  const t = new T.CanvasTexture(c); t.encoding = T.sRGBEncoding; t.anisotropy = 4;
+  return (shapes.rut = new T.MeshBasicMaterial({ map: t, transparent: true, opacity: 0.85, depthWrite: false }));
+}
 /** Sable noirci et braises, au pied d'un brasier. */
 function scorchMat() {
   if (shapes.scorch) return shapes.scorch;
@@ -761,7 +773,7 @@ const HALO = { focus: new T.MeshBasicMaterial({ color: 0xffffff, transparent: tr
 const height = { '*': 0.1, x: -0.05, '>': 0, '=': 0, '.': 0.1, '~': -0.07, '#': 0.1, '°': 0.02 };
 
 const MAX = 760;
-const MAX_TRACKS = 360;
+const MAX_TRACKS = 900, OIL_TRACK = 0x1b112c;
 const MAX_SAND = 70;
 
 class Board3D {
@@ -790,6 +802,8 @@ class Board3D {
     this.puffs = new T.InstancedMesh(GEO.puff, toon({}), MAX); this.puffs.frustumCulled = false; this.puffs.setColorAt(0, new T.Color(1, 1, 1)); sc.add(this.puffs);
     this.trackMesh = new T.InstancedMesh(FXGEO.track, new T.MeshBasicMaterial({ transparent: true, opacity: 0.58, depthWrite: false }), MAX_TRACKS);
     this.trackMesh.frustumCulled = false; this.trackMesh.count = 0; this.trackMesh.renderOrder = 1; this.trackMesh.setColorAt(0, new T.Color(0x221b28)); sc.add(this.trackMesh);
+    this.rutMesh = new T.InstancedMesh(FXGEO.track, rutMat(), MAX_TRACKS);   // les mêmes traces, creusées dans le sable et la boue
+    this.rutMesh.frustumCulled = false; this.rutMesh.count = 0; this.rutMesh.renderOrder = 1; this.rutMesh.setColorAt(0, new T.Color(1, 1, 1)); sc.add(this.rutMesh);
     // Tempête de sable (#8) : traînées diagonales sur le dernier plateau
     this.sandMesh = new T.InstancedMesh(FXGEO.streak, MAT.sandStreak, MAX_SAND);
     this.sandMesh.frustumCulled = false; this.sandMesh.count = 0; this.sandMesh.renderOrder = 9; sc.add(this.sandMesh);
@@ -953,7 +967,7 @@ class Board3D {
     if (v.last) this.finish(this.finishX);
     const minX = v.base * W - 2;
     this.tracks = this.tracks.filter(tr => tr.x >= minX);
-    this.rebuildTracks();
+    this.rebuildTracks(true);
     this.craters = this.craters.filter(cr2 => { if (cr2.x < minX) { this.fx.remove(cr2.m); cr2.m.material.dispose(); return false; } return true; });
   }
   finish(x) {
@@ -1068,27 +1082,46 @@ class Board3D {
   }
 
   /* ---------- traces de pneus proportionnelles au gabarit (B / S / M / L / Mastodonte) & cratères ---------- */
-  addTrack(x, z, yaw, color, size = 'M', drift = false) {
+  addTrack(x, z, yaw, color, size = 'M', drift = false, long = 0) {
     const spec = size === 'L' ? [0.42, 0.22, 0.72] : 'TUC'.includes(size) ? [1.65, 0.44, 1.15] : size === 'P' ? [1.45, 0.41, 1.08] : size === 'B' ? [0.34, 0, 0.68] : [0.86, 0.34, 0.88];
-    const [thick, axle, len] = spec;
+    const [thick, axle] = spec, len = long ? long / 0.42 : spec[2];
     const mul = drift ? 1.35 : 1;
     const sides = axle ? [-1, 1] : [0];
     for (const s of sides) this.tracks.push({ x: x - Math.sin(yaw) * s * axle, z: z + Math.cos(yaw) * s * axle, yaw, color, sx: len * mul, sz: thick * mul });
     while (this.tracks.length > MAX_TRACKS) this.tracks.shift();
-    this.rebuildTracks();
+    if (!long) this.rebuildTracks();
   }
-  rebuildTracks() {
+  /** Trace continue entre deux points du trajet, en petits morceaux qui suivent chacun leur terrain. */
+  layTracks(from, to, color, size, drift) {
+    const dx = to[0] - from[0], dz = to[1] - from[1], d = Math.hypot(dx, dz), n = Math.ceil(d / 0.36), yaw = Math.atan2(-dz, dx) + (drift ? 0.5 : 0);
+    for (let i = 0; i < n; i++) { const u = (i + 0.5) / n; this.addTrack(from[0] + dx * u, from[1] + dz * u, yaw, color, size, drift, d / n); }
+    if (n) this.rebuildTracks();
+  }
+  /** Sol sous un point du plateau : terrain, hauteur, et pente sur un tremplin. */
+  groundAt(x, z) {
+    const v = this.v, r = Math.round(z / H); let best = 9, cell = null;
+    for (const a of [r - 1, r, r + 1]) { const c = Math.round(x / W - (a & 1) / 2 - 0.5), d = Math.hypot(px(a, c) - x, pz(a) - z); if (d < best) { best = d; cell = [a, c]; } }
+    const t = v && terrain(v, ...cell);
+    if (t && v.tokens[cell.join()] === '?') return { t: '?', y: 0.06, tilt: 0 };
+    const dx = x - px(...cell);
+    if (t === '>' && Math.abs(dx) < 0.62 && Math.abs(z - pz(cell[0])) < 0.5) return { t, y: (dx + 0.62) / 1.24 * 0.42 + 0.05, tilt: Math.atan2(0.42, 1.24) };
+    return { t, y: (height[t] || 0) + (t === '~' ? 0.03 : 0), tilt: 0 };   // au-dessus des flaques de boue
+  }
+  /** fresh : le plateau a changé, on relit le sol sous chaque trace. */
+  rebuildTracks(fresh = false) {
     const m = new T.Matrix4(), q = new T.Quaternion(), e = new T.Euler(), c = new T.Color();
-    for (let i = 0; i < this.tracks.length; i++) {
-      const tr = this.tracks[i];
-      q.setFromEuler(e.set(0, tr.yaw, 0));
-      m.compose(new T.Vector3(tr.x, 0.018, tr.z), q, new T.Vector3(tr.sx, 1, tr.sz));
-      this.trackMesh.setMatrixAt(i, m);
-      this.trackMesh.setColorAt(i, c.set(tr.color));
+    let n = 0, k = 0;
+    for (const tr of this.tracks) {
+      const { t, y, tilt } = (!fresh && tr.ground) || (tr.ground = this.groundAt(tr.x, tr.z)), rut = tr.color !== OIL_TRACK && RUT[t];
+      q.setFromEuler(e.set(0, tr.yaw, tilt));
+      m.compose(new T.Vector3(tr.x, y + 0.018, tr.z), q, new T.Vector3(tr.sx, 1, rut ? tr.sz * 1.3 + 0.35 : tr.sz));
+      if (rut) { this.rutMesh.setMatrixAt(k, m); this.rutMesh.setColorAt(k++, c.set(rut)); }
+      else { this.trackMesh.setMatrixAt(n, m); this.trackMesh.setColorAt(n++, c.set(tr.color)); }
     }
-    this.trackMesh.count = this.tracks.length;
-    this.trackMesh.instanceMatrix.needsUpdate = true;
-    if (this.tracks.length) this.trackMesh.instanceColor.needsUpdate = true;
+    this.trackMesh.count = n; this.rutMesh.count = k;
+    this.trackMesh.instanceMatrix.needsUpdate = this.rutMesh.instanceMatrix.needsUpdate = true;
+    if (n) this.trackMesh.instanceColor.needsUpdate = true;
+    if (k) this.rutMesh.instanceColor.needsUpdate = true;
   }
   addCrater(x, z) {
     const mat = new T.MeshBasicMaterial({ map: iconTex('crater'), transparent: true, opacity: 0.9, depthWrite: false });
@@ -1259,7 +1292,7 @@ class Board3D {
         const prevTerrain = terrain(v, it.r, it.cx);
         const d = Math.hypot(tx - it.g.position.x, tz - it.g.position.z);
         it.from = [it.g.position.x, it.g.position.z]; it.x = tx; it.z = tz; it.r = r; it.cx = x; it.t = 0;
-        it.dur = d > 2.4 ? 0.75 : 0.3; it.arc = d > 2.4 ? 1.1 + d * 0.22 : 0; it.dist = d; it.trackAcc = 0;
+        it.dur = d > 2.4 ? 0.75 : 0.3; it.arc = d > 2.4 ? 1.1 + d * 0.22 : 0; it.dist = d; it.trackAcc = 0; it.trail = it.arc ? null : [...it.from];
         it.corkscrew = d > 2.4 && prevTerrain === '>';
         if (!it.drone && terrain(v, r, x) === '~') this.puff(tx, 0.12, tz, 10, THEME.mud, 0.2, 2.4, 0.65, 6);
         if (!it.drone && terrain(v, r, x) === 'x') this.puff(tx, 0.14, tz, 12, MAT.acidPuff, 0.2, 2.6, 0.75, 5);
@@ -1647,12 +1680,10 @@ class Board3D {
         g.rotation.z = it.arc ? -u * Math.PI * 2 : 0;
         if (!it.drone) {
           it.trackAcc += dt;
-          if (!it.arc && it.trackAcc > 0.045) {
+          if (it.trail && (it.trackAcc > 0.045 || it.t === 1)) {
             it.trackAcc = 0;
-            const terr = terrain(this.v, it.r, it.cx);
-            const trCol = it.oilT > 0 ? 0x1b112c : terr === '~' ? 0x5b3520 : tall(it) ? 0x17121f : 0x221b28;
-            const trYaw = Math.atan2(-dz, dx) + (it.driftT > 0 ? 0.5 : 0);
-            this.addTrack(g.position.x - 0.25, g.position.z, trYaw, trCol, it.size, it.driftT > 0);
+            const at = [g.position.x, g.position.z];
+            this.layTracks(it.trail, at, it.oilT > 0 ? OIL_TRACK : tall(it) ? 0x17121f : 0x221b28, it.size, it.driftT > 0); it.trail = at;
           }
           if (Math.random() < dt * 45) this.puff(g.position.x - 0.6, 0.12, g.position.z + (Math.random() - 0.5) * 0.6, 1, it.driftT > 0 ? [0xfff6e2, 0xeae2d2] : THEME.dust, it.driftT > 0 ? 0.3 : 0.24, 0.75, 0.85);
         }
