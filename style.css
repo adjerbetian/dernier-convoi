@@ -53,7 +53,7 @@ header label{font-size:15px}#viewpick{max-width:190px}#round{font-size:15px}#pee
 #board.three{overflow:hidden;height:max(300px,46vh);height:max(300px,46svh);flex:none}#board canvas{display:block;width:100%;height:100%;touch-action:none}
 /* route vue du dessus, sans WebGL */
 .route{display:block;width:1860px;height:auto}
-.hex{stroke:var(--edge);stroke-opacity:.35;stroke-width:1.5}.hex.fog{fill:#54465c;stroke-opacity:.6}
+.hex{stroke:var(--edge);stroke-opacity:.35;stroke-width:1.5}.hex.fog{fill:#d9d3da;stroke-opacity:.15}
 .road{fill:var(--road)}.side{fill:var(--side)}.mud{fill:var(--mud)}.rock{fill:var(--rock)}
 .blob{fill:none;stroke:#4f2d1d;stroke-width:4;stroke-linecap:round}.stone{fill:var(--stone)}.stone2{fill:var(--stone2)}
 .plate{font-size:15px;font-weight:700;fill:var(--edge)}.coord{font-size:11px;fill:var(--edge);opacity:.75}
