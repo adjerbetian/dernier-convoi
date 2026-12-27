@@ -23,7 +23,7 @@ const CAR = {
 const DRONE = '<path class="arm" d="M-11-11L11 11M11-11L-11 11"/><circle class="rotor" cx="-11" cy="-11" r="6"/><circle class="rotor" cx="11" cy="-11" r="6"/><circle class="rotor" cx="-11" cy="11" r="6"/><circle class="rotor" cx="11" cy="11" r="6"/><circle class="core" r="7"/>';
 const TOKEN = {
   nappe: '', toxique: '', tremplin: '', citerne: '', caisse: '',
-  '?': '<path class="hidden-token" d="M0-17L18 14H-18z"/><path class="tk" d="M-2.5-7h5l-1 11h-3z"/><circle class="tk" cy="8.5" r="2.3"/>',
+  '?': '<polygon class="danger-rim" points="' + INNER + '"/><path class="hidden-token" d="M0-21L22 17H-22z"/><path class="tk" d="M-3-9h6l-1.2 13.5h-3.6z"/><circle class="tk" cy="10.5" r="2.8"/>',
   huile: '<path class="oil" d="M-20 2c0-12 12-15 19-12s17 0 18 9-9 9-14 14-23 1-23-11z"/><path class="oil2" d="M-10-2c3-5 9-6 13-4"/>',
   mine: '', epave: '', boue: '', route: '',
 };
@@ -69,8 +69,8 @@ class Board {
       for (const pl of v.plates) {
         s += `<text class="plate" x="${cx(0, pl.base) - W / 2 + 6}" y="20">${PLATES[pl.face][0]}</text>`;
         for (let r = 0; r < 6; r++) for (let i = 0; i < 10; i++) {
-          const x = pl.base + i, t = terrain(v, r, x), k = v.tokens[r + ',' + x];
-          s += `<g data-cell="${r},${x}" transform="translate(${cx(r, x).toFixed(1)} ${cy(r)})"><polygon class="hex ${cls[t]}${i === 0 ? ' seam' : ''}" points="${HEX}"/>${DECO[t]}${k ? TOKEN[k] : ''}${i === 0 ? `<text class="coord" x="${-W / 2 + 5}" y="4">${ROWS[r]}</text>` : ''}</g>`;
+          const x = pl.base + i, t = terrain(v, r, x), k = v.tokens[r + ',' + x], hidden = k === '?';
+          s += `<g data-cell="${r},${x}" transform="translate(${cx(r, x).toFixed(1)} ${cy(r)})"><polygon class="hex ${hidden ? 'danger-hex' : cls[t]}${i === 0 ? ' seam' : ''}" points="${HEX}"/>${hidden ? '' : DECO[t]}${k ? TOKEN[k] : ''}${i === 0 ? `<text class="coord" x="${-W / 2 + 5}" y="4">${ROWS[r]}</text>` : ''}</g>`;
         }
       }
       if (v.last) for (let r = 0; r < 6; r++) for (let q = 0; q < 8; q++)

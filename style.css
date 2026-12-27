@@ -383,23 +383,52 @@ body.storm #board::after{content:"";position:absolute;inset:0;pointer-events:non
 .pirate{display:inline-flex;align-items:center;gap:6px;margin-left:auto;padding:3px 10px;border-radius:99px;background:#17121f;color:#ffe04a;border:2px solid #fff4dc;font:700 clamp(12px,1.25vw,19px)/1.15 "Barlow Semi Condensed",sans-serif;font-style:italic;letter-spacing:.01em;max-width:100%}
 .pirate b{font:400 .92em var(--title);font-style:normal;color:#ff7a00;text-transform:uppercase;white-space:nowrap}
 
-/* Réactions BD & Klaxon (#10) */
-#react-bar{display:flex;flex-wrap:wrap;gap:6px;align-items:center;padding:6px 12px;background:var(--soft);border-top:var(--bd)}
-#react-bar button{min-height:36px;padding:3px 10px;font-size:15px;font-weight:700;background:#fff;border-width:2px}
-#react-bar .react-lbl{font:400 13px/1 var(--title);color:var(--ink);text-transform:uppercase;margin-right:4px}
-.tv #react-bar{order:9;justify-content:center;padding:4px 10px;background:var(--bg);border-top:0}
-.tv #react-bar button{min-height:32px;padding:2px 10px;font-size:14px}
-.tv #react-bar .react-lbl{color:#fff4dc}
-@media(orientation:portrait){.tv #game.three-on #react-bar{display:none}}
-@media(orientation:landscape) and (max-height:520px){.tv #react-bar{display:none}}
-.crew-bubble{position:absolute;right:6px;top:4px;z-index:12;padding:3px 10px;border:3px solid var(--ink);border-radius:12px;background:#fff4dc;color:var(--ink);font:400 15px/1.1 var(--title);white-space:nowrap;box-shadow:3px 3px 0 var(--ink);pointer-events:none}
-.crew-bubble::after{content:"";position:absolute;right:14px;bottom:-7px;width:9px;height:9px;background:#fff4dc;border-right:3px solid var(--ink);border-bottom:3px solid var(--ink);transform:rotate(45deg)}
+/* ---------- Pack 4 : Danger plein hex, CinemaScope, Diffusion Télé, Scanner tactique & Tension ---------- */
+.danger-hex{fill:#f8e2b2;stroke:var(--ink);stroke-width:3}
+.danger-rim{fill:none;stroke:#e3151b;stroke-width:3;stroke-dasharray:8 5}
+#cast-btn{white-space:nowrap;padding:4px 9px}
+body:not(.tv) #cast-btn{display:none}
+#snd-btn.drums{background:#ffd21f;color:var(--ink)}
+#cast-exit{display:none}
+body.tv.broadcast header{display:none}
+body.tv.broadcast #cast-exit{display:grid;place-items:center;position:fixed;top:8px;right:8px;z-index:25;width:40px;height:40px;min-height:40px;padding:0;border-radius:10px;background:rgba(255,244,220,.92);color:var(--ink);border:var(--bd);box-shadow:3px 3px 0 var(--ink);opacity:.65;transition:opacity .2s}
+body.tv.broadcast #cast-exit:hover,body.tv.broadcast #cast-exit:focus-visible{opacity:1}
+
+/* CinemaScope 2.35:1 sur les gros coups en vue Télé */
+#cinema{position:fixed;inset:0;pointer-events:none;z-index:22;overflow:hidden}
+#cinema .cin-top,#cinema .cin-bot{position:absolute;left:0;right:0;height:clamp(34px,8.5vh,92px);background:#17121f;transition:transform .28s cubic-bezier(.22,.8,.26,1)}
+#cinema .cin-top{top:0;border-bottom:4px solid #ff7a00;transform:translateY(-110%)}
+#cinema .cin-bot{bottom:0;border-top:4px solid #ff7a00;transform:translateY(110%)}
+#cinema .cin-tag{position:absolute;left:18px;top:12px;padding:4px 12px;border:3px solid #17121f;border-radius:8px;background:#ffd21f;color:#17121f;font:400 clamp(14px,1.8vw,22px)/1.1 var(--title);letter-spacing:.04em;text-transform:uppercase;box-shadow:4px 4px 0 #17121f;opacity:0;transform:translateY(-18px) rotate(-2deg);transition:opacity .22s ease,transform .26s cubic-bezier(.2,.9,.24,1)}
+body.cinema #cinema .cin-top,body.cinema #cinema .cin-bot{transform:translateY(0)}
+body.cinema #cinema .cin-tag{opacity:1;transform:translateY(0) rotate(-2deg)}
+
+/* Scanner tactique au survol souris (desktop, non bloquant) */
+#scan-tip{position:fixed;left:14px;bottom:14px;z-index:19;pointer-events:none;max-width:min(320px,42vw);padding:8px 12px;border:3px solid var(--ink);border-radius:10px;background:rgba(255,246,226,.96);color:var(--ink);box-shadow:5px 5px 0 var(--ink);display:grid;gap:4px;font-size:14px;line-height:1.25}
+body.tv #scan-tip{bottom:auto;top:148px}
+body.tv.broadcast #scan-tip{top:96px}
+#scan-tip[hidden]{display:none}
+#scan-tip .sc-head{display:flex;align-items:center;gap:8px;padding:3px 8px;margin:-4px -6px 2px;border-radius:6px;border:2px solid var(--ink);background:var(--c,#ffd21f);color:var(--t,var(--ink));font:400 15px/1.1 var(--title);text-transform:uppercase;letter-spacing:.02em}
+#scan-tip .sc-head .chief-svg{width:24px;height:24px;border-radius:5px}
+#scan-tip .sc-row{display:flex;flex-wrap:wrap;gap:6px;align-items:center;font-weight:700}
+#scan-tip .sc-pill{padding:1px 6px;border:2px solid var(--ink);border-radius:5px;background:#fff;font-size:12px;font-weight:700}
+#scan-tip .sc-pill.bad{background:#ff4a2e;color:#fff}
+#scan-tip .sc-pill.ok{background:#d7f5dc;color:#17121f}
+#scan-tip .sc-desc{color:#41364a;font-size:13px}
+@media(max-width:640px),(max-height:520px){#scan-tip{display:none!important}}
+
+/* Bannières de tension dramatique (Duel final, Sprint arrivée, Tempête imminente) */
+.fx-tension{position:relative;z-index:4;padding:10px 24px;border:4px solid var(--ink);border-radius:12px;background:repeating-linear-gradient(135deg,#e3151b 0 12px,#c61117 12px 24px);color:#ffe04a;box-shadow:8px 8px 0 var(--ink);font:400 clamp(22px,4.5vw,48px)/1.05 var(--title);letter-spacing:.04em;text-transform:uppercase;text-align:center;text-shadow:3px 3px 0 #17121f;transform:rotate(-2.5deg);max-width:min(92vw,680px)}
+.fx-tension small{display:block;margin-top:4px;font:700 clamp(14px,2vw,22px)/1.15 "Barlow Semi Condensed",sans-serif;color:#fff4dc;text-shadow:2px 2px 0 #17121f;text-transform:none;letter-spacing:.01em}
 
 @media (prefers-reduced-motion: no-preference){
   .card.just-assigned{animation:cardSnap .32s cubic-bezier(.2,1.4,.3,1)}
   .fx-punch.go{animation:fxStamp 1.85s cubic-bezier(.18,.9,.24,1) forwards}
-  .crew-bubble{animation:bubblePop 1.8s ease-out forwards}
+  .fx-tension.go{animation:fxStamp 2.1s cubic-bezier(.18,.9,.24,1) forwards}
+}
+@media (prefers-reduced-motion: reduce){
+  #cinema{display:none}
 }
 @keyframes cardSnap{0%{transform:scale(.94)}50%{transform:scale(1.05)}100%{transform:none}}
-@keyframes bubblePop{0%{opacity:0;transform:translateY(10px) scale(.6) rotate(-6deg)}16%{opacity:1;transform:translateY(-2px) scale(1.06) rotate(-2deg)}78%{opacity:1;transform:translateY(-8px) scale(1) rotate(1deg)}100%{opacity:0;transform:translateY(-18px) scale(.9)}}
+
 

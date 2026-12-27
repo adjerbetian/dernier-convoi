@@ -259,44 +259,9 @@ const Sound = (() => {
         noise(0.2, 900, 'bandpass', 0.22, 0.04, 1.6, 300);
       } else if (/pulvérise/i.test(text)) {
         api.boom(false);
-      }
-    },
-    honk(owner = 0) {
-      const k = ((owner % 6) + 6) % 6;
-      if (k === 0) { // Rouge : corne de guerre V8 grave
-        tone('sawtooth', 185, 180, 0.34, 0.26, 0, 2);
-        tone('sawtooth', 277, 272, 0.34, 0.22, 0, 2);
-      } else if (k === 1) { // Bleu : klaxon camion bitonal
-        tone('sawtooth', 330, 328, 0.22, 0.22, 0, 2.5);
-        tone('sawtooth', 415, 412, 0.22, 0.2, 0, 2.5);
-        tone('sawtooth', 330, 326, 0.26, 0.22, 0.26, 2.5);
-      } else if (k === 2) { // Jaune : klaxon buggy 3 notes
-        tone('triangle', 523, 523, 0.09, 0.24, 0);
-        tone('triangle', 659, 659, 0.09, 0.24, 0.1);
-        tone('triangle', 784, 784, 0.18, 0.26, 0.2);
-      } else if (k === 3) { // Violet : corne industrielle grave
-        tone('sawtooth', 130, 175, 0.18, 0.26, 0, 1.6);
-        tone('sawtooth', 175, 122, 0.28, 0.24, 0.18, 1.6);
-      } else if (k === 4) { // Vert : klaxon moto « meep-meep »
-        tone('square', 640, 610, 0.09, 0.18, 0, 3);
-        tone('square', 660, 620, 0.12, 0.18, 0.13, 3);
-      } else { // Rose : fanfare punk
-        tone('sawtooth', 440, 440, 0.12, 0.2, 0, 2.5);
-        tone('sawtooth', 554, 554, 0.22, 0.22, 0.14, 2.5);
-      }
-      vibe('honk');
-    },
-    react(kind, owner = 0) {
-      if (kind === 'honk') return api.honk(owner);
-      if (kind === 'rip') {
-        tone('sawtooth', 294, 277, 0.16, 0.2, 0, 2);
-        tone('sawtooth', 262, 233, 0.28, 0.22, 0.18, 2);
-      } else if (kind === 'sniper') {
-        tone('sine', 1046, 1568, 0.09, 0.2, 0);
-        tone('sine', 1568, 1568, 0.14, 0.22, 0.1);
-      } else if (kind === 'miss') {
-        tone('sine', 1500, 380, 0.28, 0.2, 0);
-        tone('triangle', 320, 520, 0.14, 0.18, 0.24);
+      } else if (/^Harpon/i.test(text)) {
+        tone('sawtooth', 920, 260, 0.22, 0.22, 0, 3);
+        noise(0.14, 1800, 'highpass', 0.14, 0.04);
       }
     },
     out() {
@@ -309,10 +274,69 @@ const Sound = (() => {
       tone('triangle', 523.3, 523.3, 0.7, 0.24, 0.33);
     },
   };
+
+  /* ---------- Bande-son dynamique procédurale « Tambours du Désert » (#3) ---------- */
+  let musicOn = false, intensity = 0, playing = false, mTimer = 0, stepIdx = 0;
+  try { musicOn = localStorage.getItem('convois.music') === 'on'; } catch { /* noop */ }
+  const BASS_RIFF = [73.4, 0, 73.4, 77.8, 87.3, 0, 73.4, 0, 73.4, 0, 110, 98, 87.3, 0, 77.8, 65.4];
+  const TOM_LOW = [1, 0, 0, 1, 0, 0, 1, 0, 1, 0, 1, 0, 0, 1, 0, 0];
+  const TOM_HI  = [0, 0, 1, 0, 1, 0, 0, 1, 0, 0, 0, 1, 1, 0, 1, 1];
+  function tickMusic() {
+    if (!musicOn || muted || !playing || document.hidden) return;
+    const c = ensure(); if (!c) return;
+    const i = stepIdx++ % 16;
+    const lvl = intensity;
+    // Tambour de guerre grave (kick / surdo)
+    if (TOM_LOW[i] || (lvl >= 2 && i % 4 === 2)) {
+      tone('sine', 112 + (i % 4 ? 10 : 0), 42, 0.17, 0.2 + lvl * 0.03);
+    }
+    // Percussions métalliques & toms aigus
+    if ((lvl >= 1 && TOM_HI[i]) || (lvl === 0 && (i === 4 || i === 12))) {
+      tone('triangle', 195 + (i % 3) * 28, 108, 0.11, 0.11 + lvl * 0.025);
+      noise(0.055, 1900, 'bandpass', 0.075 + lvl * 0.02, 0, 2.2);
+    }
+    // Shaker de sable sur les contretemps
+    if (i % 2 === 1) noise(0.03, 4600, 'highpass', 0.035 + lvl * 0.012);
+    // Basse saturée Phrygienne du désert
+    const f = BASS_RIFF[i];
+    if (f && (lvl >= 1 || i % 2 === 0)) {
+      tone('sawtooth', f, f * 0.99, lvl >= 2 ? 0.16 : 0.19, 0.085 + lvl * 0.02, 0, 1.4);
+      if (lvl >= 2 && (i === 0 || i === 8 || i === 10)) tone('sawtooth', f * 2, f * 1.98, 0.13, 0.06, 0, 2.2);
+    }
+  }
+  function scheduleMusic() {
+    clearInterval(mTimer); mTimer = 0;
+    if (!musicOn || muted || !playing) return;
+    const bpm = intensity >= 2 ? 138 : intensity === 1 ? 124 : 108;
+    const stepMs = Math.round(60000 / bpm / 4);
+    mTimer = setInterval(tickMusic, stepMs);
+  }
+  document.addEventListener('visibilitychange', () => { if (document.hidden) { clearInterval(mTimer); mTimer = 0; } else scheduleMusic(); });
+
+  api.mode = () => (muted ? 'off' : musicOn ? 'all' : 'sfx');
+  api.cycleMode = () => {
+    const cur = api.mode();
+    if (cur === 'sfx') { muted = false; musicOn = true; }
+    else if (cur === 'all') { muted = true; musicOn = false; }
+    else { muted = false; musicOn = false; }
+    try {
+      localStorage.setItem('convois.sound', muted ? 'off' : 'on');
+      localStorage.setItem('convois.music', musicOn ? 'on' : 'off');
+    } catch { /* noop */ }
+    if (!muted) unlock();
+    scheduleMusic();
+    return api.mode();
+  };
+  api.setPlaying = on => { playing = !!on; if (!playing) stepIdx = 0; scheduleMusic(); };
+  api.setIntensity = lvl => {
+    const next = Math.max(0, Math.min(2, lvl | 0));
+    if (next !== intensity) { intensity = next; scheduleMusic(); }
+  };
   return api;
 })();
 
 root.ConvoisDice = { throwDice, flat, pips, say };
 root.ConvoisSound = Sound;
 })(window);
+
 
