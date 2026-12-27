@@ -1291,9 +1291,10 @@ class Board3D {
       if (it.x !== tx || it.z !== tz) {
         const prevTerrain = terrain(v, it.r, it.cx);
         const d = Math.hypot(tx - it.g.position.x, tz - it.g.position.z);
+        const aloft = it.t != null && it.arc, fly = d > 2.4 || it.fly; it.fly = false;   // un saut d'une seule case est un vol aussi
         it.from = [it.g.position.x, it.g.position.z]; it.x = tx; it.z = tz; it.r = r; it.cx = x; it.t = 0;
-        it.dur = d > 2.4 ? 0.75 : 0.3; it.arc = d > 2.4 ? 1.1 + d * 0.22 : 0; it.dist = d; it.trackAcc = 0; it.trail = it.arc ? null : [...it.from];
-        it.corkscrew = d > 2.4 && prevTerrain === '>';
+        it.dur = d > 2.4 ? 0.75 : fly ? 0.55 : 0.3; it.arc = fly ? 1.1 + d * 0.22 : 0; it.dist = d; it.trackAcc = 0; it.trail = it.arc || aloft ? null : [...it.from];   // en l'air, aucune trace
+        it.corkscrew = fly && prevTerrain === '>';
         if (!it.drone && terrain(v, r, x) === '~') this.puff(tx, 0.12, tz, 10, THEME.mud, 0.2, 2.4, 0.65, 6);
         if (!it.drone && terrain(v, r, x) === 'x') this.puff(tx, 0.14, tz, 12, MAT.acidPuff, 0.2, 2.6, 0.75, 5);
       }
@@ -1345,6 +1346,7 @@ class Board3D {
 
   burst(e) {
     const it = e.piece != null ? this.items.get('p' + e.piece) : null;
+    if (it && /s’envole|est projeté de/.test(e.text || '')) it.fly = true;   // son prochain déplacement se fait en l'air
     if (e.kind === 'shot') {
       const a = new T.Vector3(px(...e.from), 0.75, pz(e.from[0])), b = new T.Vector3(px(...e.cell), 0.5, pz(e.cell[0]));
       this.lastShotFrom = [a.x, a.z];
@@ -1685,7 +1687,7 @@ class Board3D {
             const at = [g.position.x, g.position.z];
             this.layTracks(it.trail, at, it.oilT > 0 ? OIL_TRACK : tall(it) ? 0x17121f : 0x221b28, it.size, it.driftT > 0); it.trail = at;
           }
-          if (Math.random() < dt * 45) this.puff(g.position.x - 0.6, 0.12, g.position.z + (Math.random() - 0.5) * 0.6, 1, it.driftT > 0 ? [0xfff6e2, 0xeae2d2] : THEME.dust, it.driftT > 0 ? 0.3 : 0.24, 0.75, 0.85);
+          if (!it.arc && Math.random() < dt * 45) this.puff(g.position.x - 0.6, 0.12, g.position.z + (Math.random() - 0.5) * 0.6, 1, it.driftT > 0 ? [0xfff6e2, 0xeae2d2] : THEME.dust, it.driftT > 0 ? 0.3 : 0.24, 0.75, 0.85);
         }
         if (it.t === 1) {
           if (it.arc) { this.puff(it.x, 0.1, it.z, 18, THEME.dust, 0.32, 2.8, 0.85, 0, true); this.shake = Math.max(this.shake, 0.15); it.bounceT = 0.55; }
