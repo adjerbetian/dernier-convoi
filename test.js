@@ -6,7 +6,7 @@ for (const k in PLATES) { assert.equal(PLATES[k].length, 7); PLATES[k].slice(1).
 for (const k in PLATES) if (parseInt(k) > 9) {
   const at = (r, x) => (r < 0 || r > 5 ? '#' : x > 9 ? 'fin' : PLATES[k][r + 1][x]), out = (r, x) => x > 9 || [5, 0, 1].map(d => step(r, x, d)).some(c => at(...c) !== '#' && out(...c));
   for (let r = 0; r < 5; r++) assert(out(r, 0), k + ' sans issue depuis la ligne ' + r);
-  if (parseInt(k) < 20) for (let r = 0; r < 6; r++) for (let x = 0; x < 10; x++) if (at(r, x) !== '#') assert([5, 0, 1].some(d => at(...step(r, x, d)) !== '#'), k + ' : cul-de-sac');
+  for (let r = 0; r < 6; r++) for (let x = 0; x < 10; x++) if (at(r, x) !== '#') assert([5, 0, 1].some(d => at(...step(r, x, d)) !== '#'), k + ' : cul-de-sac');
   assert(PLATES[k].slice(1).join('').match(/[?!]/g).length <= 8, k + ' : trop de dangers pour la pioche');
 }
 // géométrie : aller-retour
@@ -21,19 +21,18 @@ function check(g) {
   for (const p of S.pieces) if (p.alive && !p.waiting) {
     const k = p.r + ',' + p.x;
     const over = S.mv && [p.id, seen[k]?.id].includes(S.mv.id);
-    const bikes = seen[k] && p.size === 'B' && seen[k].size === 'B';
-    if (bikes && !S.mv) assert(S.pieces.filter(q => q.size === 'B' && q.alive && !q.waiting && q.r === p.r && q.x === p.x).length < 3, 'trois motos en ' + k);
-    if (seen[k] && !bikes && !['reroll', 'roll', 'reveal', 'pick'].includes(g.request?.type)) assert(over && S.mv.pts > 0, 'deux pièces en ' + k);
+    if (seen[k] && !['reroll', 'roll', 'reveal', 'pick'].includes(g.request?.type)) assert(over && S.mv.pts > 0, 'deux pièces en ' + k);
     seen[k] = p;
     assert(p.x >= S.base && p.x < g.end() + (g.over ? 1 : 0), 'hors route'); assert(p.r >= 0 && p.r < 6);
     if (p.x < g.end()) assert(g.terrain(p.r, p.x) !== '#');
-    assert(p.dmg.length <= 2);
+    assert(p.dmg.length <= g.room(p));
   }
-  // cartes au complet, sauf celles qu'un joueur a en main pendant un choix (Anselme Carapace, Piège)
-  const hand = g.request?.type === 'pick' ? [2, 1] : [0, 0], whole = (n, all, held) => assert(n === all || (held && n === all - held), 'cartes perdues : ' + n + ' sur ' + all);
-  whole(S.damage.pile.length + S.damage.out.length + S.pieces.reduce((a, p) => a + p.dmg.length, 0), g.has('routes') ? 32 : 24, hand[0]);
-  whole(S.danger.pile.length + S.danger.out.length + Object.keys(S.tokens).length, g.has('routes') ? 44 : 28, hand[1]);
-  assert.equal(new Set(S.pieces.filter(p => p.card).map(p => p.card.id)).size, S.pieces.filter(p => p.card).length);
+  // cartes au complet, sauf celles qu'un joueur a en main pendant un choix (Carrosserie molle)
+  const hand = g.request?.type === 'pick' ? 2 : 0, all = S.pieces.flatMap(p => p.dmg.map(t => t.was || t)), whole = (n, all, held) => assert(n === all || (held && n === all - held), 'cartes perdues : ' + n + ' sur ' + all);
+  whole(S.damage.pile.length + S.damage.out.length + all.filter(t => !/panne|simple/.test(t.type)).length, 30, hand);
+  assert.equal(S.scars.pile.length + S.scars.out.length + all.filter(t => t.card).length, 21); assert(![...S.damage.pile, ...S.damage.out].some(t => t.card));
+  assert.equal(S.danger.pile.length + S.danger.out.length + Object.values(S.tokens).filter(t => !t.extra).length, g.has('routes') ? 44 : 28);
+  const held = S.pieces.flatMap(p => g.cards(p).map(c => c.id)); assert.equal(new Set(held).size, held.length); if (S.cards && S.round) assert.equal(held.length + S.cards.pile.length + S.cards.out.length, 27, 'améliorations perdues');
   assert(S.pieces.filter(p => p.fire).length <= 16 && g.acids() <= 12); assert(!S.pieces.some(p => !p.alive && (p.fire || p.acid || p.air)));
   assert.equal(S.deck.length, 2); assert(S.pieces.filter(p => p.alive && p.size === 'E').length <= 5);
 }
@@ -65,7 +64,7 @@ function any(g) {
   if (q.type === 'assign') return { die: pick(q.dice), piece: pick(q.pieces) };
   if (q.type === 'order') {
     const o = pick([null, ...Object.keys(q.orders)]); if (!o) return { order: null };
-    const a = { order: o, die: pick(q.orders[o].dice) };
+    const { dice, gem } = q.orders[o], a = gem && (!dice.length || R(2)) ? { order: o, gem: true } : { order: o, die: pick(dice) };
     if (o === 'frappe') do { a.r = R(6); a.x = S.base + R(30); } while (!g.isFree(a.r, a.x));
     if (o === 'reparation') { a.piece = pick(q.orders[o].pieces); const p = S.pieces[a.piece]; a.token = pick([...p.dmg.keys(), ...['fire', 'acid'].filter(k => p[k])]); }
     return a;
@@ -85,7 +84,7 @@ for (const [name, ai] of [['hasard', any], ['ordinateur', globalThis.ConvoisBot.
   const st = { course: 0, survie: 0 }; let rounds = 0, ans = 0, types = {};
   const N = +process.argv[2] || 2000;
   for (let s = 0; s < N; s++) {
-    const g = new Game({ names: ['a', 'b', 'c', 'd', 'e', 'f'].slice(0, n), kinds: teams(n, s), seed: s * 7919 + n, cards: s % 4 > 0, quiet: true, mods: [[], ['chefs'], ['routes', 'cartes'], ['routes', 'brutale', 'chefs', 'cartes'], ['cartes'], ['chefs', 'cartes'], ['routes'], ['routes', 'chefs']][s % 8].concat(s % 3 === 2 ? ['brume'] : []) });
+    const g = new Game({ names: ['a', 'b', 'c', 'd', 'e', 'f'].slice(0, n), kinds: teams(n, s), seed: s * 7919 + n, quiet: true, mods: [[], ['chefs'], ['routes', 'cartes'], ['routes', 'brutale', 'chefs', 'cartes'], ['cartes'], ['chefs', 'cartes'], ['routes'], ['routes', 'chefs']][s % 8].concat(s % 3 === 2 ? ['brume'] : []) });
     let i = 0;
     while (g.request) { types[g.request.type] = (types[g.request.type] || 0) + 1; if (!(ai === any && /move|bonus/.test(g.request.type) && drive(g))) g.answer(ai(g)); check(g); if (++i > 5000) throw Error('sans fin ' + s); }
     st[g.over.how]++; rounds += g.S.round; ans += i;

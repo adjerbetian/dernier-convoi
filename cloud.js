@@ -5,8 +5,7 @@
    Les règles d'accès de la base sont dans firebase-regles.json. */
 (function (root) {
 'use strict';
-const { Room } = root.ConvoisRoom, { FORMAT: VERSION, UNDO, upgrade } = root.ConvoisMigration;   // format des parties : voir migration.js
-const OLDEST = 2;           // plus ancienne copie encore lisible sur un appareil
+const { Room } = root.ConvoisRoom, { FORMAT: VERSION, OLDEST, UNDO, upgrade } = root.ConvoisMigration;   // format des parties : voir migration.js
 const SILENCE = 45000, FEW = 12, PATIENCE = 8000;
 /** Une demande à la base, abandonnée au bout de PATIENCE : sur un téléphone, une réponse peut ne jamais arriver, et tout le reste l'attendrait. */
 function request(url, o = {}) {

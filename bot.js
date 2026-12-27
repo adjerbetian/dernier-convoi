@@ -3,19 +3,11 @@
 'use strict';
 const { step, ARC, COST } = root.Convois;
 
-/** Explorateurs : peut-on, depuis cette case, rejoindre une case encore inconnue ou la fin de la route ? Faux au fond d'un cul-de-sac découvert. */
-function leads(g, r, x, memo) {
-  if (x >= g.end() || !g.known(r, x)) return true;
-  const k = r + ',' + x;
-  if (!(k in memo)) memo[k] = ARC.map(d => step(r, x, d)).some(([a, b]) => a >= 0 && a <= 5 && (b >= g.end() || !g.known(a, b) || !'#>'.includes(g.terrain(a, b))) && leads(g, a, b, memo));
-  return memo[k];
-}
 function danger(g, r, x, last) {
   const S = g.S;
   if (r < 0 || r > 5 || x < S.base) return -60;
   if (x >= g.end()) return S.last ? 500 : 4;
   if (S.seen && !g.known(r, x)) return 0;
-  if (S.seen && !leads(g, r, x, {})) return -30;
   const t = g.terrain(r, x), k = S.tokens[r + ',' + x];
   if (t === '#') return -60;
   if (t === '*' || t === 'x') return -4;
@@ -23,7 +15,7 @@ function danger(g, r, x, last) {
   let s = 0;
   if (g.at(r, x)) s -= 7;
   if (k && !k.up) s -= 2.5;
-  if (k && k.up && k.type === 'huile') s -= 4;
+  if (k && k.up && (k.type === 'huile' || k.type === 'mine')) s -= 4;
   if (last && g.droneAt(r, x)) s -= 60;
   if (last && t !== '=') s -= 0.6;
   return s;
@@ -58,10 +50,10 @@ function choose(g) {
     return { die: best.die, piece: best.piece };
   }
   if (q.type === 'order') {
-    const o = q.orders, v = S.pieces[q.piece];
+    const o = q.orders, v = S.pieces[q.piece], pay = k => (o[k].dice.length ? { die: o[k].dice[0] } : { gem: true });
     if (o.reparation) {
       const ps = o.reparation.pieces.map(i => S.pieces[i]).sort((a, b) => b.dmg.length - a.dmg.length);
-      return { order: 'reparation', die: o.reparation.dice[0], piece: ps[0].id, token: ps[0].dmg.length ? 0 : ps[0].fire ? 'fire' : 'acid' };
+      return { order: 'reparation', ...pay('reparation'), piece: ps[0].id, token: ps[0].dmg.length ? 0 : ps[0].fire ? 'fire' : 'acid' };
     }
     if (o.frappe) {
       let best = null;
@@ -73,8 +65,8 @@ function choose(g) {
           if (!best || s > best.s) best = { s, r, x };
         }
       if (best && best.s > 2.5) {
-        const die = [...o.frappe.dice].sort((a, b) => S.players[me].dice[a].v - S.players[me].dice[b].v)[0];
-        return { order: 'frappe', die, r: best.r, x: best.x };
+        o.frappe.dice.sort((a, b) => S.players[me].dice[a].v - S.players[me].dice[b].v);
+        return { order: 'frappe', ...pay('frappe'), r: best.r, x: best.x };
       }
     }
     if (o.turbo) {
