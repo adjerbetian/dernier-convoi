@@ -3,10 +3,19 @@
 'use strict';
 const { step, ARC, COST } = root.Convois;
 
+/** Explorateurs : peut-on, depuis cette case, rejoindre une case encore inconnue ou la fin de la route ? Faux au fond d'un cul-de-sac découvert. */
+function leads(g, r, x, memo) {
+  if (x >= g.end() || !g.known(r, x)) return true;
+  const k = r + ',' + x;
+  if (!(k in memo)) memo[k] = ARC.map(d => step(r, x, d)).some(([a, b]) => a >= 0 && a <= 5 && (b >= g.end() || !g.known(a, b) || !'#>'.includes(g.terrain(a, b))) && leads(g, a, b, memo));
+  return memo[k];
+}
 function danger(g, r, x, last) {
   const S = g.S;
   if (r < 0 || r > 5 || x < S.base) return -60;
   if (x >= g.end()) return S.last ? 500 : 4;
+  if (S.seen && !g.known(r, x)) return 0;
+  if (S.seen && !leads(g, r, x, {})) return -30;
   const t = g.terrain(r, x), k = S.tokens[r + ',' + x];
   if (t === '#') return -60;
   if (t === '*' || t === 'x') return -4;
@@ -24,8 +33,8 @@ function path(g, r, x, pts, depth, wait) {
   const cells = wait ? [0, 1, 2, 3, 4, 5].map(q => [q, g.S.base]) : ARC.map(d => step(r, x, d)).filter(c => c[0] >= 0 && c[0] <= 5);
   let best = [-1e9, 0];
   cells.forEach(([a, b], i) => {
-    const mud = COST[g.terrain(a, b)] > 1, left = pts - (mud ? 2 : 1), end = left <= 0 || depth <= 1;
-    if (g.terrain(a, b) === '>' && !wait && a !== r) { if (best[0] < -60) best = [-60, i]; return; }   // de travers : éliminé
+    const mud = g.known(a, b) && COST[g.terrain(a, b)] > 1, left = pts - (mud ? 2 : 1), end = left <= 0 || depth <= 1;
+    if (g.known(a, b) && g.terrain(a, b) === '>' && !wait && a !== r) { if (best[0] < -60) best = [-60, i]; return; }   // de travers : éliminé
     let s = danger(g, a, b, left <= 0) + (b + (a % 2) / 2 - (wait ? g.S.base : x + (r % 2) / 2)) - (mud ? 0.5 : 0);
     if (s > -40 && s < 400 && b < g.end() && !end) s += path(g, a, b, left, depth - 1)[0];
     if (s > best[0]) best = [s, i];

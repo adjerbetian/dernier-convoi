@@ -834,7 +834,7 @@ function choices(q) {
   if (q.type === 'order' && sel.order === 'frappe' && sel.die != null)
     for (let x = shown.base; x < shown.base + 30; x++) for (let r = 0; r < 6; r++) {
       const t = terrain(shown, r, x);
-      if (t !== '#' && !shown.tokens[r + ',' + x] && !shown.pieces.some(p => !p.waiting && p.r === r && p.x === x) && !shown.players.some(p => p.drone && p.drone.r === r && p.drone.x === x)) {
+      if (t !== '#' && t !== '°' && !shown.tokens[r + ',' + x] && !shown.pieces.some(p => !p.waiting && p.r === r && p.x === x) && !shown.players.some(p => p.drone && p.drone.r === r && p.drone.x === x)) {
         const near = (shown.players[q.player].chief === 'iris' ? [0, 1, 2, 3, 4, 5] : ARC).some(d => { const [a, b] = step(r, x, d); return shown.pieces.some(p => !p.waiting && p.owner !== q.player && p.owner >= 0 && p.r === a && p.x === b); });
         cells.push({ r, x, pick: 'drone:' + r + ',' + x, tone: near ? 'aim' : 'free', aria: 'Poser le drone en ' + spot(r, x) });
       }

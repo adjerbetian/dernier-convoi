@@ -45,6 +45,7 @@ const MODS = {
   chefs: { name: 'Chefs', about: 'Chaque joueur choisit un chef, avec un atout et un ordre spécial.' },
   cartes: { name: 'Améliorations', about: 'Chaque véhicule reçoit une carte, choisie au départ parmi celles qui circulent.' },
   meute: { name: 'La Meute', about: 'Un joueur remplace son convoi par cinq motos. Une place de plus à table.' },
+  brume: { name: 'Explorateurs', about: 'La carte se découvre à 2 cases des véhicules. La route se sépare, et certaines branches sont des culs-de-sac.' },
   camion: { name: 'Le Mastodonte', about: 'Un joueur remplace son convoi par un camion à deux remorques, qui écrase tout. Une place de plus à table.' },
 };
 const MAX_WRECKS = 5;
@@ -115,6 +116,17 @@ const PLATES = {
   '8B': ['Digue', 'xxxx###xxx', '.==?===>=.', '==>===?===', '===?=====?', '.====?==..', 'xxx###xxxx'],
   '9A': ['Dépôt de carburant', '...!..#...', '=?==?==*==', '==?=#=?===', '==*==?==?=', '=?==>=====', '..#...!*..'],
   '9B': ['Faille', '##...!.###', '==?=x==>==', '=>==#=====', '===?##=?==', '==x=#==*=?', '##..!..###'],
+  // extension Explorateurs : la route se sépare, et certaines branches ne mènent nulle part
+  '10A': ['Fourche', '..====?=..', '====?=====', '==########', '==########', '===?==?###', '..=====###'],
+  '10B': ['Impasse nord', '..==?==###', '=====?=###', '==#######=', '==##~####=', '====~?====', '..#...=?=.'],
+  '11A': ['Trident', '.=====?=#.', '==#######=', '===??=??==', '==#######=', '===~~=~===', '..#.~~.#..'],
+  '11B': ['Pont coupé', '...===?...', '==.#####==', '=======###', '====?==###', '==.#####==', '...==?=...'],
+  '12A': ['Dédale', '..#==?=#..', '===#=##===', '==#==?===#', '===##=##?=', '==?==#====', '..=?=##.=.'],
+  '12B': ['Champ de mines', '..~~~~~~..', '==~#####==', '==######==', '==######==', '==?!??!?==', '..#?#=#?..'],
+  '13A': ['Boucle', '..=====?==', '===######=', '==#==?=##=', '==#=##=##=', '====####==', '..#===?=#.'],
+  '13B': ['Grand cul-de-sac', '..########', '========##', '==?=?===##', '==######==', '==.=?=.===', '..######..'],
+  '14A': ['Delta', '.==?====?.', '===##=###=', '==####==?#', '==###===##', '===##=####', '.==?====?.'],
+  '14B': ['Route emportée', '.....?====', '==.=####==', '=====?####', '======####', '==~~####==', '..~~~~!...'],
 };
 /** Ordres d'un joueur et valeurs de dé de chacun. */
 const ordersOf = pl => (pl.kind === 'meute' ? PACK_DICE : pl.kind === 'camion' ? TRUCK_DICE : pl.chief ? CHIEFS[pl.chief].dice : ORDER_DICE);
@@ -170,6 +182,7 @@ class Game {
   advance(a) {
     const n = this.gen.next(a);
     this.request = n.done ? null : n.value;
+    this.look();
   }
   answer(a) {
     if (!this.request) throw new Error('La partie est terminée');
@@ -216,14 +229,30 @@ class Game {
   /** Ce que tout le monde peut voir : les jetons cachés restent cachés. */
   view() {
     const S = this.S, tokens = {};
-    for (const k in S.tokens) tokens[k] = S.tokens[k].up ? S.tokens[k].type : '?';
+    for (const k in S.tokens) if (!S.seen || S.seen[k]) tokens[k] = S.tokens[k].up ? S.tokens[k].type : '?';
     return structuredClone({
       players: S.players, pieces: S.pieces.filter(p => p.alive), tokens, plates: S.plates, base: S.base,
-      acid: S.acid, rubble: S.rubble, last: S.last, round: S.round, turn: S.turn, active: S.active, first: S.first, road: S.road, mv: S.mv, car: S.car, mate: S.mate,
+      ...(S.seen && { seen: S.seen }), acid: S.acid, rubble: S.rubble, last: S.last, round: S.round, turn: S.turn, active: S.active, first: S.first, road: S.road, mv: S.mv, car: S.car, mate: S.mate,
       wrecks: S.pieces.filter(p => p.alive && p.size === 'E').length, over: this.over,
     });
   }
+  /** Extension Explorateurs : découvre, pour tout le monde, les cases à deux cases au plus de chaque véhicule, et l'entrée de la route. */
+  look() {
+    const S = this.S;
+    if (!S || !S.seen) return;
+    const see = (r, x) => { if (r >= 0 && r < 6 && x >= S.base && x < this.end()) S.seen[r + ',' + x] = 1; };
+    if (S.base === 0) for (let r = 0; r < 6; r++) { see(r, 0); see(r, 1); }
+    for (const p of S.pieces) if (p.alive && !p.waiting && !p.air && p.owner >= 0) {
+      see(p.r, p.x);
+      for (let d = 0; d < 6; d++) { const c = step(p.r, p.x, d); see(...c); for (let e = 0; e < 6; e++) see(...step(...c, e)); }
+    }
+  }
+  /** Case déjà découverte ? Toujours vrai sans l'extension Explorateurs. */
+  known(r, x) { return !this.S.seen || !!this.S.seen[r + ',' + x]; }
+  /** Cul-de-sac : rien que des rochers devant ce véhicule. */
+  stuck(p) { return !p.waiting && ARC.map(d => step(p.r, p.x, d)).every(([r, x]) => r < 0 || r > 5 || this.terrain(r, x) === '#'); }
   say(kind, text, extra) {
+    this.look();
     if (text) this.log.push({ kind, text, player: this.S.active, round: this.S.round, dice: extra && extra.dice });
     if (!this.quiet) this.events.push({ kind, text, ...extra, view: this.view() });
   }
@@ -291,7 +320,7 @@ class Game {
   droneAt(r, x) { return this.S.players.find(p => p.drone && p.drone.r === r && p.drone.x === x); }
   isFree(r, x) {
     const t = this.terrain(r, x);
-    return t != null && t !== '#' && !this.S.tokens[r + ',' + x] && !this.at(r, x) && !this.droneAt(r, x);
+    return t != null && t !== '#' && this.known(r, x) && !this.S.tokens[r + ',' + x] && !this.at(r, x) && !this.droneAt(r, x);
   }
   has(mod) { return !!this.cfg.mods && this.cfg.mods.includes(mod); }
   ok(p) { return p.alive && p.size !== 'E' && p.dmg.length < this.room(p); }
@@ -362,7 +391,8 @@ class Game {
     };
     for (const pl of S.players) for (const [i, size] of [...CREW[pl.kind]].entries())
       S.pieces.push({ id: S.pieces.length, owner: pl.id, size, ...(size === 'B' ? { num: i + 1 } : {}), r: 0, x: -1, waiting: true, alive: true, dmg: [], die: 0, played: false, wheels: 0, stop: 0, card: null, shield: 0 });
-    const roads = !this.has('routes') ? [2, 3, 4, 5] : this.shuffle(this.has('brutale') ? [6, 7, 8, 9] : [2, 3, 4, 5, 6, 7, 8, 9]).slice(0, 4);
+    if (this.has('brume')) S.seen = {};
+    const roads = this.has('brume') ? this.trails() : !this.has('routes') ? [2, 3, 4, 5] : this.shuffle(this.has('brutale') ? [6, 7, 8, 9] : [2, 3, 4, 5, 6, 7, 8, 9]).slice(0, 4);
     S.deck = this.shuffle(roads.map(k => k + 'AB'[this.rnd(2)]));
     const start = this.cfg.start === 'A' || this.cfg.start === 'B' ? this.cfg.start : 'AB'[this.rnd(2)];
     this.lay('1' + start); this.lay(S.deck.shift()); this.lay(S.deck.shift());
@@ -380,6 +410,13 @@ class Game {
       if (tied.length === 1) break;
     }
     S.first = S.active = tied[0].id;
+  }
+  /** Extension Explorateurs : quatre plateaux à embranchements ; avec les Routes infernales, deux de chaque. */
+  trails() {
+    const forks = this.shuffle([10, 11, 12, 13, 14]);
+    if (!this.has('routes')) return forks.slice(0, 4);
+    const others = this.shuffle(this.has('brutale') ? [6, 7, 8, 9] : [2, 3, 4, 5, 6, 7, 8, 9]);
+    return this.shuffle([...forks.slice(0, 2), ...others.slice(0, 2)]);
   }
   /** Chacun garde un chef sur deux, en secret, puis tous les révèlent. */
   *chiefs() {
@@ -937,7 +974,13 @@ class Game {
   }
   /** stop : texte du bouton qui permet de ne pas faire ce pas. */
   *oneStep(v, stop = '') {
-    const S = this.S, first = !S.mv.rolled, back = first && !v.waiting && this.card(v, 7);
+    const S = this.S, first = !S.mv.rolled;
+    if (S.seen && !first && !this.rig(v) && this.stuck(v)) {   // Explorateurs : on finit au fond du cul-de-sac ; il faudra s'écraser au prochain déplacement
+      S.mv.pts = 0; S.mv.halt = true;
+      this.say('order', 'Cul-de-sac : ' + this.name(v) + ' s’arrête au pied des rochers. Son prochain déplacement lui sera fatal.', { piece: v.id });
+      return;
+    }
+    const back = first && !v.waiting && this.card(v, 7);
     S.mv.rolled = true; S.mv.back = back;
     const cells = v.waiting ? [0, 1, 2, 3, 4, 5].map(r => [r, S.base]) : ARC.map(d => step(v.r, v.x, d)).filter(c => c[0] >= 0 && c[0] <= 5);
     const ahead = cells.length;
@@ -1026,12 +1069,13 @@ class Game {
       this.say('order', 'Déjà deux motos ici : ' + this.name(p) + ' est poussée plus loin.', { piece: p.id });
       return yield* this.goTo(p, ...step(r, x, dir), false, dir);
     }
-    if (mv && mv.skid && mv.pts > 0) {
+    const on = mv && mv.pts > 0 && !(S.seen && this.stuck(p));   // au fond d'un cul-de-sac, on ne passe pas à travers l'obstacle
+    if (on && mv.skid) {
       mv.skid = false;
       this.say('order', this.Name(p) + ' dérape et évite ' + this.name(o) + '.', { piece: p.id });
       return;
     }
-    if (mv && here.some(q => q.id === mv.ghost) && mv.pts > 0) {
+    if (on && here.some(q => q.id === mv.ghost)) {
       mv.ghost = null;
       this.say('order', 'Aspiration : ' + this.name(p) + ' traverse ' + this.name(o) + '.', { piece: p.id });
       return;
@@ -1268,11 +1312,11 @@ class Game {
     for (const q of S.pieces) if (q.alive && q.waiting && this.rig(q) && !this.lead(q).waiting) this.kill(q, 'est restée derrière la route');
     for (const pl of S.players) if (pl.drone && pl.drone.x < cut) pl.drone = null;
     for (const k in S.tokens) if (+k.split(',')[1] < cut) { S.danger.out.push({ type: S.tokens[k].type }); delete S.tokens[k]; }
-    for (const all of [S.acid, S.rubble]) for (const k in all) if (+k.split(',')[1] < cut) delete all[k];
-    S.deck.push(old.face[0] + (old.face[1] === 'A' ? 'B' : 'A'));
+    for (const all of [S.acid, S.rubble, S.seen || {}]) for (const k in all) if (+k.split(',')[1] < cut) delete all[k];
+    S.deck.push(old.face.slice(0, -1) + (old.face.endsWith('A') ? 'B' : 'A'));
     S.plates.shift(); S.base += 10;
     this.lay(S.deck.shift());
-    this.say('scroll', 'La route défile : ' + PLATES[S.plates[2].face][0] + (S.last ? ' est le dernier plateau.' : ' apparaît.'));
+    this.say('scroll', 'La route défile : ' + (S.seen ? (S.last ? 'dernier plateau, encore inconnu.' : 'un plateau inconnu se dessine au loin.') : PLATES[S.plates[2].face][0] + (S.last ? ' est le dernier plateau.' : ' apparaît.')));
   }
   finish(p) {
     if (this.ok(p)) { p.x = this.end(); p.waiting = false; this.win(this.S.players[p.owner], 'course'); }

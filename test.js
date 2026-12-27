@@ -2,6 +2,11 @@ require('./engine.js'); require('./bot.js'); require('./reach.js');
 const { Game, step, PLATES } = globalThis.Convois, assert = require('assert');
 // plateaux bien formés
 for (const k in PLATES) { assert.equal(PLATES[k].length, 7); PLATES[k].slice(1).forEach(l => assert.equal(l.length, 10, k)); }
+// plateaux à embranchements : toujours une sortie, quelle que soit la ligne d'entrée
+for (const k in PLATES) if (parseInt(k) > 9) {
+  const at = (r, x) => (r < 0 || r > 5 ? '#' : x > 9 ? 'fin' : PLATES[k][r + 1][x]), out = (r, x) => x > 9 || [5, 0, 1].map(d => step(r, x, d)).some(c => at(...c) !== '#' && out(...c));
+  for (let r = 0; r < 5; r++) assert(out(r, 0), k + ' sans issue depuis la ligne ' + r);
+}
 // géométrie : aller-retour
 for (let r = 0; r < 6; r++) for (let d = 0; d < 6; d++) assert.deepEqual(step(...step(r, 5, d), (d + 3) % 6), [r, 5]);
 // exemple §21
@@ -33,7 +38,7 @@ function check(g) {
 /** Trajets d'un seul appui : une case verte ou blanche est atteinte exactement comme annoncé, sans surprise ni choc. */
 const { reach } = globalThis.ConvoisReach, runs = { go: 0, plus: 0, risk: 0, bad: 0 };
 function drive(g) {
-  const v = g.view(), all = reach(v, g.request, (w, r, x) => g.terrain(r, x));
+  const v = g.view(), all = reach(v, g.request, (w, r, x) => (g.known(r, x) ? g.terrain(r, x) : '°'));
   if (g.request.type === 'move') g.request.options.forEach(o => { if (o.terrain !== '#') assert(all.some(c => c.r === o.r && c.x === o.x), 'case voisine oubliée'); });
   if (!all.length) return false;
   const c = pick(all), id = g.request.piece, p = g.S.pieces[id], sure = c.tone === 'go' || c.tone === 'plus'; runs[c.tone]++;
@@ -78,7 +83,7 @@ for (const [name, ai] of [['hasard', any], ['ordinateur', globalThis.ConvoisBot.
   const st = { course: 0, survie: 0 }; let rounds = 0, ans = 0, types = {};
   const N = +process.argv[2] || 2000;
   for (let s = 0; s < N; s++) {
-    const g = new Game({ names: ['a', 'b', 'c', 'd', 'e', 'f'].slice(0, n), kinds: teams(n, s), seed: s * 7919 + n, cards: s % 4 > 0, quiet: true, mods: [[], ['chefs'], ['routes', 'cartes'], ['routes', 'brutale', 'chefs', 'cartes'], ['cartes'], ['chefs', 'cartes'], ['routes'], ['routes', 'chefs']][s % 8] });
+    const g = new Game({ names: ['a', 'b', 'c', 'd', 'e', 'f'].slice(0, n), kinds: teams(n, s), seed: s * 7919 + n, cards: s % 4 > 0, quiet: true, mods: [[], ['chefs'], ['routes', 'cartes'], ['routes', 'brutale', 'chefs', 'cartes'], ['cartes'], ['chefs', 'cartes'], ['routes'], ['routes', 'chefs']][s % 8].concat(s % 3 === 2 ? ['brume'] : []) });
     let i = 0;
     while (g.request) { types[g.request.type] = (types[g.request.type] || 0) + 1; if (!(ai === any && /move|bonus/.test(g.request.type) && drive(g))) g.answer(ai(g)); check(g); if (++i > 5000) throw Error('sans fin ' + s); }
     st[g.over.how]++; rounds += g.S.round; ans += i;

@@ -13,6 +13,7 @@ const TEXTS = {
     '*': ['Brasier', 'Coûte 1 point. Le véhicule qui y entre prend feu.'],
     x: ['Boue toxique', 'Coûte 2 points. Le véhicule qui y entre est corrodé. Elle n’éteint pas le feu.'],
     '>': ['Tremplin', 'Pris de face, le véhicule saute du nombre de cases du dé de cascade. S’il retombe sur quelqu’un, celui-ci prend un dégât, puis il y a collision. Pris de travers, le véhicule est éliminé.'],
+    '°': ['Terre inconnue', 'Personne n’est encore passé par là. Une case se découvre, pour tout le monde, dès qu’un véhicule arrive à deux cases d’elle.'],
     fin: ['Ligne d’arrivée', 'Le premier véhicule en marche qui la franchit gagne la partie.'],
     suite: ['Plateau suivant', 'Dès qu’un véhicule y entre, un nouveau tronçon apparaît et le plateau arrière disparaît, avec tout ce qui s’y trouve.'],
   },

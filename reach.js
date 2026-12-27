@@ -6,6 +6,7 @@ const { step, ARC, COST } = root.Convois;
 
 /** Entre deux trajets vers la même case, le plus sûr gagne : le moins de dangers, puis le moins de boue.
     v : la vue, q : une demande « move » ou « bonus », terrain(v, r, x) : le sol d'une case.
+    Une case pas encore découverte (extension Explorateurs) a pour sol « ° ».
     Renvoie [{ r, x, tone, end, path }] : tone vaut go (sûr), plus (sûr, avec le bonus de route), risk (danger ou choc en route) ou bad (le véhicule y est éliminé),
     end est faux si le véhicule doit encore avancer après cette case, path liste des étapes { r, x, pts } et 'bonus'. */
 function reach(v, q, terrain) {
@@ -17,6 +18,7 @@ function reach(v, q, terrain) {
     const cells = s.waiting ? [0, 1, 2, 3, 4, 5].map(r => [r, v.base]) : ARC.map(d => step(s.r, s.x, d)).filter(c => c[0] >= 0 && c[0] <= 5);
     if (s.back) for (const d of [2, 3, 4]) { const c = step(s.r, s.x, d); if (c[0] >= 0 && c[0] <= 5 && c[1] >= v.base) cells.push(c); }
     for (const [r, x] of cells) {
+      if (x < limit && terrain(v, r, x) === '°') continue;   // Explorateurs : on ne vise qu'une case découverte
       const n = { ...s, r, x, waiting: false, back: false }, out = x >= limit, t = out ? null : terrain(v, r, x), token = v.tokens[r + ',' + x];
       if (truck) {   // le camion écrase tout et ne s'arrête jamais
         const wall = t === '#', bare = token && token !== '?';
@@ -46,6 +48,7 @@ function reach(v, q, terrain) {
         if (n.skid && n.pts > 0) n.skid = false; else if (here.some(p => p.id === n.ghost) && n.pts > 0) n.ghost = null; else { n.risk = true; n.w += 10; stop = true; }
       }
       const more = !n.pts && !stop && n.road && !n.used && !mv.wheel && road > 0;
+      if (v.seen && !out && ARC.map(d => step(r, x, d)).every(([a, b]) => a < 0 || a > 5 || b < limit && terrain(v, a, b) === '#')) { n.risk = true; n.w += 50; stop = true; }   // cul-de-sac : on n'en ressort pas
       n.end = stop || !n.pts;
       n.dead = flip || n.end && !stop && !more && v.players.some(p => p.drone && p.drone.r === r && p.drone.x === x);
       const rest = full && !n.pts ? { ...n, risk: true, w: n.w + 10 } : n;   // déjà deux motos : elle s'arrêterait avant

@@ -305,6 +305,17 @@ g = D({ dice: six, pieces: [[0, 2, 11], away] }); P(g, 0).wheels = 4; g.answer({
 // Une seule moto encore là suffit à rester en jeu, et une moto qui passe la ligne gagne
 g = D({ dice: [1, 5, 5, 5], pieces: [[0, 2, 29], away], last: true }); ride(g); g.go(1); assert.equal(g.over.how, 'course'); g.end0();
 
+/* ---------- Explorateurs : carte cachée et culs-de-sac ---------- */
+const X = o => { const g = sit({ mods: ['brume'], dice: [3, 5, 5, 5], plates: ['1A', '10A', '11A'], road: 0, ...o }); g.S.seen = {}; g.look(); return g; };
+// On découvre à deux cases, en roulant, et ce qui est inconnu ne fuit pas dans la vue
+g = X({ pieces: [[0, 2, 11], [5, 4, 3]], tokens: { '2,14': 'mine', '1,13': 'huile' } });
+assert(g.known(2, 13) && !g.known(2, 14) && !g.known(0, 5)); assert.deepEqual(g.view().tokens, {}); start(g);
+{ const hid = (w, r, x) => (g.known(r, x) ? g.terrain(r, x) : '°'); assert(globalThis.ConvoisReach.reach(g.view(), g.request, hid).every(c => g.known(c.r, c.x))); }
+g.go(0); assert(g.known(1, 13)); assert.deepEqual(Object.keys(g.view().tokens), ['1,13']); assert(!g.isFree(1, 19)); done++;
+// Au fond d'un cul-de-sac, le véhicule s'arrête et perd ses points
+g = X({ pieces: [[0, 5, 15], [5, 4, 3]] }); start(g); g.go(1); assert.deepEqual(pos(g, 0), [5, 16, true]); assert(g.log.some(l => l.text.startsWith('Cul-de-sac'))); g.end0();
+// S'il doit repartir de là, il s'écrase
+g = X({ pieces: [[0, 5, 16], [5, 4, 3]] }); start(g); assert(g.request.options.every(o => o.terrain === '#')); g.answer({ option: 0 }); assert.equal(P(g, 0).alive, false); g.end0();
 /* ---------- module C : le Mastodonte ---------- */
 // Joueur A : tracteur 0, tourelle 1, citerne 2 ; joueur B : S 3, M 4, L 5
 const C3 = o => sit({ mods: ['camion'], kinds: ['camion', 'convoi'], dice: [1, 5, 5, 5], ...o }), rigs = [[0, 2, 13], [1, 2, 12], [2, 2, 11]];
