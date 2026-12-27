@@ -44,7 +44,7 @@ const TEXTS = {
     corrosion: ['Corrodé', 'Un point de moins à chaque déplacement, avec un minimum de 1. Une Réparation nettoie la corrosion.'],
     bouclier: ['Bouclier', 'Le prochain dégât de ce véhicule sera annulé, jusqu’à la fin de la manche suivante.'],
     horsservice: ['Hors service', 'Deux dégâts : le véhicule ne roule plus et ne tire plus. Un dégât de plus le détruit. Une Réparation peut le remettre en marche.'],
-    joue: ['A joué', 'Ce véhicule a reçu un dé et ne roulera plus cette manche, sauf en roue libre une fois que tous les véhicules de son joueur ont joué.'],
+    joue: ['A joué', 'Ce véhicule a reçu un dé et ne roulera plus cette manche, sauf en roue libre une fois que tous les véhicules de son joueur ont joué : deux fois au plus, quatre pour une moto.'],
   },
   piece: {
     L: ['Petit véhicule (S)', 'Difficile à toucher : 2 fois sur 6. En collision, un plus gros que lui peut faire relancer les dés.'],
@@ -62,7 +62,7 @@ const TEXTS = {
     turbo: ['Turbo', 'Ajoute la valeur du dé dépensé au déplacement.'],
     derapage: ['Dérapage', 'Le premier véhicule rencontré est traversé sans collision, s’il reste un point pour continuer.'],
     reparation: ['Réparation', 'Retire un dégât, le feu ou la corrosion d’un de tes véhicules.'],
-    ralliement: ['Ralliement', 'Une moto qui n’a pas reçu le dé avance de deux cases.'],
+    ralliement: ['Ralliement', 'Une autre moto que celle qui a reçu le dé avance de deux cases.'],
     abordage: ['Abordage', 'Sacrifie une moto voisine d’un véhicule adverse, qui prend un dégât. Impossible à la première manche.'],
     renfort: ['Renfort', 'Une moto perdue revient au début du plateau arrière.'],
     roquette: ['Roquette', 'Tire sur un véhicule ou une épave à trois cases au plus d’une section du camion. Impossible à la première manche.'],
@@ -71,7 +71,7 @@ const TEXTS = {
     atelier: ['Atelier', 'Retire un dégât d’une section, le feu ou la corrosion du camion.'],
   },
   de: {
-    mouvement: ['Dé de mouvement', 'Chacun en lance quatre par manche. Un dé fait rouler un véhicule d’autant de points, ou paie un ordre. En gris : déjà dépensé.'],
+    mouvement: ['Dé de mouvement', 'Chacun en lance quatre par manche, six pour la Meute. Un dé fait rouler un véhicule d’autant de points, ou paie un ordre. En gris : déjà dépensé.'],
     route: ['Dé de route', 'Lancé une fois par manche. Un véhicule resté sur la route pendant tout son déplacement peut avancer d’autant de cases en plus.'],
     tir: ['Dé de tir', 'Il montre les tailles touchées. S : 2 fois sur 6, M : 3 sur 6, L : 4 sur 6.'],
     collision: ['Dé de collision', 'Il dit qui est poussé : celui du dessous, déjà sur la case (4 fois sur 6), ou celui du dessus, qui vient d’arriver (2 fois sur 6).'],

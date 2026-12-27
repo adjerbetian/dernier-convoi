@@ -238,6 +238,8 @@ class Game {
   }
   /** Le coup en cours a-t-il été joué avec les règles d'avant le format 4 ? cfg.avant : nombre de ces coups. */
   before() { return this.answers.length <= (this.cfg.avant || 0); }
+  /** Nombre de dés de mouvement d'un joueur. cfg.quatre : nombre de coups joués quand la Meute n'en avait que quatre (voir migration.js). */
+  handSize(pl) { return pl.kind === 'meute' && this.answers.length > (this.cfg.quatre || 0) ? 6 : 4; }
   roll(die) { return (die === 'tir' && this.before() ? OLD_SHOT : DICE[die])[this.rnd(6)]; }
   /** Attend que ce joueur lance ces dés, puis renvoie les résultats. ask : pourquoi il les lance. */
   *toss(player, dice, ask, extra) {
@@ -367,11 +369,12 @@ class Game {
     if (this.has('chefs')) yield* this.chiefs();
     if (this.has('cartes')) yield* this.draft();
     // Premier joueur : total le plus faible, les ex æquo relancent.
-    const sum = p => p.dice.reduce((a, d) => a + d.v, 0);
+    // Seuls les quatre premiers dés comptent : les dés en plus de la Meute fausseraient la comparaison.
+    const sum = p => p.dice.slice(0, 4).reduce((a, d) => a + d.v, 0);
     let tied = S.players;
     for (;;) {
       for (const p of tied) p.dice = [];
-      for (const p of tied) yield* this.four(p, tied.length < S.n ? 'Égalité ! Relance tes quatre dés.' : 'Lance tes quatre dés. Le plus petit total commence.', true);
+      for (const p of tied) yield* this.hand(p, tied.length < S.n ? 'Égalité ! Relance tes %d dés.' : 'Lance tes %d dés. Le plus petit total commence' + (this.handSize(p) > 4 ? ', sur les quatre premiers.' : '.'), true);
       const low = Math.min(...tied.map(sum));
       tied = tied.filter(p => sum(p) === low);
       if (tied.length === 1) break;
@@ -412,11 +415,12 @@ class Game {
     for (const [p, id] of given) p.card = { id, used: false };
     for (const pl of crews) this.say('order', 'Améliorations ' + of(pl.name) + ' : ' + S.pieces.filter(p => p.owner === pl.id).map(p => KIND[p.size] + ' ' + CARDS[p.card.id][0]).join(', ') + '.');
   }
-  *four(p, ask, total) {
+  /** Lance tous les dés de mouvement d'un joueur. ask : la consigne, où %d devient le nombre de dés. total : pour désigner le premier joueur. */
+  *hand(p, ask, total) {
     this.S.active = p.id;
-    const v = yield* this.toss(p.id, Array(4).fill('mouvement'), ask);
+    const n = this.handSize(p), v = yield* this.toss(p.id, Array(n).fill('mouvement'), ask.replace('%d', n === 6 ? 'six' : 'quatre'));
     p.dice = v.map(v => ({ v, used: null }));
-    this.say('dice', p.name + ' lance ses dés' + (total ? ', total ' + v.reduce((a, b) => a + b) : '') + '.', { roller: p.id, dice: v.map(v => ['mouvement', v]) });
+    this.say('dice', p.name + ' lance ses dés' + (total ? ', total ' + v.slice(0, 4).reduce((a, b) => a + b) + (n > 4 ? ' sur les quatre premiers' : '') : '') + '.', { roller: p.id, dice: v.map(v => ['mouvement', v]) });
   }
   lay(face) {
     const S = this.S, base = S.base + S.plates.length * 10;
@@ -446,7 +450,7 @@ class Game {
         S.active = S.first; S.turn = 1; S.road = 0;
         if (S.round > 1) for (const p of S.players) p.dice = [];
         this.say('round', 'Manche ' + S.round + '. ' + S.players[S.first].name + (S.round > 1 ? ' commence.' : ' a le plus petit total et commence.'));
-        if (S.round > 1) for (let i = 0; i < S.n; i++) { const p = S.players[(S.first + i) % S.n]; if (p.alive) yield* this.four(p, 'Nouvelle manche : lance tes quatre dés.'); }
+        if (S.round > 1) for (let i = 0; i < S.n; i++) { const p = S.players[(S.first + i) % S.n]; if (p.alive) yield* this.hand(p, 'Nouvelle manche : lance tes %d dés.'); }
         for (const p of S.players) if (p.alive && p.chief === 'maelle') yield* this.luck(p);
         S.active = S.first;
         [S.road] = yield* this.toss(S.first, ['route'], 'Tu es premier joueur : lance le dé de route.');
@@ -485,6 +489,7 @@ class Game {
   /* ---------- 9. tour ---------- */
   *takeTurn(pl) {
     if (pl.kind === 'camion') return yield* this.truckTurn(pl);
+    if (pl.kind === 'meute' && pl.dice.length > 4) return yield* this.packTurn(pl);
     const S = this.S, mine = this.fleet(pl.id), fresh = mine.filter(p => !p.played), wheel = !fresh.length;
     const dice = () => pl.dice.map((d, i) => d.used ? -1 : i).filter(i => i >= 0);
     const a = yield { type: 'assign', player: pl.id, wheel, dice: dice(), pieces: (wheel ? mine.filter(p => p.wheels < 2) : fresh).map(p => p.id) };
@@ -495,14 +500,9 @@ class Game {
     if (wheel) {
       die.used = 'roue libre'; v.wheels++;
       this.say('assign', pl.name + ' joue ' + this.name(v) + ' en roue libre.', { piece: v.id });
-      S.mv = { id: v.id, pts: 1, road: false, skid: false, halt: false, wheel: true, safe: [v.r, v.x, v.waiting] };
-      if (yield* this.blaze(v)) {
-        yield* this.oneStep(v);
-        if (!S.mv.halt && this.card(v, 6)) { S.mv.pts = 1; S.mv.more = true; yield* this.oneStep(v, 'S’arrêter là'); }
-      }
-      yield* this.settle(v);
+      yield* this.freewheel(v);
     } else if (pl.kind === 'meute') {
-      return yield* this.packTurn(pl, v, die, fresh, dice);
+      return yield* this.oldPackTurn(pl, v, die, fresh, dice);
     } else {
       die.used = v.size; v.played = true; v.die = die.v;
       this.say('assign', pl.name + ' affecte un ' + die.v + ' à son ' + KIND[v.size] + '.', { piece: v.id });
@@ -523,6 +523,16 @@ class Game {
     if (this.ok(v) && !v.waiting && S.round > 1) yield* this.shoot(pl, v.r, v.x, v, twice, v.size === 'B' ? [v] : null);
     v.charge = false;
   }
+  /** Roue libre : une seule case, quel que soit le terrain. */
+  *freewheel(v) {
+    const S = this.S;
+    S.mv = { id: v.id, pts: 1, road: false, skid: false, halt: false, wheel: true, safe: [v.r, v.x, v.waiting] };
+    if (yield* this.blaze(v)) {
+      yield* this.oneStep(v);
+      if (!S.mv.halt && this.card(v, 6)) { S.mv.pts = 1; S.mv.more = true; yield* this.oneStep(v, 'S’arrêter là'); }
+    }
+    yield* this.settle(v);
+  }
   /** Fait rouler un véhicule qui a reçu un dé : cartes, feu, corrosion, puis déplacement. */
   *advanceBy(v, n, boost) {
     const heat = yield* this.blaze(v);
@@ -534,8 +544,37 @@ class Game {
   }
 
   /* ---------- module D : la Meute ---------- */
-  /** Un dé pour une ou deux motos, un ordre, puis chacune roule de la valeur entière du dé, et une seule tire. */
-  *packTurn(pl, v, die, fresh, dice) {
+  /** Deux dés par tour, un par moto ; une fois par manche, le second paie un ordre à la place. Puis chaque moto roule et tire, dans l'ordre choisi. */
+  *packTurn(pl) {
+    const S = this.S, runs = [], dice = () => pl.dice.map((d, i) => d.used ? -1 : i).filter(i => i >= 0);
+    let boost = null;
+    for (let second = false; ; second = true) {
+      const mine = this.fleet(pl.id), fresh = mine.filter(p => !p.played), wheel = !fresh.length, able = wheel ? mine.filter(p => p.wheels < 4) : fresh;
+      if (!able.length || !dice().length) break;
+      const a = yield { type: 'assign', player: pl.id, wheel, dice: dice(), pieces: able.map(p => p.id), second }, v = S.pieces[a.piece], die = pl.dice[a.die];
+      if (second) S.mate = v.id === S.car ? null : v.id; else S.car = v.id;
+      if (wheel) { die.used = 'roue libre'; v.wheels++; } else { die.used = 'Moto ' + v.num; v.played = true; v.die = die.v; }
+      this.say('assign', pl.name + (wheel ? ' joue ' + this.name(v) + ' en roue libre.' : ' affecte un ' + die.v + ' à sa moto ' + v.num + '.'), { piece: v.id });
+      runs.push({ v, n: die.v, wheel });
+      if (second) break;
+      if (wheel) continue;   // pas d'ordre en roue libre
+      boost = yield* this.order(pl, v, dice(), [v]);
+      if (boost.given) break;
+    }
+    if (runs.length > 1 && runs[0].v !== runs[1].v) {
+      const { token } = yield* this.choose(pl.id, S.car, 'Quelle moto roule et tire en premier ?', runs.map(({ v, wheel, n }) => ({ ...this.bike(v), text: 'Moto ' + v.num + (wheel ? ', en roue libre' : ', avec le ' + n) })));
+      if (token !== runs[0].v.id) runs.reverse();
+    }
+    for (const { v, n, wheel } of runs) {
+      if (!this.ok(v)) continue;
+      S.car = v.id; if (S.mate === v.id) S.mate = null;
+      if (wheel) yield* this.freewheel(v); else { yield* this.advanceBy(v, n, boost || { pts: 0 }); yield* this.settle(v); }
+      S.mv = null;
+      if (S.round > 1) yield* this.shoot(pl, 0, 0, null, false, [v]);
+    }
+  }
+  /** Tour d'avant le format 5, pour les manches commencées avec quatre dés : un dé pour une ou deux motos, un ordre, et une seule tire. */
+  *oldPackTurn(pl, v, die, fresh, dice) {
     const S = this.S, left = fresh.filter(p => p !== v), team = [v];
     die.used = 'Motos';
     if (left.length) {
@@ -739,7 +778,7 @@ class Game {
     const a = yield { type: 'order', player: pl.id, piece: v.id, orders };
     if (a.order == null) return res;
     const d = pl.dice[a.die];
-    d.used = a.order; pl.order = a.order;
+    d.used = a.order; pl.order = a.order; res.given = true;
     if (a.order === 'turbo') {
       res.pts = d.v;
       if (team && team.length > 1) res.who = (yield* this.choose(pl.id, v.id, 'Quelle moto prend le Turbo ?', team.map(p => this.bike(p)))).token;

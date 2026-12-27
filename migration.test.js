@@ -31,4 +31,22 @@ for (let s = 0; s < 80; s++) {
   assert.equal(now.v, FORMAT); assert.equal(replay(now), JSON.stringify([g.S, g.request, g.over])); assert.equal(replay(now), replay(old));
 }
 assert(flips > 20);
-console.log('200 parties converties sans changement de plateau');
+// Format 4 : la Meute finit sa manche avec quatre dés, puis en lance six.
+let six = 0;
+for (let s = 0; s < 80; s++) {
+  const cfg = { names: ['a', 'b'], seed: s * 7919 + 5, start: null, cards: true, mods: ['meute'], kinds: ['convoi', 'meute'] }, log = [];
+  let g = new Game({ ...cfg, quatre: 1e9 });
+  for (let i = 0; g.request && i < s * 3; i++) {
+    const a = globalThis.ConvoisBot.choose(g);
+    g.answer(a); log.push(JSON.stringify(a));
+    if (i % 17 === 5 && g.canUndo()) { g = g.undone(); log.push(UNDO); }
+  }
+  const old = { v: 4, cfg, bots: [false, false], log }, now = upgrade(old);
+  assert.equal(now.v, FORMAT); assert.equal(replay(now), JSON.stringify([g.S, g.request, g.over])); assert.equal(replay(now), replay(old));
+  g = new Game(now.cfg, g.answers);
+  const round = g.S.round;
+  while (g.request && g.S.players[1].dice.length !== 6 && g.S.round < round + 2) g.answer(globalThis.ConvoisBot.choose(g));
+  if (g.S.players[1].dice.length === 6) { assert(!round || g.S.round === round + 1); assert.equal(g.S.players[0].dice.length % 4, 0); six++; }
+}
+assert(six > 20);
+console.log('280 parties converties sans changement de plateau');

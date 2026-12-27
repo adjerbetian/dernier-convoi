@@ -290,6 +290,18 @@ g = D({ dice: [1, 6, 5, 5], pieces: [[0, 2, 11], away] }); ride(g, 'Une seule', 
 // Brûlure, et tremplin : deux dés de cascade, on choisit
 g = D({ mods: ['meute', 'routes'], plates: ['1A', '7A', '4B'], pieces: [[0, 1, 11], [1, 5, 11], away], fire: [0], rolls: [['brasier', 'brulure']] }); ride(g); assert.equal(P(g, 0).alive, false); g.end0();
 g = D({ mods: ['meute', 'routes'], plates: ['1A', '7A', '4B'], pieces: [[0, 1, 11], [1, 5, 11], away], rolls: [['cascade', 2], ['cascade', 4]] }); ride(g); g.go(1); pickOn(g, '4 cases'); assert.deepEqual(pos(g, 0), [1, 16, true]); g.end0();
+// Six dés : deux par tour, un par moto ; chacune roule puis tire, dans l'ordre choisi
+const six = [2, 2, 5, 5, 5, 3];
+g = D({ dice: six, pieces: [[0, 2, 11], [1, 3, 11], [6, 2, 14]], rolls: [['tir', 'M'], ['tir', 'M']], dmg: [{ type: 'bosse' }, { type: 'bosse' }] });
+g.answer({ die: 1, piece: 0 }); g.answer({ order: null }); assert.deepEqual([g.request.type, g.request.second, g.request.pieces], ['assign', true, [1]]); g.answer({ die: 0, piece: 1 });
+pickOn(g, 'Moto 2, avec le 2'); assert.equal(g.request.piece, 1); g.go(1, 1); g.answer({ yes: false }); assert.deepEqual([g.request.type, g.request.piece], ['shoot', 1]); g.answer({ target: 6 }); assert.equal(P(g, 6).dmg.length, 1);
+assert.equal(g.request.piece, 0); g.go(1, 1); g.answer({ yes: false }); assert.deepEqual([g.request.type, g.request.piece], ['shoot', 0]); g.answer({ target: 6 }); assert.equal(P(g, 6).dmg.length, 2); g.end0();
+// Le deuxième dé sur un ordre : une seule moto roule
+g = D({ dice: six, pieces: [[0, 2, 11], [1, 3, 11], away] }); g.answer({ die: 1, piece: 0 }); g.answer({ order: 'turbo', die: 0 }); assert.equal(g.S.mv.pts, 4); g.go(1, 1, 1, 1); g.answer({ yes: false }); assert.equal(g.S.players[0].dice.filter(d => d.used).length, 2); g.end0();
+// Une seule moto : un dé, puis quatre roues libres, et le sixième dé est perdu
+g = D({ dice: six, pieces: [[0, 2, 11], away] }); g.answer({ die: 1, piece: 0 }); g.answer({ order: null }); assert.deepEqual([g.request.wheel, g.request.second], [true, true]); g.answer({ die: 0, piece: 0 }); g.go(1, 1); g.answer({ yes: false }); assert(g.S.mv.wheel); g.go(1);
+assert.deepEqual([pos(g, 0), P(g, 0).wheels], [[2, 14, true], 1]); g.end0();
+g = D({ dice: six, pieces: [[0, 2, 11], away] }); P(g, 0).wheels = 4; g.answer({ die: 0, piece: 0 }); g.answer({ order: null }); assert.equal(g.request.type, 'move'); g.go(1, 1); g.answer({ yes: false }); g.end0();
 // Une seule moto encore là suffit à rester en jeu, et une moto qui passe la ligne gagne
 g = D({ dice: [1, 5, 5, 5], pieces: [[0, 2, 29], away], last: true }); ride(g); g.go(1); assert.equal(g.over.how, 'course'); g.end0();
 

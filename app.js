@@ -863,13 +863,14 @@ function panel(q, me, any, veil, done) {
     }).join('');
   }
   if (kind === 'roll') { ask = q.ask; act = `<button class="go throw" data-act="roll">${q.dice.length > 1 ? 'Lancer les dés' : 'Lancer le dé'}</button>`; }
-  if (kind === 'assign') { dice = q.dice; ask = pl.kind === 'camion' ? 'Choisis un dé pour ton camion : 1 ou 2 donne 1 point, 3 ou 4 donne 2, 5 ou 6 donne 3.' : pl.kind === 'meute' ? (q.wheel ? 'Roue libre : choisis un dé à dépenser et une moto qui avance d’une case.' : 'Choisis un dé et une moto. Tu pourras en ajouter une deuxième.') : q.wheel ? 'Roue libre : choisis un dé à dépenser et un véhicule qui avance d’une case.' : 'Choisis un dé et le véhicule qui le reçoit.'; }
+  const pack6 = pl.kind === 'meute' && pl.dice.length > 4;   // un dé par moto, deux par tour
+  if (kind === 'assign') { dice = q.dice; ask = pl.kind === 'camion' ? 'Choisis un dé pour ton camion : 1 ou 2 donne 1 point, 3 ou 4 donne 2, 5 ou 6 donne 3.' : pl.kind === 'meute' ? (q.wheel ? (q.second ? 'Deuxième dé, en roue libre' : 'Roue libre') + ' : choisis un dé à dépenser et une moto qui avance d’une case.' : q.second ? 'Deuxième dé : choisis-le, puis la moto qui le reçoit.' : pack6 ? 'Premier dé : choisis-le, puis la moto qui le reçoit.' : 'Choisis un dé et une moto. Tu pourras en ajouter une deuxième.') : q.wheel ? 'Roue libre : choisis un dé à dépenser et un véhicule qui avance d’une case.' : 'Choisis un dé et le véhicule qui le reçoit.'; }
   if (kind === 'order') {
     const o = sel.order && q.orders[sel.order];
-    ask = !o ? 'Veux-tu donner un ordre avant de rouler ?' : sel.die == null ? ORDER[sel.order] + ' : choisis le dé à dépenser.' : sel.order === 'frappe' ? 'Touche la case où poser ton drone. En jaune, il aura un adversaire en ligne de mire.' : 'Touche ce que tu veux retirer.';
+    ask = !o ? (pack6 ? 'Ton deuxième dé : une autre moto, ou un ordre ?' : 'Veux-tu donner un ordre avant de rouler ?') : sel.die == null ? ORDER[sel.order] + ' : choisis le dé à dépenser.' : sel.order === 'frappe' ? 'Touche la case où poser ton drone. En jaune, il aura un adversaire en ligne de mire.' : 'Touche ce que tu veux retirer.';
     if (o && sel.die == null) dice = o.dice;
     const ranges = ordersOf(pl);
-    act = Object.keys(ranges).map(k => `<button data-act="order:${k}" data-help="ordre:${k}" class="${sel.order === k ? 'on' : ''}" ${q.orders[k] ? '' : 'disabled'}>${ORDER[k]} <small>${span(ranges[k])}</small></button>`).join('') + '<button class="go" data-act="none">Rouler sans ordre</button>';
+    act = Object.keys(ranges).map(k => `<button data-act="order:${k}" data-help="ordre:${k}" class="${sel.order === k ? 'on' : ''}" ${q.orders[k] ? '' : 'disabled'}>${ORDER[k]} <small>${span(ranges[k])}</small></button>`).join('') + '<button class="go" data-act="none">' + (pack6 ? 'Jouer une autre moto' : 'Rouler sans ordre') + '</button>';
   }
   if (kind === 'move') {
     const mv = v.mv;
@@ -878,7 +879,7 @@ function panel(q, me, any, veil, done) {
     if (q.stop) act = `<button class="go" data-act="stop">${esc(q.stop)}</button>`;
   }
   if (kind === 'bonus') { key = ways(q); ask = 'Bonus de route : avance encore de ' + q.n + (q.n > 1 ? ' cases' : ' case') + ', ou arrête-toi là.'; act = '<button class="go" data-act="yes">Prendre le bonus</button><button data-act="no">S’arrêter là</button>'; }
-  if (kind === 'shoot') { ask = q.rocket ? 'Roquette : choisis ta cible.' : q.pack ? (pl.kind === 'camion' ? 'Une section de ton camion peut tirer.' : 'Une de tes motos peut tirer.') : q.piece == null ? 'Ton drone peut tirer.' : 'Tu peux tirer.'; act = q.targets.map((id, i) => { const p = byId(id); return `<button class="${p.owner === me ? '' : 'go'}" data-act="target:${id}">Tirer sur ${esc(nameOf(p))} (${q.odds[i]} sur 6)</button>`; }).join('') + '<button data-act="none">Ne pas tirer</button>'; }
+  if (kind === 'shoot') { ask = q.rocket ? 'Roquette : choisis ta cible.' : q.pack ? (pl.kind === 'camion' ? 'Une section de ton camion peut tirer.' : (pack6 ? 'Ta moto ' + byId(q.piece).num : 'Une de tes motos') + ' peut tirer.') : q.piece == null ? 'Ton drone peut tirer.' : 'Tu peux tirer.'; act = q.targets.map((id, i) => { const p = byId(id); return `<button class="${p.owner === me ? '' : 'go'}" data-act="target:${id}">Tirer sur ${esc(nameOf(p))} (${q.odds[i]} sur 6)</button>`; }).join('') + '<button data-act="none">Ne pas tirer</button>'; }
   if (kind === 'reroll') { const p = byId(q.pushed); ask = cap(nameOf(p)) + ' va être poussé' + ('EBUC'.includes(p.size) ? 'e' : '') + ' vers l’' + DIRS[q.dir] + '. ' + (q.why ? q.why + ' peut' : 'Tu as le plus gros véhicule : tu peux') + ' exiger une relance.'; act = '<button class="go" data-act="yes">Relancer</button><button data-act="no">Garder ce résultat</button>'; }
   if (!q) {
     if (v.over) { ask = v.over.text; act = '<button class="go" data-act="again">Nouvelle partie</button>'; }
