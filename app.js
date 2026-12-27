@@ -846,6 +846,21 @@ function moveName(q, o) {
   return (p.waiting ? 'Ligne ' + ROWS[o.r] : o.r === p.r ? 'Avant' : o.r < p.r ? 'Avant-gauche' : 'Avant-droite') + ' : ' + what;
 }
 const ILL = { fire: 'feu', acid: 'corrosion' };
+/** Effet de chaque ordre en une phrase courte, pour le tableau de commande. Le détail est dans aide.js ; l'ordre spécial d'un chef a son texte dans CHIEFS. */
+const EFFECT = {
+  frappe: 'Pose ton drone sur une case libre, puis tire.', turbo: 'Ajoute la valeur de ce dé au déplacement.', derapage: 'Traverse le premier véhicule rencontré.', reparation: 'Retire un dégât, le feu ou la corrosion.',
+  ralliement: 'Une autre moto avance de deux cases.', abordage: 'Sacrifie une moto pour abîmer un véhicule voisin.', renfort: 'Ramène une moto perdue à l’arrière.',
+  roquette: 'Tire jusqu’à trois cases du camion.', gaz: 'Le camion gagne 2 points.', largage: 'Fais exploser ta dernière remorque.', atelier: 'Retire un dégât, le feu ou la corrosion.',
+};
+/** Tableau de commande : un ordre par quart, ses valeurs de dé dans le losange du coin, et l'ordre spécial d'un chef en bandeau. Une fois l'ordre choisi, il reste seul. */
+function orderBoard(q, pl, ranges) {
+  const boss = pl.chief && CHIEFS[pl.chief], free = pl.dice.filter(d => !d.used).map(d => d.v);
+  const why = k => !free.some(n => ranges[k].includes(n)) ? 'Pas de dé pour ça' : shown.round === 1 && /frappe|roquette|abordage/.test(k) ? 'Pas à la manche 1' : 'Inutile pour l’instant';
+  return `<div class="orders ${sel.order ? 'slim' : ''}">${Object.keys(ranges).map(k => {
+    const l = ranges[k], own = boss && boss.special === k;
+    return `<button data-act="order:${k}" data-help="ordre:${k}" class="${own ? 'boss' : ''} ${sel.order === k ? 'on' : ''}" ${q.orders[k] ? '' : 'disabled'}><i class="gem" role="img" aria-label="Dé ${span(l)}"><u>${l.length > 1 ? l[0] + '-' + l[l.length - 1] : l[0]}</u></i><b>${own ? esc(boss.title) : ORDER[k]}</b><span>${q.orders[k] ? esc(own ? boss.about : EFFECT[k]) : why(k)}</span></button>`;
+  }).join('')}</div>`;
+}
 function panel(q, me, any, veil, done) {
   const pl = shown.players[me], v = shown, kind = q && q.type;
   let ask = '', act = '', dice = [], key = [];
@@ -870,7 +885,7 @@ function panel(q, me, any, veil, done) {
     ask = !o ? (pack6 ? 'Ton deuxième dé : une autre moto, ou un ordre ?' : 'Veux-tu donner un ordre avant de rouler ?') : sel.die == null ? ORDER[sel.order] + ' : choisis le dé à dépenser.' : sel.order === 'frappe' ? 'Touche la case où poser ton drone. En jaune, il aura un adversaire en ligne de mire.' : 'Touche ce que tu veux retirer.';
     if (o && sel.die == null) dice = o.dice;
     const ranges = ordersOf(pl);
-    act = Object.keys(ranges).map(k => `<button data-act="order:${k}" data-help="ordre:${k}" class="${sel.order === k ? 'on' : ''}" ${q.orders[k] ? '' : 'disabled'}>${ORDER[k]} <small>${span(ranges[k])}</small></button>`).join('') + '<button class="go" data-act="none">' + (pack6 ? 'Jouer une autre moto' : 'Rouler sans ordre') + '</button>';
+    act = orderBoard(q, pl, ranges) + (o ? `<button data-act="order:${sel.order}">Autre ordre</button>` : '<button class="go" data-act="none">' + (pack6 ? 'Jouer une autre moto' : 'Rouler sans ordre') + '</button>');
   }
   if (kind === 'move') {
     const mv = v.mv;

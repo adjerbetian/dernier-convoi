@@ -94,6 +94,21 @@ header label{font-size:15px}#viewpick{max-width:190px}#round{font-size:15px}#pee
 .line button.face{background:var(--c)}.face i{width:8px;height:8px;border-radius:50%;background:var(--t);place-self:center}
 .face:disabled{opacity:1}.spent{display:grid;justify-items:center;gap:2px;font-size:13px;color:var(--dim)}.spent .face{width:36px;height:36px;padding:4px;border-width:2px;opacity:.5}.spent .face i,.mini .face i{width:5px;height:5px}
 .on{outline:4px solid var(--ink);outline-offset:2px}
+/* tableau de commande : tôle sombre boulonnée, quatre quarts de papier, un losange de dé par coin */
+.orders{position:relative;display:grid;grid-template-columns:1fr 1fr;gap:3px;width:100%;max-width:560px;padding:12px;background:var(--ink);clip-path:polygon(16px 0,calc(50% - 60px) 0,calc(50% - 52px) 5px,calc(50% + 52px) 5px,calc(50% + 60px) 0,calc(100% - 16px) 0,100% 16px,100% calc(100% - 16px),calc(100% - 16px) 100%,16px 100%,0 calc(100% - 16px),0 16px)}
+.line .orders button{position:relative;display:grid;align-content:center;gap:3px;min-height:96px;padding:12px 10px;border:0;border-radius:0;box-shadow:none;background:var(--paper);color:var(--ink);text-align:left;font:600 15px/1.2 "Barlow Semi Condensed","Arial Narrow",sans-serif;transform:none}
+.orders button:nth-child(odd):not(.boss){text-align:right;padding-left:14px}.orders button:nth-child(even){padding-right:14px}
+.orders button:nth-child(-n+2):not(.boss){padding-top:38px}.orders button:nth-child(3),.orders button:nth-child(4){padding-bottom:38px}
+.orders b{font:400 17px/1.05 var(--title)}.orders button:not(:disabled) b{color:#b5341c}
+.gem{position:absolute;width:37px;height:37px;display:grid;place-items:center;background:#ffb21f;border:3px solid var(--ink);box-shadow:0 0 0 2px #ffb21f;transform:rotate(45deg);font:400 14px/1 var(--title);color:var(--ink)}.gem u{transform:rotate(-45deg);text-decoration:none;white-space:nowrap}
+.orders button:nth-child(odd) .gem{left:2px}.orders button:nth-child(even) .gem{right:2px}
+.orders button:nth-child(-n+2) .gem{top:2px}.orders button:nth-child(3) .gem,.orders button:nth-child(4) .gem{bottom:2px}
+.line .orders button.boss{grid-column:1/-1;min-height:64px;padding:10px 12px 10px 66px;background:var(--soft)}.line .orders .boss .gem{left:10px;right:auto;top:calc(50% - 19px);bottom:auto}
+.line .orders button:disabled{opacity:1;background:#d9c9ae;color:var(--dim)}.orders :disabled .gem{background:#a99a86;box-shadow:0 0 0 2px #a99a86;color:var(--dim)}
+.line .orders button.on{outline:0;background:#ffb21f}.orders .on .gem{background:var(--paper)}
+.orders.slim{grid-template-columns:1fr}.orders.slim button:not(.on){display:none}.line .orders.slim button.on{min-height:64px;padding:10px 12px 10px 66px;text-align:left}.line .orders.slim .gem{left:10px;right:auto;top:calc(50% - 19px);bottom:auto}
+/* téléphone debout : la route cède de la place pour que le tableau et ses boutons tiennent à l'écran */
+@media(max-width:560px) and (orientation:portrait){body:not(.tv) #game:has(.orders:not(.slim)) #board.three{height:clamp(62vw,100dvh - 530px,46svh)}body:not(.tv) #game:has(.orders:not(.slim) .boss) #board.three{height:clamp(62vw,100dvh - 620px,46svh)}}
 .cards{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
 .card{padding:4px 8px 8px;text-align:left;background:#fff;border:var(--bd);border-radius:8px;display:grid;gap:2px;align-content:start;font-size:15px;line-height:1.2}
 button.card{box-shadow:0 0 0 4px var(--c)}button.card.on{background:var(--soft);outline-offset:4px}
