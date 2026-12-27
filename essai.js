@@ -12,7 +12,7 @@ const errors = [], bad = t => { errors.push(t); console.log('✗ ' + t); };
   const open = async (name, width, height, at = '') => {
     const c = await browser.newContext({ viewport: { width, height } });
     // accès aux cases de la route, dessinées dans un canvas
-    await c.route('**/app.js*', async r => { const x = await r.fetch(), s = await x.text(), mark = 'function receive(m) {'; if (!s.includes(mark)) bad('repère introuvable dans app.js : ' + mark); await r.fulfill({ response: x, body: s.replace(mark, 'window.essai = () => ({ keys: board.picks.map(p => p.pick), pick, n: msg && msg.n, busy, over: msg && !msg.request });\n' + mark) }); });
+    await c.route('**/app.js*', async r => { const x = await r.fetch(), s = await x.text(), mark = 'function receive(m) {'; if (!s.includes(mark)) bad('repère introuvable dans app.js : ' + mark); await r.fulfill({ response: x, body: s.replace(mark, 'window.essai = () => ({ keys: board.picks.map(p => p.pick), pick, n: msg && msg.n, busy, moving: !!trip, over: msg && !msg.request });\n' + mark) }); });
     await c.addInitScript(() => { window.requestAnimationFrame = f => setTimeout(() => f(performance.now()), 300); });
     const p = await c.newPage(); p.setDefaultTimeout(45000);
     p.on('pageerror', e => bad(name + ' : ' + e.message));
@@ -49,12 +49,13 @@ const errors = [], bad = t => { errors.push(t); console.log('✗ ' + t); };
     }
     if (last < 40) bad(players + ' joueurs : la partie n’avance pas (' + last + ' coups)');
     let n;
-    for (let i = 0; i < 60; i++) { await nap(250); n = await Promise.all(all.map(p => p.evaluate(() => essai().n))); if (new Set(n).size === 1) break; }   // les écrans lents rattrapent
+    for (let i = 0; i < 60; i++) { await nap(250); const s = await Promise.all(all.map(p => p.evaluate(() => essai()))); n = s.map(e => e.n); if (new Set(n).size === 1 && !s.some(e => e.busy || e.moving)) break; }   // les écrans lents rattrapent, et un trajet en cours se termine
     if (new Set(n).size > 1) bad('les écrans ne sont pas d’accord : ' + n);
     for (const p of all) await p.look('en jeu');
     for (const p of all.slice(1)) await p.context().close();   // machine lente : un seul écran pour la suite
     const before = n[0]; await a.reload({ waitUntil: 'domcontentloaded' }); await a.waitForFunction(() => window.essai && essai().n != null);
-    if (await a.evaluate(() => essai().n) !== before) bad('la page rafraîchie a perdu la partie');
+    const after = await a.evaluate(() => essai().n);
+    if (after !== before) bad('la page rafraîchie a perdu la partie : ' + before + ' coups avant, ' + after + ' après');
     console.log(players + ' joueurs : ' + n[0] + ' coups sur trois écrans');
     await a.context().close();
   }
