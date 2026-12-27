@@ -1016,9 +1016,9 @@ function pick(what) {
 
 /* ---------- barre du haut ---------- */
 $('quit').onclick = () => { if (location.hash) location.hash = ''; else home(); };
-/* Plein écran : absent sur iPhone, où le navigateur ne le permet pas aux pages. */
+/* Plein écran : absent sur iPhone, où le navigateur ne le permet pas aux pages, et dans l'appli installée, qui s'ouvre déjà ainsi. */
 const wide = () => document.fullscreenElement || document.webkitFullscreenElement, root = document.documentElement;
-$('full').hidden = !(root.requestFullscreen || root.webkitRequestFullscreen);
+$('full').hidden = matchMedia('(display-mode: fullscreen)').matches || !(root.requestFullscreen || root.webkitRequestFullscreen);
 $('full').onclick = async () => {
   try { if (wide()) await (document.exitFullscreen || document.webkitExitFullscreen).call(document); else await (root.requestFullscreen || root.webkitRequestFullscreen).call(root, { navigationUI: 'hide' }); } catch { $('full').hidden = true; }
 };

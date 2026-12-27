@@ -12,6 +12,10 @@ Sans Internet, sur le même Wi-Fi : `node server.js` sur un ordinateur (Node.js 
 
 Toute personne qui a le code d'une partie peut jouer pour n'importe quel joueur : c'est voulu, pour partager un seul téléphone.
 
+## Appli installable
+
+`manifest.webmanifest` et `icones/` permettent d'installer le jeu depuis le navigateur (Chrome : menu ⋮ → « Installer »), avec son icône et sans barre d'adresse. Il n'y a volontairement pas de service worker : l'appli charge toujours la version en ligne et se recharge comme une page ouverte. `icone-android-512.png` est rognée en rond ou en carré par le téléphone : garder le dessin dans le cercle central (80 % de la largeur).
+
 ## Mise en ligne
 
 Chaque arrivée sur `main` déclenche `.github/workflows/en-ligne.yml` : tests, publication du site avec un nouveau `?v=…`, puis `mise-en-ligne.js`, qui installe les règles d'accès, convertit toutes les parties de la base au format actuel (`migration.js`) et écrit le numéro de version dans la base. Les pages ouvertes le voient et se rechargent ; la partie reprend où elle en était.
