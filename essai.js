@@ -31,7 +31,7 @@ const errors = [], bad = t => { errors.push(t); console.log('✗ ' + t); };
     await a.look('accueil'); await a.click('#new');
     for (let i = 2; i < players; i++) await a.click('#add-seat');
     if (await a.locator('#mods input:not(:checked)').count() !== 1) bad('toutes les extensions devraient être cochées, sauf la variante brutale');
-    if (players > 2) { await a.selectOption('#team2', 'meute'); await a.selectOption('#team3', 'camion'); }
+    if (players > 2) { await a.selectOption('#team2', 'meute'); await a.click('[data-take="camion:3"]'); }
     await a.look('creation'); await a.click('#setup .go'); await a.waitForSelector('#game:not([hidden])');
     const code = await a.evaluate(() => location.hash), all = [a, await open('couche ' + players, 844, 390, code), await open('tele ' + players, 1920, 1080, code)];
     await nap(500); await all[2].selectOption('#viewpick', 'plateau');
