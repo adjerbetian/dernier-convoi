@@ -6,6 +6,8 @@ for (const k in PLATES) { assert.equal(PLATES[k].length, 7); PLATES[k].slice(1).
 for (const k in PLATES) if (parseInt(k) > 9) {
   const at = (r, x) => (r < 0 || r > 5 ? '#' : x > 9 ? 'fin' : PLATES[k][r + 1][x]), out = (r, x) => x > 9 || [5, 0, 1].map(d => step(r, x, d)).some(c => at(...c) !== '#' && out(...c));
   for (let r = 0; r < 5; r++) assert(out(r, 0), k + ' sans issue depuis la ligne ' + r);
+  if (parseInt(k) < 20) for (let r = 0; r < 6; r++) for (let x = 0; x < 10; x++) if (at(r, x) !== '#') assert([5, 0, 1].some(d => at(...step(r, x, d)) !== '#'), k + ' : cul-de-sac');
+  assert(PLATES[k].slice(1).join('').match(/[?!]/g).length <= 8, k + ' : trop de dangers pour la pioche');
 }
 // géométrie : aller-retour
 for (let r = 0; r < 6; r++) for (let d = 0; d < 6; d++) assert.deepEqual(step(...step(r, 5, d), (d + 3) % 6), [r, 5]);

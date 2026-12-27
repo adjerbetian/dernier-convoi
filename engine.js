@@ -45,7 +45,7 @@ const MODS = {
   chefs: { name: 'Chefs', about: 'Chaque joueur choisit un chef, avec un atout et un ordre spécial.' },
   cartes: { name: 'Améliorations', about: 'Chaque véhicule reçoit une carte, choisie au départ parmi celles qui circulent.' },
   meute: { name: 'La Meute', about: 'Un joueur remplace son convoi par cinq motos. Une place de plus à table.' },
-  brume: { name: 'Explorateurs', about: 'La carte se découvre à 2 cases des véhicules. La route se sépare, et certaines branches sont des culs-de-sac.' },
+  brume: { name: 'Explorateurs', about: 'La carte se découvre à 2 cases des véhicules. La route se sépare, et certaines branches sont barrées de dangers.' },
   camion: { name: 'Le Mastodonte', about: 'Un joueur remplace son convoi par un camion à deux remorques, qui écrase tout. Une place de plus à table.' },
 };
 const MAX_WRECKS = 5;
@@ -116,17 +116,28 @@ const PLATES = {
   '8B': ['Digue', 'xxxx###xxx', '.==?===>=.', '==>===?===', '===?=====?', '.====?==..', 'xxx###xxxx'],
   '9A': ['Dépôt de carburant', '...!..#...', '=?==?==*==', '==?=#=?===', '==*==?==?=', '=?==>=====', '..#...!*..'],
   '9B': ['Faille', '##...!.###', '==?=x==>==', '=>==#=====', '===?##=?==', '==x=#==*=?', '##..!..###'],
-  // extension Explorateurs : la route se sépare, et certaines branches ne mènent nulle part
-  '10A': ['Fourche', '..====?=..', '====?=====', '==########', '==########', '===?==?###', '..=====###'],
-  '10B': ['Impasse nord', '..==?==###', '=====?=###', '==#######=', '==##~####=', '====~?====', '..#...=?=.'],
-  '11A': ['Trident', '.=====?=#.', '==#######=', '===??=??==', '==#######=', '===~~=~===', '..#.~~.#..'],
-  '11B': ['Pont coupé', '...===?...', '==.#####==', '=======###', '====?==###', '==.#####==', '...==?=...'],
-  '12A': ['Dédale', '..#==?=#..', '===#=##===', '==#==?===#', '===##=##?=', '==?==#====', '..=?=##.=.'],
-  '12B': ['Champ de mines', '..~~~~~~..', '==~#####==', '==######==', '==######==', '==?!??!?==', '..#?#=#?..'],
-  '13A': ['Boucle', '..=====?==', '===######=', '==#==?=##=', '==#=##=##=', '====####==', '..#===?=#.'],
-  '13B': ['Grand cul-de-sac', '..########', '========##', '==?=?===##', '==######==', '==.=?=.===', '..######..'],
-  '14A': ['Delta', '.==?====?.', '===##=###=', '==####==?#', '==###===##', '===##=####', '.==?====?.'],
-  '14B': ['Route emportée', '.....?====', '==.=####==', '=====?####', '======####', '==~~####==', '..~~~~!...'],
+  // extension Explorateurs : la route se sépare ; certaines branches sont barrées de dangers, aucune n'est fermée
+  '10A': ['Fourche', '..====~==.', '====?=~===', '==######==', '==######==', '====??====', '..==??==..'],
+  '10B': ['Barrage nord', '..==???=..', '====???===', '==######==', '==######==', '===~=~====', '..#.~..!..'],
+  '11A': ['Trident', '..=~~==~..', '==#######=', '===??==?==', '==#######=', '====?=====', '..==?==#..'],
+  '11B': ['Pont miné', '...~=~=...', '==.####.==', '===??=?===', '===??=?===', '==.####.==', '...~=~=...'],
+  '12A': ['Chicane', '..=??==.~.', '===??=====', '==####=##=', '==###==##=', '=======??=', '..#.~==??.'],
+  '12B': ['Champ de mines', '..~~~~~~..', '==~####~==', '==######==', '==######==', '===?=?=?==', '..!#?#!#..'],
+  '13A': ['Boucle', '..===?==..', '=====?====', '===####===', '===####===', '===??=====', '..=??==~..'],
+  '13B': ['Rideau', '..==??==..', '====??====', '====??====', '====??====', '====.~====', '..#.~..#..'],
+  '14A': ['Delta', '.....==?..', '=======?==', '==.==.====', '==??======', '==??==~===', '..??...#..'],
+  '14B': ['Route emportée', '.....====.', '===.==##==', '====##?===', '====??====', '==~~??~===', '..~~##.~..'],
+  // anciens plateaux à culs-de-sac : seulement pour les parties commencées avec eux (cfg.impasses, voir migration.js)
+  '20A': ['Fourche', '..====?=..', '====?=====', '==########', '==########', '===?==?###', '..=====###'],
+  '20B': ['Impasse nord', '..==?==###', '=====?=###', '==#######=', '==##~####=', '====~?====', '..#...=?=.'],
+  '21A': ['Trident', '.=====?=#.', '==#######=', '===??=??==', '==#######=', '===~~=~===', '..#.~~.#..'],
+  '21B': ['Pont coupé', '...===?...', '==.#####==', '=======###', '====?==###', '==.#####==', '...==?=...'],
+  '22A': ['Dédale', '..#==?=#..', '===#=##===', '==#==?===#', '===##=##?=', '==?==#====', '..=?=##.=.'],
+  '22B': ['Champ de mines', '..~~~~~~..', '==~#####==', '==######==', '==######==', '==?!??!?==', '..#?#=#?..'],
+  '23A': ['Boucle', '..=====?==', '===######=', '==#==?=##=', '==#=##=##=', '====####==', '..#===?=#.'],
+  '23B': ['Grand cul-de-sac', '..########', '========##', '==?=?===##', '==######==', '==.=?=.===', '..######..'],
+  '24A': ['Delta', '.==?====?.', '===##=###=', '==####==?#', '==###===##', '===##=####', '.==?====?.'],
+  '24B': ['Route emportée', '.....?====', '==.=####==', '=====?####', '======####', '==~~####==', '..~~~~!...'],
 };
 /** Ordres d'un joueur et valeurs de dé de chacun. */
 const ordersOf = pl => (pl.kind === 'meute' ? PACK_DICE : pl.kind === 'camion' ? TRUCK_DICE : pl.chief ? CHIEFS[pl.chief].dice : ORDER_DICE);
@@ -413,7 +424,7 @@ class Game {
   }
   /** Extension Explorateurs : quatre plateaux à embranchements ; avec les Routes infernales, deux de chaque. */
   trails() {
-    const forks = this.shuffle([10, 11, 12, 13, 14]);
+    const forks = this.shuffle(this.cfg.impasses ? [20, 21, 22, 23, 24] : [10, 11, 12, 13, 14]);
     if (!this.has('routes')) return forks.slice(0, 4);
     const others = this.shuffle(this.has('brutale') ? [6, 7, 8, 9] : [2, 3, 4, 5, 6, 7, 8, 9]);
     return this.shuffle([...forks.slice(0, 2), ...others.slice(0, 2)]);

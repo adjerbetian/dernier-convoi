@@ -58,4 +58,12 @@ for (let s = 0; s < 40; s++) {
   while (neuf.S.round < 1) neuf.answer({ roll: true });
   assert.deepEqual(neuf.S.players.map(p => p.dice.length), s % 2 ? [4, 6] : [6, 4]);
 }
-console.log('320 parties converties sans changement de plateau');
+// Format 6 : une partie Explorateurs garde ses plateaux à culs-de-sac ; une partie neuve n'en tire plus.
+for (let s = 0; s < 20; s++) {
+  const cfg = { names: ['a', 'b'], seed: s * 7919 + 9, start: null, cards: true, mods: s % 2 ? ['brume'] : ['brume', 'routes'] }, log = [], g = new Game({ ...cfg, impasses: true });
+  for (let i = 0; g.request && i < 5 + s * 12; i++) { const a = globalThis.ConvoisBot.choose(g); g.answer(a); log.push(JSON.stringify(a)); }
+  const old = { v: 6, cfg, bots: [false, false], log }, now = upgrade(old), faces = c => new Game(c).S.plates.map(p => parseInt(p.face));
+  assert.equal(now.v, FORMAT); assert.equal(replay(now), JSON.stringify([g.S, g.request, g.over])); assert.equal(replay(now), replay(old));
+  assert(faces(now.cfg).every(n => n < 10 || n > 19)); assert(faces(cfg).every(n => n < 15));
+}
+console.log('340 parties converties sans changement de plateau');

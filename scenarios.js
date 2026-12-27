@@ -306,7 +306,7 @@ g = D({ dice: six, pieces: [[0, 2, 11], away] }); P(g, 0).wheels = 4; g.answer({
 g = D({ dice: [1, 5, 5, 5], pieces: [[0, 2, 29], away], last: true }); ride(g); g.go(1); assert.equal(g.over.how, 'course'); g.end0();
 
 /* ---------- Explorateurs : carte cachée et culs-de-sac ---------- */
-const X = o => { const g = sit({ mods: ['brume'], dice: [3, 5, 5, 5], plates: ['1A', '10A', '11A'], road: 0, ...o }); g.S.seen = {}; g.look(); return g; };
+const X = o => { const g = sit({ mods: ['brume'], dice: [3, 5, 5, 5], plates: ['1A', '20A', '21A'], road: 0, ...o }); g.S.seen = {}; g.look(); return g; };
 // On découvre à deux cases, en roulant, et ce qui est inconnu ne fuit pas dans la vue
 g = X({ pieces: [[0, 2, 11], [5, 4, 3]], tokens: { '2,14': 'mine', '1,13': 'huile' } });
 assert(g.known(2, 13) && !g.known(2, 14) && !g.known(0, 5)); assert.deepEqual(g.view().tokens, {}); start(g);
