@@ -8,8 +8,8 @@ const { Room } = globalThis.ConvoisRoom;
 const PORT = +process.env.PORT || 3000;
 const STORE = process.env.STORE || path.join(__dirname, 'parties.json');
 const FILES = { '/': 'index.html', '/index.html': 'index.html' };
-for (const f of ['style.css', 'engine.js', 'dice.js', 'cards.js', 'reach.js', 'bot.js', 'room.js', 'board.js', 'aide.js', 'three.min.js', 'board3d.js', 'config.js', 'migration.js', 'cloud.js', 'app.js', 'qrcode.js']) FILES['/' + f] = f;
-const TYPE = { html: 'text/html', css: 'text/css', js: 'text/javascript' };
+for (const f of ['style.css', 'engine.js', 'dice.js', 'cards.js', 'reach.js', 'bot.js', 'room.js', 'board.js', 'aide.js', 'three.min.js', 'board3d.js', 'config.js', 'migration.js', 'cloud.js', 'app.js', 'qrcode.js', 'manifest.webmanifest', 'icones/icone-192.png', 'icones/icone-512.png', 'icones/icone-android-512.png', 'icones/icone-apple-180.png']) FILES['/' + f] = f;
+const TYPE = { html: 'text/html', css: 'text/css', js: 'text/javascript', webmanifest: 'application/manifest+json', png: 'image/png' };
 const MAX_ROOMS = 300, KEEP = 14 * 864e5;
 
 const rooms = new Map();   // code -> { room, seen }
@@ -57,7 +57,7 @@ const server = http.createServer(async (req, res) => {
     const url = req.url.split('?')[0];
     if (req.method === 'GET' && Object.hasOwn(FILES, url)) {
       const f = FILES[url];
-      res.writeHead(200, { 'content-type': TYPE[f.split('.').pop()] + '; charset=utf-8', 'cache-control': 'no-cache' });
+      res.writeHead(200, { 'content-type': TYPE[f.split('.').pop()] + (f.endsWith('.png') ? '' : '; charset=utf-8'), 'cache-control': 'no-cache' });
       return res.end(fs.readFileSync(path.join(__dirname, f)));
     }
     if (url === '/api/info' && !process.env.SANS_ARBITRE) return json(200, { app: 'convois', urls: addresses() });
