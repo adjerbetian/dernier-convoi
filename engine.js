@@ -267,8 +267,8 @@ class Game {
   }
   /** Le coup en cours a-t-il été joué avec les règles d'avant le format 4 ? cfg.avant : nombre de ces coups. */
   before() { return this.answers.length <= (this.cfg.avant || 0); }
-  /** Nombre de dés de mouvement d'un joueur. cfg.quatre : nombre de coups joués quand la Meute n'en avait que quatre (voir migration.js). */
-  handSize(pl) { return pl.kind === 'meute' && this.answers.length > (this.cfg.quatre || 0) ? 6 : 4; }
+  /** Nombre de dés de mouvement d'un joueur. cfg.quatre : nombre de coups joués quand la Meute n'en avait que quatre (voir migration.js) ; absent d'une partie neuve. */
+  handSize(pl) { return pl.kind === 'meute' && this.answers.length > (this.cfg.quatre ?? -1) ? 6 : 4; }
   roll(die) { return (die === 'tir' && this.before() ? OLD_SHOT : DICE[die])[this.rnd(6)]; }
   /** Attend que ce joueur lance ces dés, puis renvoie les résultats. ask : pourquoi il les lance. */
   *toss(player, dice, ask, extra) {

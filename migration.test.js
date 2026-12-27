@@ -49,4 +49,13 @@ for (let s = 0; s < 80; s++) {
   if (g.S.players[1].dice.length === 6) { assert(!round || g.S.round === round + 1); assert.equal(g.S.players[0].dice.length % 4, 0); six++; }
 }
 assert(six > 20);
-console.log('280 parties converties sans changement de plateau');
+// Format 5 : une Meute premier joueur garde les quatre dés de son tout premier lancer. Une partie neuve en a six d'emblée.
+for (let s = 0; s < 40; s++) {
+  const cfg = { names: ['a', 'b'], seed: s * 7919 + 7, start: null, cards: true, mods: ['meute'], kinds: s % 2 ? ['convoi', 'meute'] : ['meute', 'convoi'] }, log = [], g = new Game({ ...cfg, quatre: 0 }), neuf = new Game(cfg);
+  for (let i = 0; g.request && i < 2 + s * 6; i++) { const a = globalThis.ConvoisBot.choose(g); g.answer(a); log.push(JSON.stringify(a)); }
+  const old = { v: 5, cfg, bots: [false, false], log }, now = upgrade(old);
+  assert.equal(now.v, FORMAT); assert.equal(replay(now), JSON.stringify([g.S, g.request, g.over])); assert.equal(replay(now), replay(old));
+  while (neuf.S.round < 1) neuf.answer({ roll: true });
+  assert.deepEqual(neuf.S.players.map(p => p.dice.length), s % 2 ? [4, 6] : [6, 4]);
+}
+console.log('320 parties converties sans changement de plateau');

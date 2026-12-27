@@ -6,7 +6,7 @@
 (function (root) {
 'use strict';
 const { Game } = root.Convois;
-const FORMAT = 5, UNDO = 'annule';
+const FORMAT = 6, UNDO = 'annule';
 
 const STEPS = {
   /** 2 → 3 : les cartes danger et dégât se retournent. On ajoute ces gestes après chaque coup qui en demandait. */
@@ -37,6 +37,8 @@ const STEPS = {
     const done = g.log.reduce((n, e) => n + (e === UNDO ? -1 : 1), 0);
     return { ...g, v: 5, cfg: { ...g.cfg, quatre: done } };
   },
+  /** 5 → 6 : au format 5, une Meute qui lançait les dés la toute première n'en avait encore que quatre. Les parties commencées ainsi gardent ce lancer. */
+  5(g) { return { ...g, v: 6, cfg: { ...g.cfg, quatre: g.cfg.quatre || 0 } }; },
 };
 /** Amène une partie au format actuel. Lève une erreur si elle est illisible. */
 function upgrade(g) {
@@ -47,7 +49,7 @@ function upgrade(g) {
 function replay(g) {
   const answers = [];
   for (const e of g.log) if (e === UNDO) answers.pop(); else answers.push(JSON.parse(e));
-  const game = new Game({ ...g.cfg, ...(g.v < 4 && { avant: 1e9 }), ...(g.v < 5 && { quatre: 1e9 }) }, answers);
+  const game = new Game({ ...g.cfg, ...(g.v < 4 && { avant: 1e9 }), ...(g.v < 5 ? { quatre: 1e9 } : g.v < 6 && { quatre: g.cfg.quatre || 0 }) }, answers);
   return JSON.stringify([game.S, game.request, game.over]);
 }
 root.ConvoisMigration = { FORMAT, UNDO, STEPS, upgrade, replay };
