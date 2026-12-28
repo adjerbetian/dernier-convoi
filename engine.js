@@ -84,7 +84,7 @@ const RIG_ABOUT = {
 const FREE = size => Object.keys(RIG[size]).filter(o => o !== 'soin');
 /** Nombre de marqueurs Décombres. */
 const RUBBLE = 8;
-/** Les chefs : un pouvoir (perk), leurs jetons Ordre par manche (gems), les valeurs de leurs ordres (dice) et leurs ordres propres (specials : nom interne, titre, effet).
+/** Les chefs : un pouvoir (perk), leurs jetons Ordre pour toute la partie (gems), les valeurs de leurs ordres (dice) et leurs ordres propres (specials : nom interne, titre, effet).
     Une liste de valeurs vide : l'ordre ne se donne qu'avec un jeton. needs : extension sans laquelle ce chef n'est pas distribué. */
 const ANY = [1, 2, 3, 4, 5, 6];
 const CHIEFS = {
@@ -181,7 +181,7 @@ const TITLE = { frappe: 'Frappe', turbo: 'Turbo', derapage: 'Dérapage', reparat
 const faces = l => (!l.length ? 'jeton seulement' : l.length === 6 ? 'tout dé' : l.length === 1 ? String(l[0]) : l[0] + ' à ' + l[l.length - 1]);
 /** Un chef en quelques lignes, pour le choisir. */
 const resume = c => ['Pouvoir : ' + c.perk, ...c.specials.map(([k, title, about]) => title + ' (' + faces(c.dice[k]) + ') : ' + about),
-  Object.keys(TITLE).map(k => TITLE[k] + ' : ' + (c.dice[k] ? faces(c.dice[k]) : 'non')).join(' · ') + '.', 'Jetons Ordre par manche : ' + c.gems + '.'];
+  Object.keys(TITLE).map(k => TITLE[k] + ' : ' + (c.dice[k] ? faces(c.dice[k]) : 'non')).join(' · ') + '.', 'Jetons Ordre pour toute la partie : ' + c.gems + '.'];
 /** Points que coûte l'entrée dans un terrain. */
 const COST = { '~': 2, x: 2 };
 
@@ -460,7 +460,7 @@ class Game {
     const n = this.cfg.names.length;
     const make = o => { const pile = []; for (const k in o) for (let i = 0; i < o[k]; i++) pile.push(k === 'embardee' ? { type: k, dir: i } : { type: k }); return this.shuffle(pile); };
     const S = this.S = {
-      n, players: this.cfg.names.map((name, id) => ({ id, name, alive: true, dice: [], order: null, drone: null, chief: null, kind: (this.cfg.kinds || [])[id] || 'convoi', gems: 0, marks: [] })),
+      n, players: this.cfg.names.map((name, id) => ({ id, name, alive: true, dice: [], order: null, drone: null, chief: null, kind: (this.cfg.kinds || [])[id] || 'convoi', gems: 0, due: 0, marks: [] })),
       pieces: [], tokens: {}, rubble: {}, plates: [], base: 0, laid: 0, last: false,
       danger: { pile: make(this.has('routes') ? { ...DANGER, ...DANGER_A } : DANGER), out: [] }, damage: { pile: make(DAMAGE), out: [] },
       scars: { pile: make(Object.fromEntries(Object.entries(SCARS).map(([k, [, n]]) => [k, n]))), out: [] },
@@ -552,13 +552,20 @@ class Game {
   }
 
   /* ---------- 8. manche ---------- */
+  /** Jetons Ordre d'un joueur au début d'une manche : ils valent pour toute la partie.
+      cfg.recharge : nombre de coups joués quand ils revenaient encore à chaque manche. Ensuite, il reste ce qui n'a pas été dépensé depuis le départ (due). */
+  purse(p) {
+    const all = p.chief ? CHIEFS[p.chief].gems : 0;
+    if (this.S.round === 1) p.due = all;
+    p.gems = this.S.round > 1 && this.answers.length <= (this.cfg.recharge || 0) ? all : (p.due = Math.max(0, p.due));
+  }
   *play() {
     yield* this.setup();
     const S = this.S;
     try {
       for (;;) {
         S.round++;
-        for (const p of S.players) { p.order = null; p.gems = p.chief ? CHIEFS[p.chief].gems : 0; p.marks = []; p.steer = 0; }
+        for (const p of S.players) { p.order = null; this.purse(p); p.marks = []; p.steer = 0; }
         for (const p of S.pieces) { p.die = 0; p.played = false; p.wheels = 0; p.blaze = null; }
         S.active = S.first; S.turn = 1; S.road = 0;
         if (S.round > 1) for (const p of S.players) p.dice = [];
@@ -886,7 +893,7 @@ class Game {
       const a = yield { type: 'order', player: pl.id, piece: v.id, orders };
       if (a.order == null) return res;
       let n;
-      if (a.gem === true) { gem = false; pl.gems--; pl.marks.push(a.order); n = ranges[a.order][0] || 0; this.say('order', pl.name + ' pose un jeton Ordre.', { piece: v.id }); }
+      if (a.gem === true) { gem = false; pl.gems--; pl.due--; pl.marks.push(a.order); n = ranges[a.order][0] || 0; this.say('order', pl.name + ' pose un jeton Ordre.', { piece: v.id }); }
       else { const d = pl.dice[a.die]; coin = false; d.used = a.order; pl.order = a.order; n = d.v; }
       res.given = true;
       yield* this.give(a, n, pl, v, res);
@@ -1065,7 +1072,7 @@ class Game {
     if (tk) {
       const fresh = !tk.up;
       if (fresh) {
-        if (this.boss(p) === 'ferraille') { S.players[p.owner].gems++; this.say('order', CHIEFS.ferraille.name + ' gagne un jeton Ordre.', { piece: p.id }); }
+        if (this.boss(p) === 'ferraille') { S.players[p.owner].gems++; S.players[p.owner].due++; this.say('order', CHIEFS.ferraille.name + ' gagne un jeton Ordre.', { piece: p.id }); }
         yield* this.turnOver(p, 'danger', this.Name(p) + ' arrive sur un danger. Retourne la carte !', [r, x]);
         tk.up = true; this.info++;
         this.say('token', DANGER_NAME[tk.type] + ' révélée en ' + this.where(r, x) + '.', { cell: [r, x], token: tk.type, card: { kind: 'danger', type: tk.type } });

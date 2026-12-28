@@ -866,7 +866,7 @@ function kit(pl) {
   return `<details class="kit" ${kitOpen ? 'open' : ''}><summary>${c ? chiefPortrait(pl.chief, pl.id) + '<span>' + esc(c.name) + ', ' + esc(c.role) + '</span>' : 'Améliorations'}</summary>${c ? `<p><b>Pouvoir.</b> ${esc(c.perk)}</p>${c.specials.map(([k, title, about]) => `<p><b>${esc(title)} (${faces(c.dice[k])}).</b> ${esc(about)}</p>`).join('')}` : ''}${cars.flatMap(p => upgrades(p).map(card => `<p><span data-help="carte:${card.id}" class="upg u-${upgradeKind(card.id)} ${card.used ? 'tilt' : ''}">${upgradeIcon(card.id)}${KIND[p.size]} · ${esc(CARDS[card.id][0])}</span> ${esc(CARDS[card.id][1] + use(card))}</p>`)).join('')}</details>`;
 }
 $('panel').addEventListener('toggle', e => { if (e.target.isConnected && e.target.open !== kitOpen) { kitOpen = e.target.open; store.set('fiche', kitOpen); } }, true);
-/** Jetons Ordre encore à dépenser cette manche. */
+/** Jetons Ordre encore à dépenser. */
 const coins = p => (p.gems ? `<span class="coins" data-help="jeu:jeton" role="img" aria-label="Jetons Ordre : ${p.gems}">${'<i>★</i>'.repeat(p.gems)}</span>` : '');
 function crew(p, q, opp = false) {
   const all = roster(p);

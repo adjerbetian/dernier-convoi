@@ -81,7 +81,7 @@ const TEXTS = {
     souffle: ['Dé de brasier : Explosion', 'Le véhicule est éliminé. Le camion perd seulement un ordre.'],
   },
   jeu: {
-    jeton: ['Jeton Ordre', 'Il donne un ordre sans dépenser de dé, en plus de l’ordre de la manche. Un seul par tour, jamais en roue libre, sur un ordre pas encore donné. Il vaut la plus petite valeur admise. Les jetons reviennent à chaque manche.'],
+    jeton: ['Jeton Ordre', 'Il donne un ordre sans dépenser de dé, en plus de l’ordre de la manche. Un seul par tour, jamais en roue libre, sur un ordre pas encore donné. Il vaut la plus petite valeur admise. Les jetons valent pour toute la partie : un jeton dépensé ne revient pas.'],
     manche: ['Manches et tours', 'Une manche compte trois tours par joueur. À chaque tour : un dé pour un véhicule, un ordre si tu veux (un par manche), le déplacement, puis un tir. Pas de tir à la première manche.'],
     go: ['Vert', 'Trajet sûr.'],
     plus: ['Blanc', 'Trajet sûr, à condition de prendre le bonus du dé de route.'],
@@ -99,7 +99,7 @@ for (const c of Object.values(CHIEFS)) for (const [k, title, about] of c.special
 /** Explication d'un élément : [titre, texte], ou rien si on ne le connaît pas. */
 function explain(key) {
   const [kind, id] = key.split(/:(.*)/s), has = o => o && Object.hasOwn(o, id);
-  if (kind === 'chef') { const c = has(CHIEFS) && CHIEFS[id]; return c && [c.name + ', ' + c.role, [c.perk, ...c.specials.map(([k, title, about]) => title + ' (' + faces(c.dice[k]) + ') : ' + about), ...(c.gems == null ? [] : ['Jetons Ordre par manche : ' + c.gems + '.'])].join(' ')]; }
+  if (kind === 'chef') { const c = has(CHIEFS) && CHIEFS[id]; return c && [c.name + ', ' + c.role, [c.perk, ...c.specials.map(([k, title, about]) => title + ' (' + faces(c.dice[k]) + ') : ' + about), ...(c.gems == null ? [] : ['Jetons Ordre pour toute la partie : ' + c.gems + '.'])].join(' ')]; }
   if (kind === 'camion') return has(RIG_ABOUT) && [{ eperon: 'Bélier', soin: 'Réparation (dé de 3)', salve: 'Salve', frappe: 'Frappe', adherence: 'Adhérence', visee: 'Visée', semis: 'Semis' }[id], RIG_ABOUT[id] + ' En panne, il fait seulement avancer le camion.'];
   if (kind === 'carte') return has(CARDS) && [CARDS[id][0], CARDS[id][1] + (CARDS[id][2] ? ' ' + CARDS[id][2] + ' fois par partie.' : '')];
   if (kind === 'sequelle') return has(SCARS) && ['Séquelle : ' + SCARS[id][0], SCARS[id][2]];

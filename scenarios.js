@@ -284,7 +284,7 @@ g.go(0); assert(g.known(1, 13)); assert.deepEqual(Object.keys(g.view().tokens), 
 
 /* ---------- chefs, jetons Ordre ---------- */
 const N = (chief, o) => sit({ mods: ['chefs', 'cartes', 'routes'], plates: ['1A', '4B', '2A'], chiefs: { 0: chief }, dice: [1, 5, 5, 5], pieces: [[0, 2, 11], far], ...o });
-const gems = (g, n) => { g.S.players[0].gems = n; return g; }, coin = (g, name) => g.answer({ order: name, gem: true });
+const gems = (g, n) => { g.S.players[0].gems = g.S.players[0].due = n; return g; }, coin = (g, name) => g.answer({ order: name, gem: true });
 const first = (g, n = 0) => g.answer({ die: n, piece: 0 }), none = g => { if (g.request && g.request.type === 'order') g.answer({ order: null }); };
 // Un jeton par tour, en plus d'un dé, sur un ordre encore libre, et il vaut la plus basse valeur
 g = N('nina'); gems(g, 2); first(g); assert.equal(g.request.type, 'order'); assert.deepEqual(g.request.orders.turbo, { dice: [], gem: true }); assert.equal(g.refuse(g.request, { order: 'turbo', die: 1 }), 'Ordre impossible');
@@ -293,6 +293,12 @@ g = N('nina', { dice: [1, 3, 5, 5] }); gems(g, 1); first(g); g.answer({ order: '
 // Un ordre « étoile » ne se donne qu'avec un jeton ; pas de jeton en roue libre
 g = N('eclair', { dice: [1, 6, 6, 6], pieces: [[0, 2, 11, 1], far] }); gems(g, 0); first(g); assert(!g.request.orders?.reparation); done++;
 g = N('eclair', { dice: [1, 6, 6, 6], pieces: [[0, 2, 11, 1], far] }); gems(g, 1); first(g); g.answer({ order: 'reparation', gem: true, piece: 0, token: 0 }); assert.equal(P(g, 0).dmg.length, 0); done++;
+// Les jetons valent pour toute la partie : rien ne revient à la manche suivante, sauf pour les coups joués avec l'ancienne règle (cfg.recharge)
+{
+  const h = N('plomb'), p = h.S.players[0], next = (round, gone, due) => { h.S.round = round; h.answers = Array(gone).fill({}); p.gems = p.due = due; h.purse(p); return p.gems; };
+  assert.equal(next(1, 5, 0), 3); assert.equal(next(2, 50, 3), 3); assert.equal(next(3, 90, 1), 1); assert.equal(next(4, 120, 0), 0);
+  h.cfg = { ...h.cfg, recharge: 100 }; assert.equal(next(3, 90, -1), 3); assert.equal(next(4, 120, -1), 0); assert.equal(p.due, 0); assert.equal(next(4, 120, 2), 2); done++;
+}
 g = N('eclair'); gems(g, 2); P(g, 0).played = true; g.gen = g.takeTurn(g.S.players[0]); g.advance(); first(g); assert.equal(g.request.type, 'move'); done++;
 // Nina : la cible touche aussi un autre de ses véhicules, le tir réussit sans dé
 g = N('nina', { pieces: [[0, 2, 11], [1, 1, 13], [3, 2, 13]], dmg: [{ type: 'bosse' }] }); first(g); none(g); g.go(1); g.answer({ yes: false }); assert.deepEqual(g.request.odds, [6]); g.answer({ target: 3 }); assert.equal(P(g, 3).dmg.length, 1); g.end0();
