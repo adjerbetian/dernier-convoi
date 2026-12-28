@@ -1,7 +1,7 @@
 /* L'écran : une vue joueur (téléphone), une vue plateau (télé), et les commandes du tour. */
 {
 'use strict';
-const { explain } = ConvoisAide, { BLAZE_SIGN, forPlayer, ROOM, RIG, RIG_ABOUT, faces, CREW, ROWS, DIRS, KIND, of, DAMAGE_NAME, SCARS, MODS, TEAMS, CHIEFS, CARDS, ordersOf, ARC, step } = Convois, { Room, MS } = ConvoisRoom, { Cloud, OLDEST, follow: announced } = ConvoisCloud, { back: cardBack, flip, chiefPortrait, chiefPunchline, upgradeIcon, upgradeKind, upgradeLabel } = ConvoisCards, { throwDice, flat, pips, say } = ConvoisDice, { reach } = ConvoisReach, { Board, Board3D, HomeDemo, GarageDemo, CAR, terrain, portrait } = ConvoisBoard;
+const { explain } = ConvoisAide, { BLAZE_SIGN, forPlayer, ROOM, RIG, RIG_ABOUT, faces, CREW, ROWS, DIRS, KIND, of, DAMAGE_NAME, SCARS, MODS, TEAMS, CHIEFS, CARDS, ordersOf, ARC, step } = Convois, { Room, MS } = ConvoisRoom, { Cloud, playable, follow: announced } = ConvoisCloud, { back: cardBack, flip, chiefPortrait, chiefPunchline, upgradeIcon, upgradeKind, upgradeLabel } = ConvoisCards, { throwDice, flat, pips, say } = ConvoisDice, { reach } = ConvoisReach, { Board, Board3D, HomeDemo, GarageDemo, CAR, terrain, portrait } = ConvoisBoard;
 const Sound = window.ConvoisSound || null;
 const $ = id => document.getElementById(id);
 const esc = s => String(s).replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
@@ -101,7 +101,7 @@ function create(saved) {
 function last() {
   const kept = store.get('partie'), save = store.get('save'), code = store.get('last');
   if (urls) return code && (() => { location.hash = code; });
-  if (direct) return kept && kept.v >= OLDEST && !kept.over && (() => { location.hash = kept.code; });
+  if (direct) return kept && playable(kept.v, kept.saved) && !kept.over && (() => { location.hash = kept.code; });
   return save && (() => local(save));
 }
 $('resume').onclick = () => { try { last()(); } catch { store.set('save', null); home('Cette partie ne peut plus être reprise.'); } };
@@ -179,7 +179,7 @@ function remote(code) {
 /** Partie partagée par la base Firebase (cloud.js) : tous les appareils jouent à égalité. */
 function together(code) {
   const kept = store.get('partie');
-  if (!born && kept && kept.code === code && !(kept.v >= OLDEST)) { store.set('partie', null); history.replaceState(null, '', '#'); return home('Les règles du jeu ont été mises à jour : cette partie ne peut plus être reprise.'); }
+  if (!born && kept && kept.code === code && !playable(kept.v, kept.saved)) { store.set('partie', null); history.replaceState(null, '', '#'); return home('Les règles du jeu ont été mises à jour : cette partie ne peut plus être reprise.'); }
   const start = born || (kept && kept.code === code ? kept : null);
   born = null;
   const tell = why => { if (why) hint(why); };
@@ -398,7 +398,6 @@ board.onHoverCell = cell => {
     if (p.size !== 'E') pills.push(`<span class="sc-pill ${left ? 'ok' : 'bad'}">Intégrité ${left}/${max}</span>`);
     if (p.die) pills.push(`<span class="sc-pill">Dé ${p.die}</span>`);
     if (p.fire) pills.push('<span class="sc-pill bad">🔥 En feu</span>');
-    if (p.acid) pills.push('<span class="sc-pill bad">🧪 Corrodé</span>');
     for (const c of upgrades(p)) pills.push(`<span class="sc-pill">${upgradeIcon(c.id)} ${esc(CARDS[c.id][0])}</span>`);
     if (pcs.length > 1) pills.push(`<span class="sc-pill">+${pcs.length - 1} moto</span>`);
     box.innerHTML = `<div class="sc-head ${pl ? 'c' + pl.id : ''}">${ch ? chiefPortrait(pl.chief, pl.id) : ''}<span>${esc(cap(nameOf(p)))}</span></div>`
@@ -435,7 +434,6 @@ function pieceTip(p) {
   if (p.size !== 'T' && p.size !== 'E' && down(p)) add('etat:horsservice');
   if (p.fire) add('etat:feu');
   if (heat(p)) add('brasier:' + p.blaze[0]);
-  if (p.acid) add('etat:corrosion');
   for (const c of upgrades(p)) add('carte:' + c.id);
   if (spent(p)) add('etat:joue');
   return all;
@@ -538,8 +536,6 @@ function playEventSfx(e) {
     Sound.boom(true); Sound.vibe('boom');
   } else if (e.kind === 'fire') {
     Sound.card('incendie');
-  } else if (e.kind === 'acid') {
-    Sound.card('toxique');
   } else if (e.kind === 'out') {
     Sound.out(); Sound.vibe('boom');
   } else if (e.kind === 'win') {
@@ -856,7 +852,7 @@ const given = x => (x && x.die ? `<span class="face given" role="img" aria-label
 const heat = x => (x.blaze && (x.blaze[1] || !/panique|fournaise/.test(x.blaze[0])) ? BLAZE_SIGN[x.blaze[0]] : '');
 /** Pièce hors du plateau : pas encore partie, ou section du camion qui attend de revenir. */
 const late = x => (semi(x) && shown.pieces.some(p => p.owner === x.owner && !p.waiting) ? 'suit' : 'au départ');
-const ills = x => (x.fire ? ', en feu' : '') + (x.acid ? ', corrodé' : '');
+const ills = x => (x.fire ? ', en feu' : '');
 /** Chef et améliorations d'un joueur, avec leurs effets. */
 let kitOpen = store.get('fiche') !== false;
 function kit(pl) {
@@ -928,7 +924,7 @@ function moveName(q, o) {
   const p = byId(q.piece), what = { '=': 'route', '.': 'bas-côté', '~': 'boue', '#': 'rocher, élimination', '*': 'brasier', x: 'boue toxique', v: 'sol vitrifié', s: 'plaine de sel', '>': 'tremplin' }[o.terrain] || (shown.last ? 'arrivée !' : 'plateau suivant');
   return (p.waiting ? 'Ligne ' + ROWS[o.r] : o.r === p.r ? 'Avant' : o.r < p.r ? 'Avant-gauche' : 'Avant-droite') + ' : ' + what;
 }
-const ILL = { fire: 'feu', acid: 'corrosion' };
+const ILL = { fire: 'feu' };
 /** Effet de chaque ordre en une phrase courte, pour le tableau de commande. Le détail est dans aide.js ; l'ordre spécial d'un chef a son texte dans CHIEFS. */
 const EFFECT = {
   frappe: 'Pose ton drone sur une case libre, puis tire.', turbo: 'Ajoute la valeur de ce dé au déplacement.', derapage: 'Traverse le premier véhicule rencontré.', reparation: 'Retire un dégât ou le feu.',
@@ -1036,7 +1032,7 @@ function panel(q, me, any, veil, done) {
     return `<${tag} data-help="${p ? 'vu:' + p.id : 'piece:' + s}" class="card c${me} ${p ? '' : 'gone'} ${p && sel.piece === p.id ? 'on' : ''} ${p && justAssigned === p.id ? 'just-assigned' : ''} ${spent(p) ? 'spent-car' : ''}" ${can ? `data-act="piece:${p.id}"` : ''}><span class="pic">${picture(s, me)}${given(p)}</span><b>${name}</b>
     <span>${!p ? 'BUC'.includes(s) ? 'Perdue' : 'Éliminé' : down(p) ? 'Hors service' : (p.waiting ? cap(late(p)) : 'En ' + spot(p.r, p.x))}</span>${spent(p) ? '<span class="over" data-help="etat:joue">A joué</span>' : ''}
     ${p ? upgrades(p).map(c => `<span data-help="carte:${c.id}" class="upg u-${upgradeKind(c.id)} ${c.used ? 'tilt' : ''}">${upgradeIcon(c.id)}${CARDS[c.id][0]}</span>`).join('') : ''}
-    ${p ? ['fire', 'acid'].filter(k => p[k]).map(k => fix ? `<button class="dmg" data-act="fix:${p.id},${k}" data-help="etat:${ILL[k]}">${{ fire: 'Éteindre le feu', acid: 'Nettoyer la corrosion' }[k]}</button>` : `<span class="dmg ill-${k}" data-help="etat:${ILL[k]}">${{ fire: 'En feu', acid: 'Corrodé' }[k]}</span>`).join('') : ''}
+    ${p ? ['fire'].filter(k => p[k]).map(k => fix ? `<button class="dmg" data-act="fix:${p.id},${k}" data-help="etat:${ILL[k]}">${'Éteindre le feu'}</button>` : `<span class="dmg ill-${k}" data-help="etat:${ILL[k]}">${'En feu'}</span>`).join('') : ''}
     ${p && semi(p) ? Object.entries(RIG[p.size]).map(([k, title]) => { const ko = p.dmg.some(t => t.order === k); return `<span class="rigo ${ko ? 'ko' : ''}" data-help="camion:${k}">${k === 'soin' ? '3 · ' : ''}${title}${ko ? ' ✕' : ''}</span>`; }).join('') : p ? p.dmg.map((t, j) => fix ? `<button class="dmg" data-act="fix:${p.id},${j}" data-help="${harm(t)}">Retirer ${hurt(t)}</button>` : `<span class="dmg" data-help="${harm(t)}">${hurt(t)}</span>`).join('') : ''}</${tag}>`;
   }).join('');
   justAssigned = null;
@@ -1080,7 +1076,7 @@ function pick(what) {
     const pay = sel.gem ? { gem: true } : { die: sel.die };
     if (paid() && sel.order && sel.order !== 'frappe' && sel.order !== 'reparation') return send({ order: sel.order, ...pay });
     if (k === 'drone') { const [r, x] = arg.split(',').map(Number); return send({ order: 'frappe', ...pay, r, x }); }
-    if (k === 'fix') { const [piece, t] = arg.split(','); return send({ order: 'reparation', ...pay, piece: +piece, token: t === 'fire' || t === 'acid' ? t : +t }); }
+    if (k === 'fix') { const [piece, t] = arg.split(','); return send({ order: 'reparation', ...pay, piece: +piece, token: t === 'fire' ? t : +t }); }
   } else if (q.type === 'move') { if (k === 'stop') return send({ stop: true }); if (k === 'opt') return send({ option: +arg }); }
   else if (q.type === 'shoot') { if (k === 'none') return send({ target: null }); if (k === 'target' || k === 'piece') return send({ target: +arg }); }
   else if (k === 'yes' || k === 'no') return send({ yes: k === 'yes' });

@@ -33,7 +33,7 @@ function check(g) {
   assert.equal(S.scars.pile.length + S.scars.out.length + all.filter(t => t.card).length, 21); assert(![...S.damage.pile, ...S.damage.out].some(t => t.card));
   assert.equal(S.danger.pile.length + S.danger.out.length + Object.values(S.tokens).filter(t => !t.extra).length, g.has('routes') ? 44 : 28);
   const held = S.pieces.flatMap(p => g.cards(p).map(c => c.id)); assert.equal(new Set(held).size, held.length); if (S.cards && S.round) assert.equal(held.length + S.cards.pile.length + S.cards.out.length, 27, 'améliorations perdues');
-  assert(S.pieces.filter(p => p.fire).length <= 16 && g.acids() <= 12); assert(!S.pieces.some(p => !p.alive && (p.fire || p.acid || p.air)));
+  assert(S.pieces.filter(p => p.fire).length <= 16); assert(!S.pieces.some(p => !p.alive && (p.fire || p.air)));
   assert.equal(S.deck.length, 2); assert(S.pieces.filter(p => p.alive && p.size === 'E').length <= 5);
 }
 /** Trajets d'un seul appui : une case verte ou blanche est atteinte exactement comme annoncé, sans surprise ni choc. */
@@ -66,7 +66,7 @@ function any(g) {
     const o = pick([null, ...Object.keys(q.orders)]); if (!o) return { order: null };
     const { dice, gem } = q.orders[o], a = gem && (!dice.length || R(2)) ? { order: o, gem: true } : { order: o, die: pick(dice) };
     if (o === 'frappe') do { a.r = R(6); a.x = S.base + R(30); } while (!g.isFree(a.r, a.x));
-    if (o === 'reparation') { a.piece = pick(q.orders[o].pieces); const p = S.pieces[a.piece]; a.token = pick([...p.dmg.keys(), ...['fire', 'acid'].filter(k => p[k])]); }
+    if (o === 'reparation') { a.piece = pick(q.orders[o].pieces); const p = S.pieces[a.piece]; a.token = pick([...p.dmg.keys(), ...['fire'].filter(k => p[k])]); }
     return a;
   }
   if (q.type === 'move') { const ok = q.options.map((o, i) => i).filter(i => q.options[i].terrain !== '#'); if (q.stop && !R(3)) return { stop: true }; return { option: ok.length && R(9) ? pick(ok) : R(q.options.length) }; }

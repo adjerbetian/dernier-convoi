@@ -54,7 +54,7 @@ function choose(g) {
     const o = q.orders, v = S.pieces[q.piece], pay = k => (o[k].dice.length ? { die: o[k].dice[0] } : { gem: true });
     if (o.reparation) {
       const ps = o.reparation.pieces.map(i => S.pieces[i]).sort((a, b) => b.dmg.length - a.dmg.length);
-      return { order: 'reparation', ...pay('reparation'), piece: ps[0].id, token: ps[0].dmg.length ? 0 : ps[0].fire ? 'fire' : 'acid' };
+      return { order: 'reparation', ...pay('reparation'), piece: ps[0].id, token: ps[0].dmg.length ? 0 : 'fire' };
     }
     if (o.frappe) {
       let best = null;

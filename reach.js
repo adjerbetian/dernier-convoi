@@ -13,8 +13,8 @@ function reach(v, q, terrain) {
   const me = v.pieces.find(p => p.id === q.piece), mv = v.mv, limit = v.base + 30, bonus = q.type === 'bonus', road = mv.bonusRoad || v.road;
   const card = n => [me.card, me.card2].some(c => c && c.id === n && !c.used) && me.dmg.length < ROOM(me), sore = k => me.dmg.some(t => t.card === k) && !card(25);
   const slip = me.size === 'B', tracks = card(6), trap = sore('coussin'), wild = sore('turbo'), truck = 'TUC'.includes(me.size);
-  const best = new Map(), seen = new Map(), todo = [{ r: me.r, x: me.x, waiting: me.waiting, pts: bonus ? road : mv.pts, road: mv.road, skid: mv.skid, keep: !!mv.keep, rubble: mv.rubble || 0, steer: mv.steer == null ? Infinity : mv.steer, used: bonus || !!mv.bonus, extra: bonus, risk: false, w: 0, path: bonus ? ['bonus'] : [] }];
-  const cost = t => (t === 'x' && v.old ? 2 : COST[t] || 1);
+  const best = new Map(), seen = new Map(), todo = [{ r: me.r, x: me.x, waiting: me.waiting, pts: bonus ? road : mv.pts, road: mv.road, skid: mv.skid, keep: !!mv.keep, steer: mv.steer == null ? Infinity : mv.steer, used: bonus || !!mv.bonus, extra: bonus, risk: false, w: 0, path: bonus ? ['bonus'] : [] }];
+  const cost = t => COST[t] || 1;
   /** Une glissade sur du sol vitrifié finit-elle à coup sûr contre un rocher, hors de la route ou en travers d'un tremplin ? */
   const lost = (v, r, x, d) => {
     for (;;) {
@@ -33,15 +33,14 @@ function reach(v, q, terrain) {
       if (x < limit && terrain(v, r, x) === '°') continue;   // Explorateurs : on ne vise qu'une case découverte
       const n = { ...s, r, x, waiting: false }, out = x >= limit, t = out ? null : terrain(v, r, x), token = v.tokens[r + ',' + x];
       if (truck) {   // le camion écrase tout ; seul un véhicule percuté l'arrête
-        const wall = t === '#' || (!v.old && (t === '*' || t === 'x')), bare = token && token !== '?';
-        if (wall && !s.rubble) continue;
+        const wall = '#*x'.includes(t || ' '), bare = token && token !== '?';
         if (!s.waiting && r !== s.r && --n.steer < 0) continue;   // plus de changement de file cette manche
         const slow = cost(t);
-        n.pts = Math.max(0, s.pts - slow); n.w += slow > 1; n.path = [...s.path, { r, x, pts: n.pts }]; n.rubble -= wall;
+        n.pts = Math.max(0, s.pts - slow); n.w += slow > 1; n.path = [...s.path, { r, x, pts: n.pts }];
         const crash = v.pieces.some(p => !p.waiting && p.r === r && p.x === x && p.size !== 'E');
         n.end = out || !n.pts || crash || t === 'v';
-        if (wall || token === '?' || crash || (out && !v.last) || t === '>' || t === 'v' || token === 'mine' || (!bare && (t === '*' || t === 'x'))) { n.risk = true; n.w += wall || token === '?' ? 10 : 5; }
-        const old = best.get(r + ',' + x), worth = a => rank(a) * 1000 + a.w * 10 - a.pts, key = [r, x, n.pts, n.steer, n.rubble].join();
+        if (wall || token === '?' || crash || (out && !v.last) || t === '>' || t === 'v' || token === 'mine') { n.risk = true; n.w += wall || token === '?' ? 10 : 5; }
+        const old = best.get(r + ',' + x), worth = a => rank(a) * 1000 + a.w * 10 - a.pts, key = [r, x, n.pts, n.steer].join();
         if (!old || worth(old) > worth(n)) best.set(r + ',' + x, n);
         if (!n.end && !(seen.get(key) <= worth(n))) { seen.set(key, worth(n)); todo.push(n); }
         continue;
@@ -49,14 +48,14 @@ function reach(v, q, terrain) {
       if (t === '#') continue;
       n.pts = mv.wheel ? 0 : Math.max(0, s.pts - (tracks && t === '~' ? 1 : cost(t)));
       n.path = [...s.path, { r, x, pts: n.pts }];
-      const mire = t === 'x' && !v.old;            // la boue toxique arrête net : les points restants sont perdus
+      const mire = t === 'x';            // la boue toxique arrête net : les points restants sont perdus
       if (mire) n.path.at(-1).pts = n.pts = 0;
       let stop = out;
       if (out && !v.last) n.risk = true;           // le plateau suivant n'est pas encore connu
       if (!out && t !== '=' && !(tracks && t === '~') && !n.keep) n.road = false;
       if (t === 's' && mv.bonusRoad > 0 && !mv.wheel) n.road = n.keep = true;
       if (t === '~' && !tracks) n.w++;                        // à choix égal, on évite la boue et les dangers inutiles
-      if ((token === '?' && !(mv.treads && n.pts)) || t === '*' || (t === 'x' && v.old)) { n.risk = true; n.w += 10; }
+      if ((token === '?' && !(mv.treads && n.pts)) || t === '*') { n.risk = true; n.w += 10; }
       if (mire) n.w += 5;
       let flip = t === '>' && !s.waiting && r !== s.r;   // tremplin pris de travers : éliminé
       if (t === '>') { n.risk = true; stop = true; }   // de face, un saut : la suite dépend du dé

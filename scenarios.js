@@ -3,7 +3,7 @@ require('./engine.js'); require('./reach.js');
 const { Game } = globalThis.Convois, assert = require('assert');
 let done = 0;
 /** Partie à 2, manche 2, plateaux connus, véhicules posés à la main. */
-function sit({ pieces, dice, rolls = [], plates = ['1A', '4B', '2A'], tokens = {}, dmg = [], road = 2, last = false, n = 2, round = 2, mods, fire = [], acid = [], chiefs = {}, cards = {}, scars = {}, kinds }) {
+function sit({ pieces, dice, rolls = [], plates = ['1A', '4B', '2A'], tokens = {}, dmg = [], road = 2, last = false, n = 2, round = 2, mods, fire = [], chiefs = {}, cards = {}, scars = {}, kinds }) {
   const g = new Game({ names: ['A', 'B', 'C', 'D'].slice(0, n), seed: 5, quiet: true, mods, kinds }), S = g.S;
   S.plates = plates.map((face, i) => ({ face, base: i * 10 }));
   S.danger.out = []; S.tokens = {};
@@ -11,7 +11,6 @@ function sit({ pieces, dice, rolls = [], plates = ['1A', '4B', '2A'], tokens = {
   S.pieces.forEach(p => { p.alive = false; });
   for (const [id, r, x, d = 0] of pieces) { const p = S.pieces[id]; p.alive = true; p.waiting = false; p.r = r; p.x = x; p.dmg = Array(d).fill().map(() => ({ type: 'bosse' })); }
   for (const id of fire) P(g, id).fire = true;
-  for (const id of acid) P(g, id).acid = true;
   for (const i in chiefs) S.players[i].chief = chiefs[i];
   for (const id in cards) g.equip(P(g, id), cards[id]);
   for (const id in scars) P(g, id).dmg.push({ type: 'sequelle', card: scars[id] });
@@ -140,14 +139,12 @@ g.S.deck = ['4B', '2A']; roll(g); g.go(1); assert.deepEqual(pos(g, 0), [1, 31, t
 // Brasier : prend feu, perd le bonus
 g = A({ plates: ['1A', '7B', '4B'], pieces: [[0, 1, 11], far], dice: [1, 5, 5, 5] });
 roll(g); g.go(1); assert.equal(P(g, 0).fire, true); g.end0();
-// Dé de brasier : Panique donne un point, et la corrosion en retire un ensuite
-g = A({ plates: ['1A', '4B', '7A'], pieces: [[0, 1, 10], far], dice: [2, 5, 5, 5], rolls: [['brasier', 'panique']], fire: [0], acid: [0] });
-roll(g); assert.equal(g.S.mv.pts, 2); g.go(1, 1); g.answer({ yes: false }); assert.equal(P(g, 0).fire, true); g.end0();
-// Fournaise : deux points ; corrosion seule : jamais moins d'un point
+// Dé de brasier : Panique donne un point
+g = A({ plates: ['1A', '4B', '7A'], pieces: [[0, 1, 10], far], dice: [2, 5, 5, 5], rolls: [['brasier', 'panique']], fire: [0] });
+roll(g); assert.equal(g.S.mv.pts, 3); g.go(1, 1, 1); g.answer({ yes: false }); assert.equal(P(g, 0).fire, true); g.end0();
+// Fournaise : deux points
 g = A({ plates: ['1A', '4B', '7A'], pieces: [[0, 1, 10], far], dice: [1, 5, 5, 5], rolls: [['brasier', 'fournaise']], fire: [0] });
 roll(g); assert.equal(g.S.mv.pts, 3); g.go(1, 1, 1); g.answer({ yes: false }); g.end0();
-g = A({ plates: ['1A', '4B', '7A'], pieces: [[0, 1, 10], far], dice: [1, 5, 5, 5], acid: [0] });
-roll(g); assert.equal(g.S.mv.pts, 1); g.go(1); g.answer({ yes: false }); g.end0();
 // La boue ordinaire éteint le feu
 g = A({ plates: ['1A', '7A', '4B'], pieces: [[0, 4, 13], far], dice: [3, 5, 5, 5], rolls: [['brasier', 'panique']], fire: [0] });
 roll(g); g.go(1, 1); assert.equal(P(g, 0).fire, false); g.go(1); g.end0();
@@ -159,7 +156,7 @@ g = A({ plates: ['1A', '4B', '7A'], pieces: [[0, 1, 10], far], dice: [1, 6, 5, 5
 g.answer({ die: 0, piece: 0 }); assert.deepEqual(g.request.orders.reparation.pieces, [0]); g.answer({ order: 'reparation', die: 1, piece: 0, token: 'fire' }); assert.equal(P(g, 0).fire, false); g.go(1); g.answer({ yes: false }); g.end0();
 // Boue toxique : une case de coût 1 qui arrête net, sans corrosion ni bonus
 const L = (row, o) => { const g = A({ plates: ['1A', '4B', '7A'], pieces: [[0, 2, 11], far], dice: [4, 5, 5, 5], ...o }), t = g.terrain.bind(g); g.terrain = (r, x) => (r === 2 && x > 11 && x < 12 + row.length && !g.S.tokens[r + ',' + x]?.up && !g.S.rubble[r + ',' + x] ? row[x - 12] : t(r, x)); return g; };
-g = L('=x=='); roll(g); assert.deepEqual([way(g, 2, 13).tone, way(g, 2, 13).end], ['go', true]); assert(!way(g, 2, 14).path.some(c => c.r === 2 && c.x === 13)); g.go(1, 1); assert.deepEqual(pos(g, 0), [2, 13, true]); assert(!P(g, 0).acid); g.end0();
+g = L('=x=='); roll(g); assert.deepEqual([way(g, 2, 13).tone, way(g, 2, 13).end], ['go', true]); assert(!way(g, 2, 14).path.some(c => c.r === 2 && c.x === 13)); g.go(1, 1); assert.deepEqual(pos(g, 0), [2, 13, true]); g.end0();
 // Sol vitrifié : une case de plus dans la même direction, gratuite, en chaîne, et mortelle contre un rocher
 g = L('=v=='); roll(g); g.go(1); assert.deepEqual([way(g, 2, 13).tone, way(g, 2, 13).end], ['risk', true]); g.go(1); assert.deepEqual(pos(g, 0), [2, 14, true]); assert.equal(g.S.mv.pts, 2); g.go(1, 1); g.end0();
 g = L('vv==', { dice: [1, 5, 5, 5] }); roll(g); g.go(1); assert.deepEqual(pos(g, 0), [2, 14, true]); g.end0();
@@ -183,8 +180,8 @@ roll(g); g.go(1); assert.deepEqual([0, 3, 4].map(i => P(g, i).dmg.map(t => t.typ
 // Caisse de pièces : au choix, puis le trajet continue
 g = A({ plates: ['1A', '4B', '7A'], pieces: [[0, 1, 14, 1], far], dice: [1, 5, 5, 5], tokens: { '1,15': 'caisse' } });
 roll(g); g.go(1); assert.equal(P(g, 0).dmg.length, 0); g.answer({ yes: false }); g.end0();
-g = A({ plates: ['1A', '4B', '7A'], pieces: [[0, 1, 14, 1], far], dice: [3, 5, 5, 5], tokens: { '1,15': 'caisse' }, acid: [0] });
-roll(g); g.go(1); assert.equal(g.request.type, 'pick'); g.answer({ pick: 1 }); assert.equal(P(g, 0).acid, false); assert.equal(P(g, 0).dmg.length, 1); g.go(1); g.answer({ yes: false }); g.end0();
+g = A({ plates: ['1A', '4B', '7A'], pieces: [[0, 1, 14, 1], far], dice: [1, 5, 5, 5], tokens: { '1,15': 'caisse' }, rolls: [['brasier', 'panique']], fire: [0] });
+roll(g); g.go(1); assert.equal(g.request.type, 'pick'); g.answer({ pick: 1 }); assert.equal(P(g, 0).fire, false); assert.equal(P(g, 0).dmg.length, 1); g.go(1); g.answer({ yes: false }); g.end0();
 const pickOn = (g, text) => { assert.equal(g.request.type, 'pick', 'choix attendu'); const i = g.request.options.findIndex(o => o.text.includes(text)); assert(i >= 0, text + ' absent de ' + g.request.options.map(o => o.text)); g.answer({ pick: i }); };
 /* ---------- les 27 améliorations ---------- */
 const C = (n, o, who = 0) => sit({ mods: ['cartes'], cards: { [who]: n }, dice: [1, 5, 5, 5], pieces: [[0, 2, 11], far], ...o }), start = g => { g.answer({ die: 0, piece: 0 }); if (g.request && g.request.type === 'order') g.answer({ order: null }); };
@@ -301,7 +298,7 @@ g.go(0); assert(g.known(1, 13)); assert.deepEqual(Object.keys(g.view().tokens), 
 
 /* ---------- chefs, jetons Ordre ---------- */
 const N = (chief, o) => sit({ mods: ['chefs', 'cartes', 'routes'], plates: ['1A', '4B', '2A'], chiefs: { 0: chief }, dice: [1, 5, 5, 5], pieces: [[0, 2, 11], far], ...o });
-const gems = (g, n) => { g.S.players[0].gems = g.S.players[0].due = n; return g; }, coin = (g, name) => g.answer({ order: name, gem: true });
+const gems = (g, n) => { g.S.players[0].gems = n; return g; }, coin = (g, name) => g.answer({ order: name, gem: true });
 const first = (g, n = 0) => g.answer({ die: n, piece: 0 }), none = g => { if (g.request && g.request.type === 'order') g.answer({ order: null }); };
 // Un jeton par tour, en plus d'un dé, sur un ordre encore libre, et il vaut la plus basse valeur
 g = N('nina'); gems(g, 2); first(g); assert.equal(g.request.type, 'order'); assert.deepEqual(g.request.orders.turbo, { dice: [], gem: true }); assert.equal(g.refuse(g.request, { order: 'turbo', die: 1 }), 'Ordre impossible');
@@ -310,12 +307,6 @@ g = N('nina', { dice: [1, 3, 5, 5] }); gems(g, 1); first(g); g.answer({ order: '
 // Un ordre « étoile » ne se donne qu'avec un jeton ; pas de jeton en roue libre
 g = N('eclair', { dice: [1, 6, 6, 6], pieces: [[0, 2, 11, 1], far] }); gems(g, 0); first(g); assert(!g.request.orders?.reparation); done++;
 g = N('eclair', { dice: [1, 6, 6, 6], pieces: [[0, 2, 11, 1], far] }); gems(g, 1); first(g); g.answer({ order: 'reparation', gem: true, piece: 0, token: 0 }); assert.equal(P(g, 0).dmg.length, 0); done++;
-// Les jetons valent pour toute la partie : rien ne revient à la manche suivante, sauf pour les coups joués avec l'ancienne règle (cfg.recharge)
-{
-  const h = N('plomb'), p = h.S.players[0], next = (round, gone, due) => { h.S.round = round; h.answers = Array(gone).fill({}); p.gems = p.due = due; h.purse(p); return p.gems; };
-  assert.equal(next(1, 5, 0), 3); assert.equal(next(2, 50, 3), 3); assert.equal(next(3, 90, 1), 1); assert.equal(next(4, 120, 0), 0);
-  h.cfg = { ...h.cfg, recharge: 100 }; assert.equal(next(3, 90, -1), 3); assert.equal(next(4, 120, -1), 0); assert.equal(p.due, 0); assert.equal(next(4, 120, 2), 2); done++;
-}
 g = N('eclair'); gems(g, 2); P(g, 0).played = true; g.gen = g.takeTurn(g.S.players[0]); g.advance(); first(g); assert.equal(g.request.type, 'move'); done++;
 // Nina : la cible touche aussi un autre de ses véhicules, le tir réussit sans dé
 g = N('nina', { pieces: [[0, 2, 11], [1, 1, 13], [3, 2, 13]], dmg: [{ type: 'bosse' }] }); first(g); none(g); g.go(1); g.answer({ yes: false }); assert.deepEqual(g.request.odds, [6]); g.answer({ target: 3 }); assert.equal(P(g, 3).dmg.length, 1); g.end0();
@@ -412,7 +403,7 @@ g = T({ pieces: [[0, 2, 29], [1, 2, 28], [2, 2, 9], far] }); drive2(g, 1, 'Adhé
 g = T({ mods: ['camion', 'routes'], fire: [0], rolls: [['brasier', 'souffle']] }); drive2(g, 1, 'Adhérence'); pickOn(g, 'Salve'); assert.deepEqual([P(g, 0).alive, P(g, 0).dmg.length, P(g, 0).x], [true, 1, 13]); done++;
 // Feu et boue toxique : une avarie, la case devient du bas-côté, et il continue. Sol vitrifié : il glisse tout droit, sans payer
 const R = row => { const g = T({ mods: ['camion', 'routes'] }), t = g.terrain.bind(g); g.terrain = (r, x) => (r === 2 && x > 13 && x < 14 + row.length && !g.S.rubble[r + ',' + x] ? row[x - 14] : t(r, x)); return g; };
-for (const c of '*x') { g = R(c + '==='); drive2(g, 1, 'Adhérence', 1); g.go(1); pickOn(g, 'Salve'); assert.equal(g.terrain(2, 14), '.'); assert(!P(g, 0).fire && !P(g, 0).acid); g.go(1); assert.deepEqual(pos(g, 0), [2, 15, true]); g.end0(); }
+for (const c of '*x') { g = R(c + '==='); drive2(g, 1, 'Adhérence', 1); g.go(1); pickOn(g, 'Salve'); assert.equal(g.terrain(2, 14), '.'); assert(!P(g, 0).fire); g.go(1); assert.deepEqual(pos(g, 0), [2, 15, true]); g.end0(); }
 g = R('v==='); drive2(g, 1, 'Adhérence', 1); assert.equal(way(g, 2, 14).tone, 'risk'); g.go(1); assert.deepEqual([pos(g, 0), pos(g, 1), g.S.mv.pts], [[2, 15, true], [2, 14, true], 1]); g.go(1); g.end0();
 g = R('s==='); drive2(g, 1, 'Adhérence', 1); g.go(1, 1); assert.equal(g.request.type, 'bonus'); done++;
 g = T({ mods: ['camion', 'routes'], tokens: { '2,14': 'fosse' } }); drive2(g, 1, 'Adhérence', 1); g.go(1); pickOn(g, 'Salve'); assert.equal(g.terrain(2, 14), '.'); g.go(1); assert(P(g, 0).alive); g.end0();

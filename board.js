@@ -22,7 +22,7 @@ const CAR = {
 };
 const DRONE = '<path class="arm" d="M-11-11L11 11M11-11L-11 11"/><circle class="rotor" cx="-11" cy="-11" r="6"/><circle class="rotor" cx="11" cy="-11" r="6"/><circle class="rotor" cx="-11" cy="11" r="6"/><circle class="rotor" cx="11" cy="11" r="6"/><circle class="core" r="7"/>';
 const TOKEN = {
-  nappe: '', toxique: '', verre: '', fosse: '<polygon class="pit" points="' + INNER + '"/><path class="pit2" d="M-20-8l9 4 8-7 9 6 13-5"/>', tremplin: '', citerne: '', caisse: '',
+  nappe: '', verre: '', fosse: '<polygon class="pit" points="' + INNER + '"/><path class="pit2" d="M-20-8l9 4 8-7 9 6 13-5"/>', tremplin: '', citerne: '', caisse: '',
   '?': '<polygon class="danger-rim" points="' + INNER + '"/><path class="hidden-token" d="M0-21L22 17H-22z"/><path class="tk" d="M-3-9h6l-1.2 13.5h-3.6z"/><circle class="tk" cy="10.5" r="2.8"/>',
   huile: '<path class="oil" d="M-20 2c0-12 12-15 19-12s17 0 18 9-9 9-14 14-23 1-23-11z"/><path class="oil2" d="M-10-2c3-5 9-6 13-4"/>',
   mine: '<g stroke="#17121f" stroke-width="3" stroke-linecap="round"><path d="M0-19V19M-19 0H19M-13-13L13 13M13-13L-13 13"/><circle r="12" fill="#e3151b"/></g><circle cx="-4" cy="-4" r="3" fill="#fff"/>',

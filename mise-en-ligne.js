@@ -5,7 +5,7 @@
 'use strict';
 const fs = require('fs'), path = require('path'), crypto = require('crypto');
 require('./engine.js'); require('./migration.js');
-const { FORMAT, OLDEST, upgrade, replay } = globalThis.ConvoisMigration;
+const { FORMAT, playable, upgrade, replay } = globalThis.ConvoisMigration;
 const [BASE, QUERY] = (process.env.BASE + '?').split('?'), { CLE, VERSION } = process.env;
 
 async function token() {
@@ -24,7 +24,7 @@ let auth;
 const ask = (where, more = '', o = {}) => fetch(BASE.replace(/\/$/, '') + where + '.json?' + [QUERY, more].filter(Boolean).join('&'), { ...o, headers: { Authorization: 'Bearer ' + auth, ...o.headers } });
 async function put(where, body) { const r = await ask(where, '', { method: 'PUT', body }); if (!r.ok) throw Error(where + ' refusé (' + r.status + ')'); }
 
-/** Renvoie ce qui est arrivé à la partie. Un format qu'on ne sait plus jouer (avant OLDEST) la fait supprimer. Un coup joué pendant la conversion la fait recommencer (ETag). */
+/** Renvoie ce qui est arrivé à la partie. Une partie aux règles trop anciennes (voir playable) est supprimée. Un coup joué pendant la conversion la fait recommencer (ETag). */
 async function convert(code) {
   for (let i = 0; i < 8; i++) {
     const r = await ask('/parties/' + code, '', { headers: { 'X-Firebase-ETag': 'true' } });
@@ -33,7 +33,7 @@ async function convert(code) {
     if (!data) return 'déjà supprimée';
     let start = {}, body = null;
     try { start = JSON.parse(data.debut) || {}; } catch { /* sans départ lisible, la partie est perdue */ }
-    if (start.v >= OLDEST) {
+    if (playable(start.v, start)) {
       if (start.v >= FORMAT) return 'à jour';
       try {
         const old = { ...start, log: Object.values(data.coups || {}) }, g = upgrade(old);

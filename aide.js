@@ -27,7 +27,6 @@ const TEXTS = {
     boue: ['Boue', 'La case devient de la boue. Celui qui la découvre perd 1 point de plus.'],
     route: ['Route dégagée', 'Fausse alerte : la case devient de la route.'],
     nappe: ['Nappe en feu', 'La case devient un brasier, et le véhicule prend feu.'],
-    toxique: ['Flaque toxique', 'La case devient de la boue toxique, et le véhicule s’arrête net.'],
     verre: ['Sol vitrifié', 'La case devient du sol vitrifié : le véhicule glisse d’une case de plus dans la même direction.'],
     fosse: ['Fosse', 'Le véhicule qui la découvre lance le dé de tir. Si sa taille apparaît, il est éliminé ; sinon il continue. La case devient infranchissable. Le Mastodonte la force, contre une avarie.'],
     tremplin: ['Tremplin', 'La case devient un tremplin, qui agit aussitôt.'],
@@ -48,7 +47,6 @@ const TEXTS = {
   },
   etat: {
     feu: ['En feu', 'Avant chaque déplacement, lance le dé de brasier : il peut éteindre le feu, donner 1 ou 2 points de plus, ou faire exploser le véhicule. La boue ordinaire et une Réparation éteignent le feu.'],
-    corrosion: ['Corrodé', 'Ancienne règle, gardée pour finir cette partie. Un point de moins à chaque déplacement, avec un minimum de 1. Une Réparation nettoie la corrosion.'],
     horsservice: ['Hors service', 'Deux dégâts (un seul pour une moto, trois avec les Longerons doublés) : il ne roule plus et ne tire plus. Il ignore les nouveaux dégâts, mais peut encore être poussé. Une Réparation peut le remettre en marche.'],
     joue: ['A joué', 'Ce véhicule a reçu un dé et ne roulera plus cette manche, sauf en roue libre une fois que tous les véhicules de son joueur ont joué : deux fois au plus, quatre pour une moto.'],
   },

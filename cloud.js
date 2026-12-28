@@ -5,7 +5,7 @@
    Les règles d'accès de la base sont dans firebase-regles.json. */
 (function (root) {
 'use strict';
-const { Room } = root.ConvoisRoom, { FORMAT: VERSION, OLDEST, UNDO, upgrade } = root.ConvoisMigration;   // format des parties : voir migration.js
+const { Room } = root.ConvoisRoom, { FORMAT: VERSION, playable, UNDO, upgrade } = root.ConvoisMigration;   // format des parties : voir migration.js
 const SILENCE = 45000, FEW = 12, PATIENCE = 8000;
 /** Une demande à la base, abandonnée au bout de PATIENCE : sur un téléphone, une réponse peut ne jamais arriver, et tout le reste l'attendrait. */
 function request(url, o = {}) {
@@ -160,5 +160,5 @@ function follow(base, fn) {
   start();
   document.addEventListener('visibilitychange', () => { if (!document.hidden) { es.close(); start(); } });   // un téléphone en veille a pu rater l'annonce
 }
-root.ConvoisCloud = { follow, Cloud, VERSION, OLDEST };
+root.ConvoisCloud = { follow, Cloud, VERSION, playable };
 })(window);
