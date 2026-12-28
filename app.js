@@ -375,7 +375,7 @@ board.onHold = (what, cell, hover) => {
   const me = byId(q.piece), cells = w.path.filter(c => c !== 'bonus'), count = f => cells.filter(f).length, some = (n, one, many) => n && n + ' ' + (n > 1 ? many : one);
   board.trail([...(me.waiting ? [] : [[me.r, me.x]]), ...cells.map(c => [c.r, c.x])]);
   const on = t => count(c => c.x < shown.base + 30 && shown.tokens[c.r + ',' + c.x] !== '?' && terrain(shown, c.r, c.x) === t);
-  const met = [some(count(c => shown.tokens[c.r + ',' + c.x] === '?'), 'danger caché', 'dangers cachés'), some(on('~'), 'case de boue', 'cases de boue'), some(on('x'), 'boue toxique', 'boues toxiques'), some(on('*'), 'brasier', 'brasiers'), some(on('>'), 'tremplin', 'tremplins'),
+  const met = [some(count(c => shown.tokens[c.r + ',' + c.x] === '?'), 'danger caché', 'dangers cachés'), some(on('~'), 'case de boue', 'cases de boue'), some(on('x'), 'boue toxique', 'boues toxiques'), some(on('v'), 'sol vitrifié', 'sols vitrifiés'), some(on('s'), 'plaine de sel', 'plaines de sel'), some(on('*'), 'brasier', 'brasiers'), some(on('>'), 'tremplin', 'tremplins'),
     some(count(c => shown.pieces.some(p => p !== me && !p.waiting && p.r === c.r && p.x === c.x)), 'véhicule sur le chemin', 'véhicules sur le chemin')].filter(Boolean);
   const sum = 'Trajet de ' + cells.length + (cells.length > 1 ? ' cases' : ' case') + (w.path.includes('bonus') ? ', bonus compris' : '') + ' : ' + (met.join(', ') || 'rien sur le chemin') + '. Touche la case pour y aller.';
   if (hover) { hint(sum); lastNews = ''; } else tip(about, sum);
@@ -415,8 +415,8 @@ board.onHoverCell = cell => {
     box.innerHTML = `<div class="sc-head" style="background:#e3151b;color:#fff"><span>⚠️ ${esc(title)}</span></div><div class="sc-desc">${esc(desc)}</div>`;
     box.hidden = false; return;
   }
-  const seen = k === 'huile' || k === 'mine';
-  if (seen || '*x>~#°'.includes(t)) {
+  const seen = k === 'huile' || k === 'mine' || k === 'fosse';
+  if (seen || '*x>vs~#°'.includes(t)) {
     const [title, desc] = seen ? explain('danger:' + k) : explain('sol:' + t);
     box.innerHTML = `<div class="sc-head"><span>${esc(spot(r, x))} · ${esc(title)}</span></div><div class="sc-desc">${esc(desc)}</div>`;
     box.hidden = false; return;
@@ -446,8 +446,8 @@ function cellTip(r, x) {
   if (x >= v.base + 30) return [explain(v.last ? 'sol:fin' : 'sol:suite')];
   return [...v.pieces.filter(p => !p.waiting && p.r === r && p.x === x).flatMap(pieceTip),
     ...v.players.filter(p => p.drone && p.drone.r === r && p.drone.x === x).map(p => ['Drone ' + of(p.name), explain('piece:drone')[1]]),
-    k === '?' ? explain('danger:?') : k === 'huile' ? explain('danger:huile') : null,
-    k === '?' ? null : explain('sol:' + terrain(v, r, x))].filter(Boolean);
+    k === '?' ? explain('danger:?') : ['huile', 'mine', 'fosse'].includes(k) ? explain('danger:' + k) : null,
+    k === '?' || k === 'fosse' ? null : explain('sol:' + terrain(v, r, x))].filter(Boolean);
 }
 let press = 0, pressed = false, finger = 0;
 /** Affiche des explications, loin du doigt. lead : une phrase à mettre en tête. */
@@ -925,13 +925,13 @@ function choices(q) {
   return { cells, live, paths, shooter };
 }
 function moveName(q, o) {
-  const p = byId(q.piece), what = { '=': 'route', '.': 'bas-côté', '~': 'boue', '#': 'rocher, élimination', '*': 'brasier', x: 'boue toxique', '>': 'tremplin' }[o.terrain] || (shown.last ? 'arrivée !' : 'plateau suivant');
+  const p = byId(q.piece), what = { '=': 'route', '.': 'bas-côté', '~': 'boue', '#': 'rocher, élimination', '*': 'brasier', x: 'boue toxique', v: 'sol vitrifié', s: 'plaine de sel', '>': 'tremplin' }[o.terrain] || (shown.last ? 'arrivée !' : 'plateau suivant');
   return (p.waiting ? 'Ligne ' + ROWS[o.r] : o.r === p.r ? 'Avant' : o.r < p.r ? 'Avant-gauche' : 'Avant-droite') + ' : ' + what;
 }
 const ILL = { fire: 'feu', acid: 'corrosion' };
 /** Effet de chaque ordre en une phrase courte, pour le tableau de commande. Le détail est dans aide.js ; l'ordre spécial d'un chef a son texte dans CHIEFS. */
 const EFFECT = {
-  frappe: 'Pose ton drone sur une case libre, puis tire.', turbo: 'Ajoute la valeur de ce dé au déplacement.', derapage: 'Traverse le premier véhicule rencontré.', reparation: 'Retire un dégât, le feu ou la corrosion.',
+  frappe: 'Pose ton drone sur une case libre, puis tire.', turbo: 'Ajoute la valeur de ce dé au déplacement.', derapage: 'Traverse le premier véhicule rencontré.', reparation: 'Retire un dégât ou le feu.',
 };
 const ORDER_ICO = {
   bricolage: '🧰', transfert: '🔁', petard: '✨', flammes: '🔥', belier: '🐏', emballement: '⏩', mille: '🎯',

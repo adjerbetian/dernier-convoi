@@ -111,9 +111,9 @@ g.answer({ die: 0, piece: 0 }); g.answer({ order: null }); g.go(1); assert.deepE
 const A = o => sit({ plates: ['1A', '7A', '4B'], mods: ['routes'], ...o }), far = [3, 5, 2];
 const way = (g, r, x) => globalThis.ConvoisReach.reach(g.view(), g.request, (v, r, x) => g.terrain(r, x)).find(c => c.r === r && c.x === x);
 const roll = (g, die = 0, piece = 0) => { g.answer({ die, piece }); if (g.request && g.request.type === 'order') g.answer({ order: null }); };
-// Tremplin de face : le saut est gratuit, on survole les rochers et on continue avec ses points
+// Tremplin de face : on survole les rochers, et les points restants sont perdus à l'atterrissage
 g = A({ pieces: [[0, 1, 11], far], dice: [3, 5, 5, 5], rolls: [['cascade', 4]] });
-roll(g); g.go(1); assert.deepEqual(pos(g, 0), [1, 16, true]); assert.equal(g.S.mv.pts, 2); g.go(1, 1); assert.deepEqual(pos(g, 0), [1, 18, true]); g.end0();
+roll(g); g.go(1); assert.deepEqual(pos(g, 0), [1, 16, true]); g.end0();
 // Saut trop court : on retombe sur un rocher
 g = A({ pieces: [[0, 1, 11], [1, 5, 11], far], dice: [3, 5, 5, 5], rolls: [['cascade', 2]] });
 roll(g); g.go(1); assert.equal(P(g, 0).alive, false); g.end0();
@@ -157,9 +157,26 @@ roll(g); g.go(1); assert.equal(P(g, 0).fire, true); g.answer({ target: null }); 
 // Réparation : retire le feu à la place d'un dégât
 g = A({ plates: ['1A', '4B', '7A'], pieces: [[0, 1, 10], far], dice: [1, 6, 5, 5], fire: [0] });
 g.answer({ die: 0, piece: 0 }); assert.deepEqual(g.request.orders.reparation.pieces, [0]); g.answer({ order: 'reparation', die: 1, piece: 0, token: 'fire' }); assert.equal(P(g, 0).fire, false); g.go(1); g.answer({ yes: false }); g.end0();
-// Flaque toxique : corrodé, sans coût supplémentaire à la révélation, puis la case coûte 2
-g = A({ plates: ['1A', '4B', '7A'], pieces: [[0, 1, 14], far], dice: [3, 5, 5, 5], tokens: { '1,15': 'toxique' } });
-roll(g); g.go(1); assert.equal(g.S.mv.pts, 2); assert.equal(P(g, 0).acid, true); assert.equal(g.terrain(1, 15), 'x'); g.go(1, 1); g.end0();
+// Boue toxique : une case de coût 1 qui arrête net, sans corrosion ni bonus
+const L = (row, o) => { const g = A({ plates: ['1A', '4B', '7A'], pieces: [[0, 2, 11], far], dice: [4, 5, 5, 5], ...o }), t = g.terrain.bind(g); g.terrain = (r, x) => (r === 2 && x > 11 && x < 12 + row.length && !g.S.tokens[r + ',' + x]?.up && !g.S.rubble[r + ',' + x] ? row[x - 12] : t(r, x)); return g; };
+g = L('=x=='); roll(g); assert.deepEqual([way(g, 2, 13).tone, way(g, 2, 13).end], ['go', true]); assert(!way(g, 2, 14).path.some(c => c.r === 2 && c.x === 13)); g.go(1, 1); assert.deepEqual(pos(g, 0), [2, 13, true]); assert(!P(g, 0).acid); g.end0();
+// Sol vitrifié : une case de plus dans la même direction, gratuite, en chaîne, et mortelle contre un rocher
+g = L('=v=='); roll(g); g.go(1); assert.deepEqual([way(g, 2, 13).tone, way(g, 2, 13).end], ['risk', true]); g.go(1); assert.deepEqual(pos(g, 0), [2, 14, true]); assert.equal(g.S.mv.pts, 2); g.go(1, 1); g.end0();
+g = L('vv==', { dice: [1, 5, 5, 5] }); roll(g); g.go(1); assert.deepEqual(pos(g, 0), [2, 14, true]); g.end0();
+g = L('v#==', { dice: [1, 5, 5, 5], road: 0 }); roll(g); assert.equal(way(g, 2, 12).tone, 'bad'); g.go(1); assert.equal(P(g, 0).alive, false); g.end0();
+g = L('v===', { pieces: [[0, 2, 11], [3, 2, 13], far.map((n, i) => (i ? n : 4))], dice: [1, 5, 5, 5], rolls: [['collision', 'dessous'], ['direction', 0]] }); roll(g); g.go(1); assert.deepEqual([pos(g, 0), pos(g, 3)], [[2, 13, true], [2, 14, true]]); g.answer({ target: null }); g.end0();
+// Poussé sur du sol vitrifié : la glissade suit la poussée
+g = L('=v==', { pieces: [[0, 2, 11], [3, 2, 12]], dice: [1, 5, 5, 5], rolls: [['collision', 'dessous'], ['direction', 0]] }); roll(g); g.go(1); assert.deepEqual(pos(g, 3), [2, 14, true]); g.end0();
+// Plaine de sel : le bonus de route est acquis pour ce tour, même après un passage hors route et même si on la quitte
+g = L('.s.='); roll(g); assert(way(g, 2, 16).path.includes('bonus')); g.go(1, 1, 1, 1); assert.equal(g.request.type, 'bonus'); g.answer({ yes: false }); g.end0();
+g = L('.===', { dice: [2, 5, 5, 5] }); roll(g); g.go(1, 1); g.end0();
+// Danger « Sol vitrifié » : la case le devient, et on glisse aussitôt
+g = L('====', { tokens: { '2,12': 'verre' } }); roll(g); g.go(1); assert.equal(g.terrain(2, 12), 'v'); assert.deepEqual(pos(g, 0), [2, 13, true]); assert.equal(g.S.mv.pts, 3); g.go(1, 1, 1); g.end0();
+// Fosse : le dé de tir décide ; elle reste infranchissable
+g = L('====', { tokens: { '2,12': 'fosse' }, rolls: [['tir', 'P']] }); roll(g); g.go(1); assert(P(g, 0).alive); assert.equal(g.terrain(2, 12), '#'); assert.equal(g.S.mv.pts, 3); g.go(1, 1, 1); g.end0();
+g = L('====', { tokens: { '2,12': 'fosse' }, rolls: [['tir', 'LM']] }); roll(g); g.go(1); assert(!P(g, 0).alive); g.end0();
+// Huile : une glissade au hasard, puis la case devient de la route, et la carte retourne dans la pioche comme huile
+g = L('.===', { tokens: { '2,12': 'huile' }, rolls: [['direction', 0]] }); roll(g); g.go(1); assert.equal(g.terrain(2, 12), '='); assert.deepEqual(pos(g, 0), [2, 13, true]); g.scrap('2,12'); assert.deepEqual(g.S.danger.out, [{ type: 'huile' }]); g.go(1, 1, 1); g.answer({ yes: false }); g.end0();
 // Citerne : le véhicule et ses voisins, dans l'ordre, épaves comprises
 g = A({ plates: ['1A', '4B', '7A'], pieces: [[0, 1, 14], [3, 1, 16], [4, 0, 15]], dice: [3, 5, 5, 5], tokens: { '1,15': 'citerne' }, dmg: [{ type: 'bosse' }, { type: 'incendie' }, { type: 'bosse' }] });
 roll(g); g.go(1); assert.deepEqual([0, 3, 4].map(i => P(g, i).dmg.map(t => t.type).join()), ['bosse', 'incendie', 'bosse']); g.answer({ target: null }); g.end0();
@@ -393,6 +410,12 @@ g = foe(); broken(g, 5, 'visee', 'semis'); start(g); g.go(1); g.answer({ yes: fa
 // Défilement : une section laissée derrière revient avec le camion, qui n'est perdu que tout entier
 g = T({ pieces: [[0, 2, 29], [1, 2, 28], [2, 2, 9], far] }); drive2(g, 1, 'Adhérence'); g.go(1); assert.deepEqual([0, 1, 2].map(i => pos(g, i)), [[2, 30, true], [2, 29, true], [2, 28, true]]); done++;
 g = T({ mods: ['camion', 'routes'], fire: [0], rolls: [['brasier', 'souffle']] }); drive2(g, 1, 'Adhérence'); pickOn(g, 'Salve'); assert.deepEqual([P(g, 0).alive, P(g, 0).dmg.length, P(g, 0).x], [true, 1, 13]); done++;
+// Feu et boue toxique : une avarie, la case devient du bas-côté, et il continue. Sol vitrifié : il glisse tout droit, sans payer
+const R = row => { const g = T({ mods: ['camion', 'routes'] }), t = g.terrain.bind(g); g.terrain = (r, x) => (r === 2 && x > 13 && x < 14 + row.length && !g.S.rubble[r + ',' + x] ? row[x - 14] : t(r, x)); return g; };
+for (const c of '*x') { g = R(c + '==='); drive2(g, 1, 'Adhérence', 1); g.go(1); pickOn(g, 'Salve'); assert.equal(g.terrain(2, 14), '.'); assert(!P(g, 0).fire && !P(g, 0).acid); g.go(1); assert.deepEqual(pos(g, 0), [2, 15, true]); g.end0(); }
+g = R('v==='); drive2(g, 1, 'Adhérence', 1); assert.equal(way(g, 2, 14).tone, 'risk'); g.go(1); assert.deepEqual([pos(g, 0), pos(g, 1), g.S.mv.pts], [[2, 15, true], [2, 14, true], 1]); g.go(1); g.end0();
+g = R('s==='); drive2(g, 1, 'Adhérence', 1); g.go(1, 1); assert.equal(g.request.type, 'bonus'); done++;
+g = T({ mods: ['camion', 'routes'], tokens: { '2,14': 'fosse' } }); drive2(g, 1, 'Adhérence', 1); g.go(1); pickOn(g, 'Salve'); assert.equal(g.terrain(2, 14), '.'); g.go(1); assert(P(g, 0).alive); g.end0();
 // Obstacle : un dégât, et la boue coûte deux points
 g = T({ pieces: [[0, 5, 17], [1, 5, 16], [2, 5, 15], far] }); drive2(g, 1, 'Adhérence'); g.go(1); pickOn(g, 'Salve'); assert.equal(g.terrain(5, 18), '.'); g.go(1); g.end0();
 g = T({ pieces: [[0, 1, 21], [1, 1, 20], [2, 1, 19], far] }); drive2(g, 1, 'Adhérence'); g.go(1); assert.deepEqual(pos(g, 0), [1, 22, true]); g.end0();

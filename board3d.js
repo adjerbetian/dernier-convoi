@@ -18,7 +18,7 @@ const THEME = {
   metal: 0xa59fb0, dark: 0x37303f, tyre: 0x2a2432, glass: 0x9fe0e6, cream: 0xf6ead0, cactus: 0x3f9160,
   dust: [0xffecc4, 0xfbdca6, 0xf4cd90], smoke: [0x4a4350, 0x5d5563, 0x38323e], fire: [0xffe04a, 0xff9d1f, 0xf0432a, 0xfff3b0],
   weld: [0xa8f4ff, 0xffffff, 0x56d8ff, 0xffe04a], oil: [0x1c132a, 0x3b285c, 0x5d4591],
-  acid: [0x8fae1f, 0x7f9f1a, 0x9dbd2a], ramp: [0xd8a25a, 0xcf9850, 0xdfab66],
+  acid: [0x8fae1f, 0x7f9f1a, 0x9dbd2a], ramp: [0xd8a25a, 0xcf9850, 0xdfab66], glaze: [0x2f8fa3, 0x2b879b, 0x3597ab], salt: [0xf1e9ee, 0xeae1e8, 0xf6f0f3], pit: [0x3a2430],
   sign: 0xe3151b, pick: 0xffffff, go: 0x1fae3c, plus: 0xffffff, risk: 0xff7a00, aim: 0xffd21f, bad: 0xff2f1f, sun: 0xfff0d2, sky: 0xffd9a0, shade: 0x9a6a8a,
 };
 const W = Math.sqrt(3), H = 1.5, MID = 2.5 * H;
@@ -414,7 +414,7 @@ function mistMat() {
   return (shapes.mist = new T.MeshBasicMaterial({ map: t, transparent: true, opacity: 0.8, depthWrite: false }));
 }
 /** Ornière en sol meuble : fond creusé, crampons marqués, bourrelet clair de chaque côté. Teintée selon le terrain (RUT). */
-const RUT = { '.': 0xffe9b4, '*': 0xffe9b4, '~': 0xcf9868, x: 0xdcf26e };
+const RUT = { s: 0xe2d8d6, '.': 0xffe9b4, '*': 0xffe9b4, '~': 0xcf9868, x: 0xdcf26e };
 function rutMat() {
   if (shapes.rut) return shapes.rut;
   const c = document.createElement('canvas'), g = c.getContext('2d'); c.width = 128; c.height = 64;
@@ -770,7 +770,7 @@ const GEO = {
   dangerCap: hexCapGeo(0.96),
 };
 const HALO = { focus: new T.MeshBasicMaterial({ color: 0xffffff, transparent: true, depthWrite: false }), live: new T.MeshBasicMaterial({ color: THEME.aim, transparent: true, depthWrite: false }) };
-const height = { '*': 0.1, x: -0.05, '>': 0, '=': 0, '.': 0.1, '~': -0.07, '#': 0.1, '°': 0.02 };
+const height = { v: 0, s: 0.04, '*': 0.1, x: -0.05, '>': 0, '=': 0, '.': 0.1, '~': -0.07, '#': 0.1, '°': 0.02 };
 
 const MAX = 760;
 const MAX_TRACKS = 900, OIL_TRACK = 0x1b112c;
@@ -869,21 +869,21 @@ class Board3D {
     let i = 0;
     for (let c = v.base; c < v.base + 30; c++) for (let r = 0; r < 6; r++) {
       const k = v.tokens[r + ',' + c], hid = k === '?';
-      const t = terrain(v, r, c), p = t === '=' ? THEME.road : t === '.' || t === '*' ? THEME.side : t === '~' ? THEME.mud : t === 'x' ? THEME.acid : t === '>' ? THEME.ramp : t === '°' ? THEME.fog : THEME.rock, x = px(r, c), z = pz(r), h = hash(r, c);
+      const t = terrain(v, r, c), p = t === '=' ? THEME.road : t === '.' || t === '*' ? THEME.side : t === '~' ? THEME.mud : t === 'x' ? THEME.acid : t === 'v' ? THEME.glaze : t === 's' ? THEME.salt : k === 'fosse' ? THEME.pit : t === '>' ? THEME.ramp : t === '°' ? THEME.fog : THEME.rock, x = px(r, c), z = pz(r), h = hash(r, c);
       // Case danger caché : hauteur et socle uniformes pour ne rien révéler du terrain en dessous
       put(tiles, i, x, hid ? 0.06 : height[t], z, 0, 1); tiles.setColorAt(i++, col.set(hid ? 0x2b1822 : p[Math.floor(h * p.length)]));
       if (hid) {
         this.token('?', x, 0.06, z);
         continue;
       }
-      if (t === '#') rocks.push([x, 0, z, h * 6, 0.95 + h * 0.3, h]);
+      if (t === '#' && k !== 'fosse') rocks.push([x, 0, z, h * 6, 0.95 + h * 0.3, h]);
       if (t === '°') for (let j = 0; j < 2; j++) dust.push([x + (hash(r, c, j + 7) - 0.5) * 0.7, z + (hash(c, r, j + 7) - 0.5) * 0.6, 0.85 + hash(r, c, j + 9) * 0.3, h * 6 + j * 2.2, 0.16 + j * 0.1]);
       if (v.rubble && v.rubble[r + ',' + c]) for (let j = 0; j < 5; j++) { const a = j * 1.26 + h * 6, d = 0.62 + 0.2 * hash(r, c, j); rocks.push([x + Math.cos(a) * d, 0.06, z + Math.sin(a) * d, a * 3, 0.15 + 0.13 * hash(c, r, j), h]); }
       if (t === '~') ruts.push([x, z, h]);
       if (t === 'x') this.acidCells.push([x, z]);
       if (t === '=' && h > 0.72) cracks.push([x, z, h]);
       if (t === '.' && h > 0.8) up.push([x + 0.35, z - 0.3, h]);
-      if ('*x>'.includes(t)) this.hazard(t, x, height[t], z, h);
+      if ('*x>vs'.includes(t)) this.hazard(t, x, height[t], z, h);
       if (k) this.token(k, x, height[t], z);
     }
     this.world.add(tiles);
@@ -997,6 +997,15 @@ class Board3D {
       [[-0.32, -0.12, 0.72], [0.34, -0.06, 0.62], [0.02, 0.16, 1.12]].forEach(([a, b, s], k) => { const m = flame(s * (0.92 + h * 0.16), k * 2); m.position.set(x + a, y, z + b); this.world.add(m); this.blazes.push([m, h * 6 + k * 2.3]); });
     }
     if (t === 'x') for (const [a, b, s] of [[-0.3, 0.2, 1.1], [0.32, -0.18, 1.4], [0.1, 0.42, 0.7], [-0.1, -0.4, 0.8]]) add(shapes.bubble, shapes.slime, [a, 0.01, b], [s, s * 0.55, s]);
+    if (t === 'v') {
+      if (!shapes.gloss) { shapes.gloss = new T.CylinderGeometry(0.84, 0.84, 0.03, 6); shapes.streak = new T.BoxGeometry(0.62, 0.012, 0.07); shapes.glossMat = toon({ color: 0x4fb9cc }); shapes.streakMat = new T.MeshBasicMaterial({ color: 0xffffff }); }
+      add(shapes.gloss, shapes.glossMat, [0, 0.005, 0]).receiveShadow = true;
+      for (const [a, b, s] of [[-0.18, -0.2, 1], [0.12, 0.06, 0.7], [0.3, 0.32, 0.45]]) add(shapes.streak, shapes.streakMat, [a, 0.026, b], [s, 1, 1], [0, 0.9, 0]);
+    }
+    if (t === 's') {
+      if (!shapes.crust) { shapes.crust = flat(new T.RingGeometry(0.3, 0.335, 6)); shapes.crustMat = new T.MeshBasicMaterial({ color: 0xb9a6b6 }); }
+      for (const [a, b, s] of [[-0.3, -0.24, 1], [0.27, -0.24, 0.95], [-0.02, 0.26, 1.05]]) add(shapes.crust, shapes.crustMat, [a, 0.012, b], s, [0, h * 2, 0]);
+    }
     if (t === '>') { const m = add(shapes.wedge, MAT.paint, [0, 0, 0]); m.castShadow = true; add(shapes.wedge, MAT.line, [0, 0, 0]); }
   }
   token(kind, x, y, z) {
@@ -1009,6 +1018,10 @@ class Board3D {
     } else if (kind === 'huile') {
       if (!shapes.oil) { shapes.oil = new T.SphereGeometry(0.5, 18, 6); shapes.oilm = new T.MeshPhongMaterial({ color: 0x15101c, specular: 0xb9a8ff, shininess: 60 }); }
       for (const [a, b, s] of [[0, 0, 1.1], [0.42, 0.3, 0.55], [-0.4, 0.28, 0.5], [0.2, -0.42, 0.45]]) { const m = new T.Mesh(shapes.oil, shapes.oilm); m.scale.set(s, 0.06, s * 0.85); m.position.set(x + a, y + 0.01, z + b); this.world.add(m); }
+    } else if (kind === 'fosse') {
+      if (!shapes.pit) { shapes.pit = new T.CylinderGeometry(0.76, 0.76, 0.02, 9); shapes.pitMat = new T.MeshBasicMaterial({ color: 0x120a16 }); shapes.pitRim = flat(new T.RingGeometry(0.72, 0.86, 9)); shapes.pitRimMat = toon({ color: 0x8a5636 }); }
+      const hole = new T.Mesh(shapes.pit, shapes.pitMat), rim = new T.Mesh(shapes.pitRim, shapes.pitRimMat);
+      hole.position.set(x, y + 0.004, z); rim.position.set(x, y + 0.03, z); this.world.add(hole, rim);
     } else if (kind === 'mine') {   // posée par le Semeur de mines, bien visible
       if (!shapes.mine) {
         const k = new Kit().ball(0.34, 0xe3151b, [0, 0.2, 0], 1);
@@ -1506,6 +1519,8 @@ class Board3D {
       else if (e.token === 'nappe') { this.popComic('BRASIER!', x, 1.95, z, '#ff6a14', '#ffe04a', 1.75); this.puff(x, 0.3, z, 20, THEME.fire, 0.28, 3.2, 0.85, -1); }
       else if (e.token === 'toxique') { this.popComic('SPLORCH!', x, 1.8, z, '#8fae1f', '#17121f', 1.65); this.puff(x, 0.2, z, 18, MAT.acidPuff, 0.22, 3.0, 0.85, 5); }
       else if (e.token === 'tremplin') { this.popComic('SAUT!', x, 2.0, z, '#ffd21f', '#17121f', 1.75); this.puff(x, 0.2, z, 14, THEME.dust, 0.24, 3.2, 0.65, 2); }
+      else if (e.token === 'verre') { this.popComic('ZIIIP!', x, 1.8, z, '#2aa3ad', '#fff', 1.6); this.puff(x, 0.2, z, 14, [0xffffff, 0xa6e6e8, 0x7fcfd4], 0.16, 3.0, 0.7, 4); }
+      else if (e.token === 'fosse') { this.popComic('GOUFFRE!', x, 2.0, z, '#3a2430', '#ffd21f', 1.75); this.puff(x, 0.2, z, 22, THEME.dust, 0.26, 2.6, 0.9, 3); }
       else if (e.token === 'citerne') { this.boom(x, z, 1.45); this.spawnShockwave(x, z, 0xff6a14, 3.6, 0.6); this.popComic('KABOOM!', x, 2.2, z, '#e3151b', '#ffe04a', 2.1); this.focusAction(x, z, 1.25, 0.34, 'KABOOM !'); }
       else if (e.token === 'caisse') { this.popComic('BONUS!', x, 1.85, z, '#1fae3c', '#fff', 1.6); this.puff(x, 0.4, z, 16, THEME.weld, 0.14, 3.4, 0.7, 4); }
       return;

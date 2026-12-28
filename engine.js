@@ -29,9 +29,11 @@ const DICE = {
 const DANGER = { mine: 8, huile: 6, epave: 5, boue: 5, route: 4 };
 const DAMAGE = { bosse: 3, embardee: 6, sonne: 3, explosion: 5, eclats: 3, incendie: 5, sequelle: 5 };
 // module A, Routes infernales : jetons ajoutés, marqueurs disponibles
-const DANGER_A = { nappe: 4, toxique: 4, tremplin: 3, citerne: 3, caisse: 2 };
+const DANGER_A = { nappe: 4, verre: 2, fosse: 2, tremplin: 3, citerne: 3, caisse: 2 };
+// S.old : partie commencée avant la correction des terrains du 28/12/2026 (cfg.vieux) ; elle finit avec ses règles et sa pioche
+const DANGER_OLD = { nappe: 4, toxique: 4, tremplin: 3, citerne: 3, caisse: 2 };
 const FIRES = 16, ACIDS = 12;
-const DANGER_NAME = { mine: 'Mine', huile: 'Huile', epave: 'Épave', boue: 'Boue', route: 'Route dégagée', nappe: 'Nappe en feu', toxique: 'Flaque toxique', tremplin: 'Tremplin', citerne: 'Citerne', caisse: 'Caisse de pièces' };
+const DANGER_NAME = { mine: 'Mine', huile: 'Huile', epave: 'Épave', boue: 'Boue', route: 'Route dégagée', nappe: 'Nappe en feu', toxique: 'Flaque toxique', verre: 'Sol vitrifié', fosse: 'Fosse', tremplin: 'Tremplin', citerne: 'Citerne', caisse: 'Caisse de pièces' };
 const DAMAGE_NAME = { bosse: 'Bosse', embardee: 'Embardée', eclats: 'Éclats', sonne: 'Sonné', explosion: 'Explosion', incendie: 'Incendie', sequelle: 'Séquelle', muet: 'Dégât sans effet', panne: 'Avarie', simple: 'Dégât' };
 /** Les cartes Séquelle : [nom, nombre de cartes, effet]. L'effet dure tant que le véhicule garde ce dégât. */
 const SCARS = {
@@ -52,7 +54,7 @@ const BLAZE_SIGN = { eteint: 'éteint', panique: '+1', fournaise: '+2', souffle:
 const BLAZE_NAME = { eteint: 'Éteint', panique: 'Panique', fournaise: 'Fournaise', souffle: 'Explosion' };
 /** Extensions qu'on peut choisir à la création : cfg.mods en est la liste. */
 const MODS = {
-  routes: { name: 'Routes infernales', about: 'Feu, corrosion, tremplins et 8 nouveaux tronçons de route.' },
+  routes: { name: 'Routes infernales', about: 'Feu, boue toxique, sol vitrifié, plaines de sel, tremplins et 12 nouveaux tronçons de route.' },
   brutale: { name: 'Variante brutale', about: 'Après le départ, uniquement les nouveaux tronçons.', of: 'routes' },
   chefs: { name: 'Chefs', about: 'Chaque joueur choisit un chef sur deux : un pouvoir, ses propres ordres et des jetons Ordre.' },
   cartes: { name: 'Améliorations', about: 'Chaque véhicule reçoit une carte, choisie au départ parmi celles qui circulent.' },
@@ -162,6 +164,11 @@ const PLATES = {
   '8B': ['Digue', 'xxxx###xxx', '.==?===>=.', '==>===?===', '===?=====?', '.====?==..', 'xxx###xxxx'],
   '9A': ['Dépôt de carburant', '...!..#...', '=?==?==*==', '==?=#=?===', '==*==?==?=', '=?==>=====', '..#...!*..'],
   '9B': ['Faille', '##...!.###', '==?=x==>==', '=>==#=====', '===?##=?==', '==x=#==*=?', '##..!..###'],
+  // v sol vitrifié, s plaine de sel
+  '15A': ['Lac de verre', '.vv..!.vv.', '==vv==?===', '=?==vv==?=', '====vv=?==', '==?==vv===', '.vv.!..vv.'],
+  '15B': ['Grande saline', '.ss.!..ss.', '==?ss=====', '=##==?=ss=', '=ss=?==##=', '=====ss?==', '..ss.!.ss.'],
+  '16A': ['Miroir brisé', '..v.!.vs..', '=v==?==v==', '==?=vs==?=', '=xs==?=v==', '==v?====v=', '.sx..!.v..'],
+  '16B': ['Désert blanc', '##.ss.!.##', '==s=?=v===', '=?==*==s=?', '==v=*=?===', '=s=?==ss==', '##..!sv.##'],
   // extension Explorateurs : la route se sépare ; certaines branches sont barrées de dangers, aucune n'est fermée
   '10A': ['Fourche', '..====~==.', '====?=~===', '==######==', '==######==', '====??====', '..==??==..'],
   '10B': ['Barrage nord', '..==???=..', '====???===', '==######==', '==######==', '===~=~====', '..#.~..!..'],
@@ -183,7 +190,7 @@ const faces = l => (!l.length ? 'jeton seulement' : l.length === 6 ? 'tout dé' 
 const resume = c => ['Pouvoir : ' + c.perk, ...c.specials.map(([k, title, about]) => title + ' (' + faces(c.dice[k]) + ') : ' + about),
   Object.keys(TITLE).map(k => TITLE[k] + ' : ' + (c.dice[k] ? faces(c.dice[k]) : 'non')).join(' · ') + '.', 'Jetons Ordre pour toute la partie : ' + c.gems + '.'];
 /** Points que coûte l'entrée dans un terrain. */
-const COST = { '~': 2, x: 2 };
+const COST = { '~': 2 };
 
 function step(r, x, d) {
   const odd = r & 1;
@@ -206,7 +213,7 @@ function gap(r, x, s, y) {
 const WIN = Symbol('fin');
 
 /** Terrain que devient la case d'un jeton révélé. */
-const GROUND = { boue: '~', route: '=', nappe: '*', toxique: 'x', tremplin: '>' };
+const GROUND = { boue: '~', route: '=', nappe: '*', toxique: 'x', tremplin: '>', verre: 'v', fosse: '#' };
 
 /** Ce qui est demandé à ce joueur, seul ou en même temps que d'autres (also) ; rien s'il n'a rien à faire. */
 const forPlayer = (q, id) => (q.player === id ? q : (q.also || []).find(o => o.player === id));
@@ -284,7 +291,7 @@ class Game {
     for (const k in S.tokens) if (!S.seen || S.seen[k]) tokens[k] = S.tokens[k].up ? S.tokens[k].type : '?';
     return structuredClone({
       players: S.players, pieces: S.pieces.filter(p => p.alive), tokens, plates: S.plates, base: S.base,
-      ...(S.seen && { seen: S.seen }), rubble: S.rubble, last: S.last, round: S.round, turn: S.turn, active: S.active, first: S.first, road: S.road, mv: S.mv, car: S.car, mate: S.mate,
+      ...(S.old && { old: true }), ...(S.seen && { seen: S.seen }), rubble: S.rubble, last: S.last, round: S.round, turn: S.turn, active: S.active, first: S.first, road: S.road, mv: S.mv, car: S.car, mate: S.mate,
       wrecks: S.pieces.filter(p => p.alive && p.size === 'E').length, over: this.over,
     });
   }
@@ -421,7 +428,7 @@ class Game {
   }
   /** Le chef du propriétaire de cette pièce, s'il est encore en course. */
   boss(p) { const o = this.S.players[p.owner]; return o && o.alive ? o.chief : null; }
-  cost(p, t) { return t === '~' && this.card(p, 6) ? 1 : COST[t] || 1; }
+  cost(p, t) { return t === '~' && this.card(p, 6) ? 1 : t === 'x' && this.S.old ? 2 : COST[t] || 1; }
   smooth(p, t) { return t === '=' || (t === '~' && this.card(p, 6)); }
   weight(p) { return SIZE[p.size]; }
   stock(deck) { return deck.pile.length + deck.out.length; }
@@ -459,17 +466,17 @@ class Game {
   *setup() {
     const n = this.cfg.names.length;
     const make = o => { const pile = []; for (const k in o) for (let i = 0; i < o[k]; i++) pile.push(k === 'embardee' ? { type: k, dir: i } : { type: k }); return this.shuffle(pile); };
-    const S = this.S = {
-      n, players: this.cfg.names.map((name, id) => ({ id, name, alive: true, dice: [], order: null, drone: null, chief: null, kind: (this.cfg.kinds || [])[id] || 'convoi', gems: 0, due: 0, marks: [] })),
+    const old = !!this.cfg.vieux, S = this.S = {
+      ...(old && { old }), n, players: this.cfg.names.map((name, id) => ({ id, name, alive: true, dice: [], order: null, drone: null, chief: null, kind: (this.cfg.kinds || [])[id] || 'convoi', gems: 0, due: 0, marks: [] })),
       pieces: [], tokens: {}, rubble: {}, plates: [], base: 0, laid: 0, last: false,
-      danger: { pile: make(this.has('routes') ? { ...DANGER, ...DANGER_A } : DANGER), out: [] }, damage: { pile: make(DAMAGE), out: [] },
+      danger: { pile: make(this.has('routes') ? { ...DANGER, ...(old ? DANGER_OLD : DANGER_A) } : DANGER), out: [] }, damage: { pile: make(DAMAGE), out: [] },
       scars: { pile: make(Object.fromEntries(Object.entries(SCARS).map(([k, [, n]]) => [k, n]))), out: [] },
       deck: [], round: 0, turn: 0, active: 0, first: 0, road: 0, mv: null, car: null, mate: null,
     };
     for (const pl of S.players) for (const [i, size] of [...CREW[pl.kind]].entries())
       S.pieces.push({ id: S.pieces.length, owner: pl.id, size, ...(size === 'B' ? { num: i + 1 } : {}), r: 0, x: -1, waiting: true, alive: true, dmg: [], die: 0, played: false, wheels: 0, stop: 0, card: null, ...('BTUC'.includes(size) && { room: size === 'B' ? 1 : 3 }) });
     if (this.has('brume')) S.seen = {};
-    const roads = this.has('brume') ? this.trails() : !this.has('routes') ? [2, 3, 4, 5] : this.shuffle(this.has('brutale') ? [6, 7, 8, 9] : [2, 3, 4, 5, 6, 7, 8, 9]).slice(0, 4);
+    const roads = this.has('brume') ? this.trails() : !this.has('routes') ? [2, 3, 4, 5] : this.shuffle(this.wild()).slice(0, 4);
     S.deck = this.shuffle(roads.map(k => k + 'AB'[this.rnd(2)]));
     const start = this.cfg.start === 'A' || this.cfg.start === 'B' ? this.cfg.start : 'AB'[this.rnd(2)];
     this.lay('1' + start); this.lay(S.deck.shift()); this.lay(S.deck.shift());
@@ -488,11 +495,13 @@ class Game {
     }
     S.first = S.active = tied[0].id;
   }
+  /** Plateaux qu'on peut tirer avec les Routes infernales. */
+  wild() { return [...(this.has('brutale') ? [] : [2, 3, 4, 5]), 6, 7, 8, 9, ...(this.S.old ? [] : [15, 16])]; }
   /** Extension Explorateurs : quatre plateaux à embranchements ; avec les Routes infernales, deux de chaque. */
   trails() {
     const forks = this.shuffle([10, 11, 12, 13, 14]);
     if (!this.has('routes')) return forks.slice(0, 4);
-    const others = this.shuffle(this.has('brutale') ? [6, 7, 8, 9] : [2, 3, 4, 5, 6, 7, 8, 9]);
+    const others = this.shuffle(this.wild());
     return this.shuffle([...forks.slice(0, 2), ...others.slice(0, 2)]);
   }
   /** Chacun garde un chef sur deux, en secret, puis tous les révèlent. */
@@ -790,25 +799,26 @@ class Game {
   }
 
   /** Le tracteur entre dans une case : les remorques suivent, puis il écrase ce qui s'y trouve. Seul un véhicule percuté l'arrête. */
-  *crush(p, r, x) {
+  *crush(p, r, x, dir, free) {
     const S = this.S, mv = S.mv, key = r + ',' + x;
     if (x >= this.end()) { if (S.last) return this.finish(p); this.scroll(p); }
     let spot = p.waiting ? null : [p.r, p.x];
     p.r = r; p.x = x; p.waiting = false; p.moves = (p.moves || 0) + 1;
     const k = S.tokens[key];
-    if (mv.eperon && k && (!k.up || !GROUND[k.type] || k.type === 'tremplin')) {
+    if (mv.eperon && k && (!k.up || !GROUND[k.type] || k.type === 'tremplin' || k.type === 'fosse')) {
       mv.eperon = false; this.scrap(key);
       this.say('order', 'Bélier : le danger en ' + this.where(r, x) + ' est balayé.', { piece: p.id, cell: [r, x] });
     }
-    mv.pts = Math.max(0, mv.pts - this.cost(p, this.terrain(r, x)));
-    if (!this.smooth(p, this.terrain(r, x))) mv.road = false;
+    if (!free) mv.pts = Math.max(0, mv.pts - this.cost(p, this.terrain(r, x)));
+    if (!mv.keep && !this.smooth(p, this.terrain(r, x))) mv.road = false;
     for (const q of this.parade(p).slice(1)) {
       if (!spot) break;
       const left = q.waiting ? null : [q.r, q.x];
       [q.r, q.x] = spot; q.waiting = false; spot = left;
     }
     this.say('move', '', { piece: p.id });
-    if (this.terrain(r, x) === '#') {
+    if (this.terrain(r, x) === '#' || (!S.old && '*x'.includes(this.terrain(r, x)))) {
+      if (S.tokens[key] && S.tokens[key].up) this.scrap(key);
       S.rubble[key] = true; mv.rubble = this.markers();
       this.say('order', this.Name(p) + ' pulvérise l’obstacle : la case devient du bas-côté.', { piece: p.id, cell: [r, x] });
       yield* this.damage(p);
@@ -821,11 +831,11 @@ class Game {
         yield* this.turnOver(p, 'danger', this.Name(p) + ' roule sur un danger. Retourne la carte !', [r, x]);
         tk.up = true; this.info++;
       }
-      const hurts = tk.type === 'mine' || tk.type === 'citerne' || tk.type === 'tremplin';
+      const rough = tk.type === 'tremplin' || (!S.old && ['nappe', 'toxique', 'fosse'].includes(tk.type)), hurts = rough || tk.type === 'mine' || tk.type === 'citerne';   // rough : une avarie, et la case devient du bas-côté
       this.say('token', DANGER_NAME[tk.type] + (hurts ? ' sous les roues en ' : ' écrasée sans effet en ') + this.where(r, x) + '.', { cell: [r, x], token: tk.type, card: { kind: 'danger', type: tk.type } });
       this.scrap(key);
-      if (tk.type === 'tremplin') { S.rubble[key] = true; mv.road = false; }
-      const hurt = tk.type === 'citerne' ? [p, ...DIRS.flatMap((_, d) => this.on(...step(r, x, d), p))] : tk.type === 'mine' ? [p, p] : tk.type === 'tremplin' ? [p] : [];
+      if (rough) { S.rubble[key] = true; if (!mv.keep) mv.road = false; }
+      const hurt = tk.type === 'citerne' ? [p, ...DIRS.flatMap((_, d) => this.on(...step(r, x, d), p))] : tk.type === 'mine' ? [p, p] : rough ? [p] : [];
       for (const q of hurt) if (q.alive) yield* this.damage(q);
       if (!p.alive) return;
     }
@@ -839,6 +849,8 @@ class Game {
     if (now === '~' && p.fire) { p.fire = false; this.say('order', 'La boue éteint le feu du camion.', { piece: p.id }); }
     if (now === '*') this.ignite(p);
     if (now === 'x') this.corrode(p);
+    if (now === 's' && mv.bonusRoad > 0) mv.road = mv.keep = true;
+    let struck = false;
     for (const q of this.on(r, x, p)) {
       if (!p.alive) return;
       if (!q.alive || q.r !== r || q.x !== x) continue;
@@ -850,11 +862,17 @@ class Game {
         yield* this.goTo(q, ...step(r, x, d), false, d);
         continue;
       }
-      if (q.size === 'E') this.kill(q, 'est écrasée par le camion'); else yield* this.ram(p, q);
+      if (q.size === 'E') this.kill(q, 'est écrasée par le camion'); else { struck = true; yield* this.ram(p, q); }
     }
+    // Sol vitrifié : le camion glisse lui aussi, sauf s'il a percuté quelqu'un ou s'il quitterait la route par le côté.
+    if (now !== 'v' || struck || !p.alive) return;
+    const [r2, x2] = step(r, x, dir);
+    if (r2 < 0 || r2 > 5) return;
+    this.say('order', 'Sol vitrifié : ' + this.name(p) + ' glisse d’une case de plus.', { piece: p.id });
+    yield* this.crush(p, r2, x2, dir, true);
   }
-  /** Marqueurs Décombres encore disponibles. */
-  markers() { return RUBBLE - Object.keys(this.S.rubble).length; }
+  /** Marqueurs Décombres encore disponibles : sans limite depuis la correction des terrains. */
+  markers() { return this.S.old ? RUBBLE - Object.keys(this.S.rubble).length : 99; }
   /** Collision avec le camion : c'est toujours l'autre qui est poussé. p arrive sur o. */
   *ram(p, o) {
     const S = this.S, big = this.rig(p) ? p : o, hit = big === p ? o : p, top = this.lead(big);
@@ -1021,6 +1039,7 @@ class Game {
       yield* this.damage(o);
     }
     p.air = false;
+    if (!S.old && S.mv && S.mv.id === p.id) S.mv.pts = 0;   // les points restants sont perdus à l'atterrissage
     yield* this.goTo(p, r, x, false, 0);
   }
 
@@ -1055,7 +1074,7 @@ class Game {
   }
   /** Fait entrer une pièce dans une case, volontairement ou non, et applique tout ce qui en découle. dir : direction d'entrée. */
   *goTo(p, r, x, vol, dir, again) {
-    if (this.rig(p)) return yield* this.crush(p, r, x);
+    if (this.rig(p)) return yield* this.crush(p, r, x, dir, !vol);
     const S = this.S, mv = S.mv && S.mv.id === p.id ? S.mv : null;
     if (r < 0 || r > 5 || x < S.base) return this.kill(p, 'sort de la route');
     if (x >= this.end()) { if (S.last) return this.finish(p); this.scroll(p); }
@@ -1070,7 +1089,7 @@ class Game {
     const tk = (yield* this.dodge(p, S.tokens[key], vol, mv)) ? null : S.tokens[key];
     let stay = true;
     if (tk) {
-      const fresh = !tk.up;
+      const fresh = !tk.up, kind = tk.type;
       if (fresh) {
         if (this.boss(p) === 'ferraille') { S.players[p.owner].gems++; S.players[p.owner].due++; this.say('order', CHIEFS.ferraille.name + ' gagne un jeton Ordre.', { piece: p.id }); }
         yield* this.turnOver(p, 'danger', this.Name(p) + ' arrive sur un danger. Retourne la carte !', [r, x]);
@@ -1081,6 +1100,12 @@ class Game {
       if (tk.type === 'boue' && fresh && vol && mv && mv.pts > 0 && !this.card(p, 6)) mv.pts--;
       if (tk.type === 'epave' && S.pieces.filter(q => q.alive && q.size === 'E').length < MAX_WRECKS)
         S.pieces.push({ id: S.pieces.length, owner: -1, size: 'E', r, x, waiting: false, alive: true, dmg: [], stop: 0 });
+      if (kind === 'fosse') {
+        const [f] = yield* this.fate(p, ['tir'], this.Name(p) + ' est au bord d’une fosse ! Si le dé de tir montre sa taille, c’est la chute.'), fall = this.hits(f, p);
+        this.say('dice', this.Name(p) + (fall ? ' bascule dans le vide.' : ' passe de justesse.'), { piece: p.id, dice: [['tir', f]] });
+        if (fall) return this.kill(p, 'tombe dans la fosse');
+      }
+      if (kind === 'huile' && !S.old) { tk.was = 'huile'; tk.type = 'route'; }   // l'huile ne sert qu'une fois : la case devient de la route
       if (mv && !mv.keep && !this.smooth(p, this.terrain(r, x))) mv.road = false;
       if (tk.type === 'mine') {
         stay = false;
@@ -1093,7 +1118,7 @@ class Game {
         for (const q of hurt) if (q.alive) yield* this.damage(q);
       }
       if (tk.type === 'caisse' && p.size !== 'E') yield* this.crate(p);
-      if (tk.type === 'huile') {
+      if (kind === 'huile') {
         stay = false;
         const [d] = yield* this.fate(p, ['direction'], this.Name(p) + ' glisse sur l’huile : vers où ?');
         this.say('dice', this.Name(p) + ' glisse vers l’' + DIRS[d] + '.', { piece: p.id, dice: [['direction', d]] });
@@ -1101,20 +1126,30 @@ class Game {
       }
     } else if (mv && !mv.keep && !this.smooth(p, t)) mv.road = false;
     // Une carte posée par un joueur peut couvrir de la boue, un brasier ou un tremplin : le terrain agit après elle, si le véhicule est encore là.
-    if (!stay && p.moves === visit && tk.type !== 'huile' && '~*x>'.includes(this.terrain(r, x))) stay = true;
+    if (!stay && p.moves === visit && tk.was !== 'huile' && tk.type !== 'huile' && '~*x>vs'.includes(this.terrain(r, x))) stay = true;
     if (!stay || !p.alive) return;
     const now = this.terrain(r, x);
     if (now === '~' && p.fire) { p.fire = false; this.say('order', 'La boue éteint le feu : ' + this.name(p) + ' ne brûle plus.', { piece: p.id }); }
     if (now === '*') this.ignite(p);
-    if (now === 'x') this.corrode(p);
+    if (now === 'x') {
+      if (S.old) this.corrode(p);
+      else {
+        if (mv && mv.pts > 0) this.say('order', 'Boue toxique : ' + this.name(p) + ' s’arrête net.', { piece: p.id });
+        this.halt(p);
+      }
+    }
+    if (now === 's' && mv && !mv.wheel && mv.bonusRoad > 0) {
+      if (!mv.keep) this.say('order', 'Plaine de sel : ' + this.name(p) + ' a droit au bonus du dé de route.', { piece: p.id });
+      mv.road = mv.keep = true;
+    }
     if (now === '>') {
       if (dir === 0) return yield* this.jump(p);
       return this.kill(p, 'prend le tremplin de travers et se retourne');
     }
-    const o = this.at(r, x, p);
-    if (!o) return;
+    const o = this.at(r, x, p), ice = now === 'v' && dir >= 0;
+    if (!o) return ice ? yield* this.glide(p, dir) : undefined;
     if (p.size === 'B') {   // une moto passe entre les autres véhicules, mais ne peut pas finir sur leur case
-      if (vol && mv && mv.pts > 0) return;
+      if (vol && mv && (mv.pts > 0 || ice)) return ice ? yield* this.glide(p, dir) : undefined;
       if (this.rig(o)) return yield* this.ram(p, o);
       let bike = p;
       if (o.size === 'B' && o.owner === p.owner) bike = S.pieces[(yield* this.choose(p.owner, p.id, 'Deux de tes motos sur la même case : laquelle est poussée ?', [p, o].map(q => ({ token: q.id, text: 'Moto ' + q.num })))).token];
@@ -1123,7 +1158,7 @@ class Game {
     if (mv && mv.pts > 0 && mv.skid) {
       mv.skid = false;
       this.say('order', this.Name(p) + ' dérape et évite ' + this.name(o) + '.', { piece: p.id });
-      return;
+      return ice ? yield* this.glide(p, dir) : undefined;
     }
     if (vol && mv && this.card(p, 16) && o.owner >= 0 && !this.rig(o) && !this.ok(o)) {
       const all = this.around(r, x);
@@ -1136,8 +1171,13 @@ class Game {
     if (this.rig(o)) return yield* this.ram(p, o);
     yield* (o.size === 'B' ? this.bump(p, o) : this.collide(p, o));
   }
+  /** Sol vitrifié : une case de plus dans la même direction, gratuitement. */
+  *glide(p, dir) {
+    this.say('order', 'Sol vitrifié : ' + this.name(p) + ' glisse d’une case de plus.', { piece: p.id });
+    yield* this.goTo(p, ...step(p.r, p.x, dir), false, dir);
+  }
   /** Retire un jeton de la route ; il retourne dans la pioche, sauf s'il a été posé par une amélioration. */
-  scrap(key) { const t = this.S.tokens[key]; delete this.S.tokens[key]; if (!t.extra) this.S.danger.out.push({ type: t.type }); }
+  scrap(key) { const t = this.S.tokens[key]; delete this.S.tokens[key]; if (!t.extra) this.S.danger.out.push({ type: t.was || t.type }); }
   /** Une moto peut esquiver un jeton caché, et les Semelles d'acier les traversent. Renvoie vrai si le jeton reste caché. */
   *dodge(p, tk, vol, mv) {
     if ((p.size !== 'B' && !(mv && mv.treads)) || !tk || tk.up || !vol || !mv) return false;

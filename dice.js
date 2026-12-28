@@ -219,13 +219,13 @@ const Sound = (() => {
         tone('triangle', 523, 523, 0.12, 0.2, 0.08);
         tone('triangle', 659, 659, 0.14, 0.22, 0.17);
         tone('triangle', 784, 784, 0.22, 0.22, 0.26);
-      } else if (type === 'mine' || type === 'citerne' || type === 'explosion') {
+      } else if (type === 'mine' || type === 'fosse' || type === 'citerne' || type === 'explosion') {
         tone('square', 1100, 1100, 0.06, 0.18, 0.06);
         tone('square', 1320, 1320, 0.06, 0.2, 0.15);
       } else if (type === 'boue' || type === 'toxique') {
         noise(0.26, 950, 'bandpass', 0.28, 0.06, 5, 180);
         tone('sine', 240, 88, 0.22, 0.22, 0.07);
-      } else if (type === 'huile' || type === 'sonne') {
+      } else if (type === 'huile' || type === 'sonne' || type === 'verre') {
         tone('sawtooth', 720, 210, 0.32, 0.16, 0.06, 3);
         noise(0.2, 2800, 'highpass', 0.12, 0.08, 1, 900);
       } else if (type === 'nappe' || type === 'incendie') {

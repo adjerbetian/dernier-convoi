@@ -1,7 +1,7 @@
 /* Adversaire ordinateur. Il ne regarde que ce qu'un joueur peut voir : jamais le contenu des jetons cachés. */
 (function (root) {
 'use strict';
-const { step, ARC, COST } = root.Convois;
+const { step, ARC } = root.Convois;
 
 function danger(g, r, x, last) {
   const S = g.S;
@@ -11,6 +11,7 @@ function danger(g, r, x, last) {
   const t = g.terrain(r, x), k = S.tokens[r + ',' + x];
   if (t === '#') return -60;
   if (t === '*' || t === 'x') return -4;
+  if (t === 'v') return -3;
   if (t === '>') return -2;
   let s = 0;
   if (g.at(r, x)) s -= 7;
@@ -25,7 +26,7 @@ function path(g, r, x, pts, depth, wait) {
   const cells = wait ? [0, 1, 2, 3, 4, 5].map(q => [q, g.S.base]) : ARC.map(d => step(r, x, d)).filter(c => c[0] >= 0 && c[0] <= 5);
   let best = [-1e9, 0];
   cells.forEach(([a, b], i) => {
-    const mud = g.known(a, b) && COST[g.terrain(a, b)] > 1, left = pts - (mud ? 2 : 1), end = left <= 0 || depth <= 1;
+    const mud = g.known(a, b) && g.cost({}, g.terrain(a, b)) > 1, left = pts - (mud ? 2 : 1), end = left <= 0 || depth <= 1;
     if (g.known(a, b) && g.terrain(a, b) === '>' && !wait && a !== r) { if (best[0] < -60) best = [-60, i]; return; }   // de travers : éliminé
     let s = danger(g, a, b, left <= 0) + (b + (a % 2) / 2 - (wait ? g.S.base : x + (r % 2) / 2)) - (mud ? 0.5 : 0);
     if (s > -40 && s < 400 && b < g.end() && !end) s += path(g, a, b, left, depth - 1)[0];

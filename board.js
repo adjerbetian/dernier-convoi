@@ -22,14 +22,14 @@ const CAR = {
 };
 const DRONE = '<path class="arm" d="M-11-11L11 11M11-11L-11 11"/><circle class="rotor" cx="-11" cy="-11" r="6"/><circle class="rotor" cx="11" cy="-11" r="6"/><circle class="rotor" cx="-11" cy="11" r="6"/><circle class="rotor" cx="11" cy="11" r="6"/><circle class="core" r="7"/>';
 const TOKEN = {
-  nappe: '', toxique: '', tremplin: '', citerne: '', caisse: '',
+  nappe: '', toxique: '', verre: '', fosse: '<polygon class="pit" points="' + INNER + '"/><path class="pit2" d="M-20-8l9 4 8-7 9 6 13-5"/>', tremplin: '', citerne: '', caisse: '',
   '?': '<polygon class="danger-rim" points="' + INNER + '"/><path class="hidden-token" d="M0-21L22 17H-22z"/><path class="tk" d="M-3-9h6l-1.2 13.5h-3.6z"/><circle class="tk" cy="10.5" r="2.8"/>',
   huile: '<path class="oil" d="M-20 2c0-12 12-15 19-12s17 0 18 9-9 9-14 14-23 1-23-11z"/><path class="oil2" d="M-10-2c3-5 9-6 13-4"/>',
   mine: '<g stroke="#17121f" stroke-width="3" stroke-linecap="round"><path d="M0-19V19M-19 0H19M-13-13L13 13M13-13L-13 13"/><circle r="12" fill="#e3151b"/></g><circle cx="-4" cy="-4" r="3" fill="#fff"/>',
   epave: '', boue: '', route: '',
 };
-const cls = { '*': 'blaze', x: 'acid', '>': 'ramp', '=': 'road', '.': 'side', '~': 'mud', '#': 'rock', '°': 'fog' };
-const DECO = { '*': '<path class="flame" d="M0-16c2 8 12 11 12 21a12 12 0 0 1-24 0c0-6 4-8 5-13 3 2 4 4 4 6 3-4 4-9 3-14z"/>', x: '<path class="slime" d="M-14 5q5-7 11-2t13-3M-10-8q6-5 12 0"/><circle class="slime2" cx="-5" cy="10" r="3"/><circle class="slime2" cx="9" cy="-9" r="4"/>', '>': '<path class="chev" d="M-12-12L-1 0-12 12M1-12L12 0 1 12"/>', '=': '', '.': '', '~': '<path class="blob" d="M-14 5q5-7 11-2t13-3M-10-8q6-5 12 0"/>', '#': '<path class="stone" d="M-18 11l3-19 12-9 14 6 7 14-6 11-16 4z"/><path class="stone2" d="M-3-17l14 6 7 14-14-3z"/>' };
+const cls = { '*': 'blaze', x: 'acid', v: 'glaze', s: 'salt', '>': 'ramp', '=': 'road', '.': 'side', '~': 'mud', '#': 'rock', '°': 'fog' };
+const DECO = { v: '<path class="shine" d="M-16 8L4-14M-6 14L14-8M8 14l6-6"/>', s: '<path class="crust" d="M-18-4l10-8 9 6 3 12-10 8-11-5zM4 6l14-4M1-6l9-11"/>', '*': '<path class="flame" d="M0-16c2 8 12 11 12 21a12 12 0 0 1-24 0c0-6 4-8 5-13 3 2 4 4 4 6 3-4 4-9 3-14z"/>', x: '<path class="slime" d="M-14 5q5-7 11-2t13-3M-10-8q6-5 12 0"/><circle class="slime2" cx="-5" cy="10" r="3"/><circle class="slime2" cx="9" cy="-9" r="4"/>', '>': '<path class="chev" d="M-12-12L-1 0-12 12M1-12L12 0 1 12"/>', '=': '', '.': '', '~': '<path class="blob" d="M-14 5q5-7 11-2t13-3M-10-8q6-5 12 0"/>', '#': '<path class="stone" d="M-18 11l3-19 12-9 14 6 7 14-6 11-16 4z"/><path class="stone2" d="M-3-17l14 6 7 14-14-3z"/>' };
 
 function terrain(v, r, x) {
   const t = v.tokens[r + ',' + x];

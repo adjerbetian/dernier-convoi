@@ -17,7 +17,7 @@ for (let s = 0; s < 120; s++) {
 let spent = 0;
 for (let s = 0; s < 60; s++) {
   const cfg = { names: ['a', 'b', 'c'], seed: s * 104729 + 3, start: null, mods: ['chefs', 'cartes', 'routes'], kinds: ['convoi', 'convoi', 'convoi'] }, log = [];
-  let g = new Game({ ...cfg, recharge: 1e9 });
+  let g = new Game({ ...cfg, recharge: 1e9, vieux: true });
   for (let i = 0; g.request && i < 20 + s * 6; i++) { const a = globalThis.ConvoisBot.choose(g); g.answer(a); log.push(JSON.stringify(a)); }
   const old = { v: 8, cfg, bots: [false, false, false], log }, now = upgrade(old);
   assert.equal(now.v, FORMAT); assert.deepEqual(now.log, log); assert.equal(replay(now), replay(old)); assert.equal(replay(old), JSON.stringify([g.S, g.request, g.over]));

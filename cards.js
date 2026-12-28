@@ -19,6 +19,8 @@ const ART = {
 Object.assign(ART, {
   nappe: '<path d="M50 8c4 20 30 28 30 54a30 30 0 0 1-60 0c0-15 10-20 12-33 8 4 11 10 11 16 7-10 10-22 7-37z" fill="currentColor"/><path d="M50 52c4 8 12 10 12 20a12 12 0 0 1-24 0c0-8 8-10 12-20z" fill="#ffd21f"/>',
   toxique: `<path d="M18 66c-6-14 8-24 18-20 4-12 24-12 28 0 12-4 26 6 18 20 4 12-10 18-20 12-8 10-22 8-26 0-10 4-22 0-18-12z" fill="currentColor"/><circle cx="36" cy="26" r="8" ${O}/><circle cx="62" cy="18" r="5" fill="currentColor"/>`,
+  verre: `<path d="M50 10l34 20v40L50 90 16 70V30z" ${O}/><path d="M34 60l26-30M46 70l22-26" stroke="currentColor" stroke-width="7" stroke-linecap="round"/>`,
+  fosse: `<path d="M8 34h20l8 10 10-8 12 10 10-12h24" ${O}/><path d="M22 52c4 22 14 34 28 34s24-12 28-34l-12 6-10-6-12 8-10-8z" fill="currentColor"/>`,
   tremplin: `<path d="M10 78h70V46z" fill="currentColor"/><path d="M22 50c14-22 34-30 58-28M66 10l16 12-14 14" ${O}/>`,
   citerne: `<rect x="14" y="34" width="62" height="32" rx="16" fill="currentColor"/><path d="M34 34v32M56 34v32" stroke="#fff" stroke-width="5"/><circle cx="30" cy="76" r="8" fill="currentColor"/><circle cx="60" cy="76" r="8" fill="currentColor"/><path d="M78 26l6-12M86 34l12-6" ${O}/>`,
   caisse: `<path d="M16 40h68v40H16zM16 40l10-18h48l10 18M50 40v40" ${O}/><path d="M34 60h32" ${O}/>`,
@@ -37,13 +39,13 @@ Object.assign(ART, {
 });
 ART.incendie = ART.nappe;
 const WHAT = {
-  nappe: 'La case s’embrase et le véhicule prend feu.', toxique: 'La case devient toxique, le véhicule est corrodé.', tremplin: 'De face, on s’envole. De travers, on est éliminé.', citerne: 'Elle explose : un dégât pour le véhicule et tous ses voisins.', caisse: 'Retire un dégât, le feu ou la corrosion.',
+  nappe: 'La case s’embrase et le véhicule prend feu.', toxique: 'La case devient de la boue toxique.', verre: 'Le véhicule glisse d’une case de plus.', fosse: 'Lance le dé de tir : s’il montre ta taille, c’est la chute.', tremplin: 'De face, on s’envole. De travers, on est éliminé.', citerne: 'Elle explose : un dégât pour le véhicule et tous ses voisins.', caisse: 'Retire un dégât ou le feu.',
   incendie: 'Le véhicule prend feu.', sequelle: 'Un ennui qui dure : pioche une carte Séquelle.',
-  mine: 'Elle explose : un dégât.', huile: 'Le véhicule glisse au hasard.', epave: 'Une épave barre la case : collision !', boue: 'La case devient de la boue.', route: 'Fausse alerte, rien ne se passe.',
+  mine: 'Elle explose : un dégât.', huile: 'Le véhicule glisse au hasard, puis la case devient de la route.', epave: 'Une épave barre la case : collision !', boue: 'La case devient de la boue.', route: 'Fausse alerte, rien ne se passe.',
   bosse: 'De la tôle froissée, rien de plus.', eclats: 'Ils volent vers un autre véhicule.', sonne: 'Le véhicule part en zigzag.', explosion: 'Le véhicule est projeté au loin.',
 };
 const danger = kind => kind === 'danger';
-const mood = type => type === 'route' ? 'fx-relief' : ['mine', 'explosion', 'citerne', 'nappe', 'incendie'].includes(type) ? 'fx-danger' : (type === 'sonne' || type === 'huile') ? 'fx-dizzy' : '';
+const mood = type => type === 'route' ? 'fx-relief' : ['mine', 'explosion', 'citerne', 'nappe', 'incendie', 'fosse'].includes(type) ? 'fx-danger' : ['sonne', 'huile', 'verre'].includes(type) ? 'fx-dizzy' : '';
 /** Dos des cartes qui ne sont pas un danger : une couleur et un nom par paquet. */
 const TITLE = { danger: 'Danger', degat: 'Dégât', sequelle: 'Séquelle' };
 /** La face cachée. kind : danger, degat ou sequelle. */

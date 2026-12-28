@@ -24,7 +24,7 @@ function check(g) {
     if (seen[k] && !['reroll', 'roll', 'reveal', 'pick'].includes(g.request?.type)) assert(over && S.mv.pts > 0, 'deux pièces en ' + k);
     seen[k] = p;
     assert(p.x >= S.base && p.x < g.end() + (g.over ? 1 : 0), 'hors route'); assert(p.r >= 0 && p.r < 6);
-    if (p.x < g.end()) assert(g.terrain(p.r, p.x) !== '#');
+    if (p.x < g.end()) assert(g.terrain(p.r, p.x) !== '#' || g.S.tokens[k]?.type === 'fosse');   // on peut rester au bord d'une fosse qu'on vient de révéler
     assert(p.dmg.length <= g.room(p));
   }
   // cartes au complet, sauf celles qu'un joueur a en main pendant un choix (Carrosserie molle)
